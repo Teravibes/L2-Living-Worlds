@@ -166,7 +166,15 @@ public final class P110GameplayWireTest
 		assertWire(packet, expected, InterludeWireFixtures.client());
 	}
 
-	static void assertWire(ServerPacket packet, String expected, GameClient client) throws Exception
+	/** @return the P110 wire bytes of the packet as hex */
+	static String wireHex(ServerPacket packet) throws Exception
+	{
+		return assertWire(packet, null, InterludeWireFixtures.client());
+	}
+
+	/** @param expected the wire bytes as hex, or null to only encode
+	 * @return the wire bytes as hex */
+	static String assertWire(ServerPacket packet, String expected, GameClient client) throws Exception
 	{
 		final InternalWritableBuffer buffer = InternalWritableBuffer.dynamicOf(client.getResourcePool(), packet.getClass());
 		try
@@ -199,10 +207,11 @@ public final class P110GameplayWireTest
 				bytes.put(part.duplicate());
 			}
 			final String actual = HexFormat.of().formatHex(bytes.array());
-			if (!expected.equals(actual))
+			if ((expected != null) && !expected.equals(actual))
 			{
 				throw new AssertionError(packet.getClass().getSimpleName() + " expected " + expected + " but got " + actual);
 			}
+			return actual;
 		}
 		catch (InvocationTargetException e)
 		{

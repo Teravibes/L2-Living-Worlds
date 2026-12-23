@@ -15,8 +15,11 @@ namespace LivingWorld.Core;
 //     exit code we capture and log.
 public static class Proc
 {
+    // On Linux both shapes start the program detached (Platform.StartDetached): there is no
+    // console window to hide or show, and the child must outlive the launcher.
     public static Process StartHidden(string exe, string arguments, string workingDir)
     {
+        if (!Platform.IsWindows) return Platform.StartDetached(exe, Platform.SplitCommandLine(arguments), workingDir);
         var psi = new ProcessStartInfo
         {
             FileName = exe,
@@ -32,6 +35,7 @@ public static class Proc
 
     public static Process StartVisible(string exe, string arguments, string workingDir)
     {
+        if (!Platform.IsWindows) return Platform.StartDetached(exe, Platform.SplitCommandLine(arguments), workingDir);
         var psi = new ProcessStartInfo
         {
             FileName = exe,

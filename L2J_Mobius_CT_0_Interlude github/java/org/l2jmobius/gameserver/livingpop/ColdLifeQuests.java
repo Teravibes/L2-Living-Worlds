@@ -628,7 +628,7 @@ final class ColdLifeQuests
 		return new String[]
 		{
 			reason,
-			changeWaits(bot, quest) ? ("changes class at level " + changeLevel(bot)) : masterBlocker(ClassPath.master(bot.getClassId(), quest.target()), "class master", bot, town, context)
+			changeWaits(bot, quest) ? ("changes class at level " + changeLevel(bot)) : (bot.getAdena() < classChangeFee(bot)) ? ("saving " + classChangeFee(bot) + " adena for the class master's fee") : masterBlocker(ClassPath.master(bot.getClassId(), quest.target()), "class master", bot, town, context)
 		};
 	}
 
@@ -2006,6 +2006,23 @@ final class ColdLifeQuests
 	static volatile boolean classChangeAtMaster;
 
 	/**
+	 * module.ini ClassChangeFee1/2/3 (FPC-843): the adena a bot pays the class master for its first, second and third class change when
+	 * ClassChangeAtMaster is on, so the quests it skips cost it farming time instead. 0 (the default) is free.
+	 */
+	static volatile long[] classChangeFees = new long[3];
+
+	/**
+	 * @param bot the bot
+	 * @return the adena its next class change at the master costs: 0 with the quests on, past the third change, or with no fee set
+	 */
+	static long classChangeFee(ColdBot bot)
+	{
+		final int tier = ClassPath.tier(bot.getClassId());
+		final long[] fees = classChangeFees;
+		return (!classChangeAtMaster || (tier < 0) || (tier >= fees.length)) ? 0L : Math.max(0L, fees[tier]);
+	}
+
+	/**
 	 * module.ini SkillWindowLearning: True lets a bot learn its skills where it stands, as a player does from the Alt+K skill window, instead of walking
 	 * to a trainer. False (the default) keeps the trainer visits.
 	 */
@@ -2939,6 +2956,17 @@ final class ColdLifeQuests
 		{
 			events.add(new DecisionLog.Event(null, "Has the quests for " + ClassPath.name(quest.target()) + " done but changes class at level " + changeLevel(bot)));
 			return;
+		}
+		final long fee = classChangeFee(bot);
+		if (fee > 0L)
+		{
+			if (bot.getAdena() < fee)
+			{
+				events.add(new DecisionLog.Event(null, "Cannot pay the class master's fee of " + fee + " adena for " + ClassPath.name(quest.target()) + " yet: hunts for it"));
+				return;
+			}
+			bot.setAdena(bot.getAdena() - fee);
+			events.add(new DecisionLog.Event(null, "Paid the class master " + fee + " adena for the change to " + ClassPath.name(quest.target())));
 		}
 		final int tierBefore = ClassPath.tier(bot.getClassId());
 		bot.setClassId(quest.target());

@@ -42,7 +42,7 @@ public sealed class Backup
         _cfg = cfg;
         _log = log;
         _mysqlBin = paths.ResolveRel(cfg.MysqlBin);
-        _mysqlExe = Path.Combine(_mysqlBin, "mysql.exe");
+        _mysqlExe = Database.ClientExe(_mysqlBin);
     }
 
     // A sensible default file name for the Save dialog.
@@ -92,8 +92,7 @@ public sealed class Backup
 
     private void DumpDatabase(string dumpExe, string outFile)
     {
-        var args = new List<string> { "-h", _cfg.DbHost, "-P", _cfg.DbPort, "-u", _cfg.DbUser };
-        if (!string.IsNullOrEmpty(_cfg.DbPassword)) args.Add($"--password={_cfg.DbPassword}");
+        var args = Database.ClientArgs(_cfg);
         args.Add("--default-character-set=utf8");
         // --databases carries CREATE DATABASE + USE so a restore is self-contained;
         // --add-drop-database makes the restore replace the old database cleanly.
@@ -116,13 +115,13 @@ public sealed class Backup
         if (!File.Exists(zipPath))
             throw new LauncherException($"Backup file not found: {zipPath}");
         if (!File.Exists(_mysqlExe))
-            throw new LauncherException($"Restore needs mysql.exe at {_mysqlExe}. Fix MysqlBin in launcher.ini.");
+            throw new LauncherException($"Restore needs {Path.GetFileName(_mysqlExe)} at {_mysqlExe}. Fix MysqlBin in launcher.ini.");
 
         var work = NewTempDir();
         try
         {
             _log("Opening backup ...");
-            ZipFile.ExtractToDirectory(zipPath, work);
+            Platform.ExtractZip(zipPath, work, overwrite: false);
             var sqlFile = Path.Combine(work, DatabaseEntry);
             if (!File.Exists(sqlFile))
                 throw new LauncherException(
@@ -157,8 +156,7 @@ public sealed class Backup
 
     private void ImportSql(string sqlFile)
     {
-        var args = new List<string> { "-h", _cfg.DbHost, "-P", _cfg.DbPort, "-u", _cfg.DbUser };
-        if (!string.IsNullOrEmpty(_cfg.DbPassword)) args.Add($"--password={_cfg.DbPassword}");
+        var args = Database.ClientArgs(_cfg);
         args.Add("--default-character-set=utf8");
         // The dump carries CREATE DATABASE / USE (from --databases), so no db arg here.
 
@@ -236,12 +234,10 @@ public sealed class Backup
 
     private string FindDumpExe()
     {
-        var candidate = new[] { "mariadb-dump.exe", "mysqldump.exe" }
-            .Select(n => Path.Combine(_mysqlBin, n))
-            .FirstOrDefault(File.Exists);
+        var candidate = Platform.FindTool(_mysqlBin, Platform.DbDumpNames);
         if (candidate == null)
             throw new LauncherException(
-                $"No mariadb-dump.exe / mysqldump.exe found in {_mysqlBin}. Fix MysqlBin in launcher.ini.");
+                $"No {Platform.ToolNames(Platform.DbDumpNames)} found in {_mysqlBin}. Fix MysqlBin in launcher.ini.");
         return candidate;
     }
 

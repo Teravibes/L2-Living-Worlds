@@ -139,7 +139,17 @@ final class LivingClanMembership
 		{
 			return; // as many clans as set, or more (a lowered count founds no new ones; the clans there stay)
 		}
-		for (ClanRules.Candidate chosen : ClanRules.chooseLeaders(candidates, covered, wanted, c -> ClanRules.leaderScore(eligible.get(c.id()).getTraits(), eligible.get(c.id()).getPartners().partners().size(), settings)))
+		if (candidates.isEmpty())
+		{
+			return;
+		}
+		// Not every missing clan at once: each one is founded this pass by chance, a random wait with the mean FoundingMeanHours.
+		final int foundings = ClanRules.foundingsNow(wanted, ClanRules.foundingChance(PASS_INTERVAL_MS, FOUNDING_MEAN_MS), _mgr._random::nextDouble);
+		if (foundings <= 0)
+		{
+			return;
+		}
+		for (ClanRules.Candidate chosen : ClanRules.chooseLeaders(candidates, covered, foundings, c -> ClanRules.leaderScore(eligible.get(c.id()).getTraits(), eligible.get(c.id()).getPartners().partners().size(), settings)))
 		{
 			found(eligible.get(chosen.id()), now);
 		}
@@ -303,7 +313,9 @@ final class LivingClanMembership
 		final Map<Integer, Integer> room = new HashMap<>();
 		for (ClanView view : views)
 		{
-			room.put(view.clan().getId(), view.room());
+			// Members come one by one at random times (ClanJoinMeanHours), not all in the pass the clan has room: the best fitting bots are
+			// still the ones it takes.
+			room.put(view.clan().getId(), ClanRules.intake(PASS_INTERVAL_MS, JOIN_MEAN_MS, view.room(), _mgr._random::nextDouble));
 		}
 		int joins = JOINS_PER_PASS;
 		for (Match match : matches)
@@ -738,6 +750,21 @@ final class LivingClanMembership
 				member.setPledgeType(pledgeType); // its roster entry (the row holds it already)
 			}
 			clan.addBotMember(member);
+		}
+		if (live(bot) == null)
+		{
+			// A bot out of the world joins with no live character, so the online members are told here, as the server tells them when a player
+			// accepts an invite (RequestAnswerJoinPledge); a live bot's join tells them in joinHot. Without this the clan window kept the old list
+			// until the player logged in again.
+			final SystemMessage joined = new SystemMessage(SystemMessageId.S1_HAS_JOINED_THE_CLAN);
+			joined.addString(bot.getName());
+			clan.broadcastToOnlineMembers(joined);
+			final ClanMember added = clan.getClanMember(bot.getName());
+			if (added != null)
+			{
+				clan.broadcastToOnlineMembers(new PledgeShowMemberListAdd(added));
+			}
+			clan.broadcastToOnlineMembers(new PledgeShowInfoUpdate(clan));
 		}
 		bot.setClanId(clan.getId());
 		bot.getClanLife().joined(LivingClock.now());

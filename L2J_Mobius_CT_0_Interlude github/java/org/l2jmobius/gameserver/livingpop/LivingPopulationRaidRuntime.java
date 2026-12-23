@@ -95,6 +95,48 @@ final class LivingPopulationRaidRuntime
 	}
 	private final Host _host;
 	private static final Logger LOGGER = Logger.getLogger(LivingPopulationManager.class.getName());
+
+	static
+	{
+		RaidDirector.curseLevelOf = LivingPopulationRaidRuntime::curseLevel;
+	}
+
+	/** The Orc Shaman class id: the first class of the Warcryer line. */
+	private static final int ORC_SHAMAN = 50;
+
+	/**
+	 * A raid seat (0 tank, 1 damage, 2 buffer, 3 healer): the party seat, except that an Orc Shaman sits as the buffer (FPC-796). It casts the party chants
+	 * from level 20 (Chant of Shielding, Fire, Life, then Flame Chant, Pa'agrian Gift, Blessings of Pa'agrio) and the live party AI already plays it as
+	 * one, but the hunting model counts only 2nd class buffers, so a raid below level 40 never had a buffer seat filled.
+	 */
+	static int raidSeat(int classId)
+	{
+		return (classId == ORC_SHAMAN) ? 2 : ZoneCombat.seatOf(classId);
+	}
+
+	/** @return the lowest level among a world boss and the minions it brings (its "Privates"), whose raid curse a member must stay under (FPC-792) */
+	static int curseLevel(RaidDirector.BossInfo boss)
+	{
+		int lowest = boss.level();
+		if (boss.kind() != RaidDirector.Kind.WORLD)
+		{
+			return lowest;
+		}
+		final NpcTemplate template = NpcData.getInstance().getTemplate(boss.id());
+		if ((template == null) || (template.getParameters() == null))
+		{
+			return lowest;
+		}
+		for (org.l2jmobius.gameserver.model.actor.holders.npc.MinionHolder minion : template.getParameters().getMinionList("Privates"))
+		{
+			final NpcTemplate minionTemplate = NpcData.getInstance().getTemplate(minion.getId());
+			if ((minionTemplate != null) && (minion.getCount() > 0))
+			{
+				lowest = Math.min(lowest, minionTemplate.getLevel());
+			}
+		}
+		return lowest;
+	}
 	LivingPopulationRaidRuntime(Host host) { _host = host; }
 	Map<Long, RaidPlanner.Phase> raidShotRate() { return _raidShotRate; }
 	Map<Long, double[]> raidPetUpkeep() { return _raidPetUpkeep; }
@@ -1141,10 +1183,10 @@ final class LivingPopulationRaidRuntime
 			final int n = c.getValue() - ((t == sturdiest) ? 1 : 0);
 			if ((t != null) && (n > 0))
 			{
-				others.add(new RaidPlanner.Strike(t.getBasePAtk(), n * Math.max(0.1, t.getBasePAtkSpd() / 500.0), false, n * t.getBaseHpMax()));
+				others.add(new RaidPlanner.Strike(pAtk(t, false), n * Math.max(0.1, t.getBasePAtkSpd() / 500.0), false, n * t.getBaseHpMax()));
 			}
 		}
-		return new RaidPlanner.Boss(sturdiest.getId(), sturdiest.getBaseHpMax(), sturdiest.getBasePAtk(), Math.max(0.1, sturdiest.getBasePAtkSpd() / 500.0), others);
+		return new RaidPlanner.Boss(sturdiest.getId(), sturdiest.getBaseHpMax(), pAtk(sturdiest, false), Math.max(0.1, sturdiest.getBasePAtkSpd() / 500.0), others);
 	}
 
 	/**
@@ -1623,26 +1665,39 @@ final class LivingPopulationRaidRuntime
 	 * A raid boss's attack and defence as the server fights it: NPC.ini's Raid*Multiplier apply at run time (CreatureStat) on top of the template, to
 	 * every NPC the server counts as raid, a raid boss or grand boss and the privates it brings (Monster.setIsRaidMinion). NpcStatMultipliers.ini is
 	 * in the template already.
+	 * <p>
+	 * FPC-846: the template's numbers are base values. Every NPC's stat calculator multiplies them as for a player (Formulas NPC_STD_CALCULATOR):
+	 * P.Atk by its STR bonus and level modifier, M.Atk by the square of both its INT bonus and level modifier, P.Def by the level modifier, M.Def by
+	 * its MEN bonus and level modifier. The planner used the bare base values, so Ragraman (level 30, STR 60) planned at 312 P.Atk hit at about 900
+	 * live (2026-12-22: 279 to 335 a hit on a 290 P.Def tank the plan expected to take 32 HP/s).
 	 * @param raid the NPC counts as raid; null reads it from the template's type
 	 */
 	static double pAtk(NpcTemplate template, Boolean raid)
 	{
-		return template.getBasePAtk() * (isRaid(template, raid) ? org.l2jmobius.gameserver.config.NpcConfig.RAID_PATTACK_MULTIPLIER : 1.0);
+		return template.getBasePAtk() * org.l2jmobius.gameserver.model.stats.BaseStat.strBonus(template.getBaseSTR()) * levelMod(template) * (isRaid(template, raid) ? org.l2jmobius.gameserver.config.NpcConfig.RAID_PATTACK_MULTIPLIER : 1.0);
 	}
 
 	static double mAtk(NpcTemplate template, Boolean raid)
 	{
-		return template.getBaseMAtk() * (isRaid(template, raid) ? org.l2jmobius.gameserver.config.NpcConfig.RAID_MATTACK_MULTIPLIER : 1.0);
+		final double intBonus = org.l2jmobius.gameserver.model.stats.BaseStat.intBonus(template.getBaseINT());
+		final double level = levelMod(template);
+		return template.getBaseMAtk() * intBonus * intBonus * level * level * (isRaid(template, raid) ? org.l2jmobius.gameserver.config.NpcConfig.RAID_MATTACK_MULTIPLIER : 1.0);
 	}
 
 	static double pDef(NpcTemplate template, Boolean raid)
 	{
-		return template.getBasePDef() * (isRaid(template, raid) ? org.l2jmobius.gameserver.config.NpcConfig.RAID_PDEFENCE_MULTIPLIER : 1.0);
+		return template.getBasePDef() * levelMod(template) * (isRaid(template, raid) ? org.l2jmobius.gameserver.config.NpcConfig.RAID_PDEFENCE_MULTIPLIER : 1.0);
 	}
 
 	static double mDef(NpcTemplate template, Boolean raid)
 	{
-		return template.getBaseMDef() * (isRaid(template, raid) ? org.l2jmobius.gameserver.config.NpcConfig.RAID_MDEFENCE_MULTIPLIER : 1.0);
+		return template.getBaseMDef() * org.l2jmobius.gameserver.model.stats.BaseStat.menBonus(template.getBaseMEN()) * levelMod(template) * (isRaid(template, raid) ? org.l2jmobius.gameserver.config.NpcConfig.RAID_MDEFENCE_MULTIPLIER : 1.0);
+	}
+
+	/** @return the level modifier the server applies to an NPC's stats, (level + 89) / 100 (Creature.getLevelMod) */
+	private static double levelMod(NpcTemplate template)
+	{
+		return (template.getLevel() + 89) / 100.0;
 	}
 
 	private static boolean isRaid(NpcTemplate template, Boolean raid)
@@ -1665,7 +1720,7 @@ final class LivingPopulationRaidRuntime
 				final double respawn = (scripted >= 0.0) ? scripted : org.l2jmobius.gameserver.config.NpcConfig.MINIONS_RESPAWN_TIME.containsKey(minion.getId()) ? org.l2jmobius.gameserver.config.NpcConfig.MINIONS_RESPAWN_TIME.get(minion.getId()) : (raid ? (org.l2jmobius.gameserver.config.NpcConfig.RAID_MINION_RESPAWN_TIMER / 1000.0) : 0.0);
 				// A minion its boss's script keeps on healing (Queen Ant's nurses: disableCoreAI, heals only) does not hit.
 				final double healEach = scriptHealPerSecond(template.getId(), minion.getId());
-				strikes.add(new RaidPlanner.Strike((healEach > 0.0) ? 0.0 : pAtk(minionTemplate, raid), minion.getCount() * Math.max(0.1, minionTemplate.getBasePAtkSpd() / 500.0), false, minion.getCount() * minionTemplate.getBaseHpMax(), respawn, minion.getCount() * healEach));
+				strikes.add(minionStrike(minionTemplate, minion.getCount(), raid, respawn, healEach));
 			}
 		}
 		// Minions a grand boss's script spawns on its own, beside the template's privates (ai/bosses Core, Orfen).
@@ -1679,6 +1734,44 @@ final class LivingPopulationRaidRuntime
 		}
 		strikes.addAll(skillStrikes(template, pAtk(template, raid), mAtk(template, raid), skillSeconds, skill -> 1, false, (body == null) ? LivingPopulationManager::templateCycleSeconds : skill -> RaidPlanner.cycleMs(ColdRotation.reuseMs(body, skill), ColdRotation.castMs(body, skill)) / 1000.0));
 		return strikes;
+	}
+
+	/**
+	 * A group of minions as one strike (FPC-862): a melee group's plain hits fall on the tank that holds it; a ranged group shoots whom it picks, so its
+	 * plain hits count on every member (the planner's area terms) while it stands. Its damage skills count too, each once per its cycle (reuse and cast
+	 * time) per minion: a melee one's single target skills on the tank, a ranged one's, and any area skill, on every member. Before FPC-862 the
+	 * minions' skills were left out and every minion was held by the tank.
+	 */
+	static RaidPlanner.Strike minionStrike(NpcTemplate minionTemplate, int count, Boolean raid, double respawn, double healEach)
+	{
+		final double hitsPerSecond = count * Math.max(0.1, minionTemplate.getBasePAtkSpd() / 500.0);
+		final double pAtk = (healEach > 0.0) ? 0.0 : pAtk(minionTemplate, raid);
+		final boolean ranged = HotRaidParties.rangedMinion(minionTemplate);
+		double tankRate = ranged ? 0.0 : (pAtk * hitsPerSecond); // attack power a second on the tank
+		double areaRate = ranged ? (pAtk * hitsPerSecond) : 0.0; // attack power a second on every member
+		if (healEach <= 0.0)
+		{
+			final double mAtk = mAtk(minionTemplate, raid);
+			for (org.l2jmobius.gameserver.model.skill.Skill skill : minionTemplate.getSkills().values())
+			{
+				if (skill.isPassive() || !skill.isDamage() || (skill.getPower() <= 0.0))
+				{
+					continue;
+				}
+				final double perSecond = count / Math.max(1.0, LivingPopulationManager.templateCycleSeconds(skill));
+				final double power = skill.isMagic() ? ((91.0 / 70.0) * Math.sqrt(Math.max(1.0, mAtk)) * skill.getPower()) : (pAtk + skill.getPower());
+				if (ranged || skill.isAOE() || (skill.getCastRange() > 300))
+				{
+					areaRate += power * perSecond;
+				}
+				else
+				{
+					tankRate += power * perSecond;
+				}
+			}
+		}
+		final double hp = count * minionTemplate.getBaseHpMax();
+		return new RaidPlanner.Strike((hitsPerSecond > 0.0) ? (tankRate / hitsPerSecond) : 0.0, hitsPerSecond, false, hp, respawn, count * healEach, 0.0, areaRate, 0.0);
 	}
 
 	static List<RaidPlanner.Strike> skillStrikes(NpcTemplate template, double pAtk, double mAtk, double skillSeconds, java.util.function.ToIntFunction<org.l2jmobius.gameserver.model.skill.Skill> count, boolean againstMDef, java.util.function.ToDoubleFunction<org.l2jmobius.gameserver.model.skill.Skill> cycleSeconds)
@@ -1828,7 +1921,7 @@ final class LivingPopulationRaidRuntime
 			final ZoneCombat.Stats stats = ColdLife.statsOf(bot, life.gear(), _model);
 			final ZoneCombat.ZoneStats zone = new ZoneCombat.ZoneStats(boss.name(), boss.level(), boss.level(), boss.level(), boss.hp(), boss.pDef(), boss.mDef(), boss.pAtk(), boss.mAtk(), 0.0, 1, 0.0, 0.0, 0.0, boss.atkSpeed(), 0.0, 0.0);
 			final double skills = ZoneCombat.skillFraction(_host.skillTree(bot.getClassId()), SkillPlanner.decode(bot.getSkills()), level);
-			final int seat = ZoneCombat.seatOf(bot.getClassId());
+			final int seat = raidSeat(bot.getClassId());
 			final boolean fights = everyoneFights || (seat == 0) || (seat == 1);
 			// On cold sim 4.0 the damage, shot use and heals come from the bot's own body (its damage window on the boss and its heal); else 2.0's raid math.
 			FourRaid four = ((_host.coldModel() == 4) && measured) ? fourRaid(bot, boss, everyoneFights) : null;
@@ -2454,7 +2547,7 @@ final class LivingPopulationRaidRuntime
 				{
 					return known;
 				}
-				final int seat = ZoneCombat.seatOf(bot.getClassId());
+				final int seat = raidSeat(bot.getClassId());
 				final boolean mystic = LivingSupplies.isMystic(bot.getClassId());
 				final ColdRotation.Shots own = coldShots(bot);
 				enqueueRaid(holder, holder.done, body, body, key, failKey, () ->
@@ -2541,6 +2634,120 @@ final class LivingPopulationRaidRuntime
 				}
 			}
 			return true;
+		}
+
+		@Override
+		public boolean upForLive(RaidDirector.BossInfo boss)
+		{
+			if (RaidDirector.GRAND_BOSSES.contains(boss.id()) || (GrandBossEntry.of(boss.id()) != null) || ColdWorld.fast())
+			{
+				return false;
+			}
+			final org.l2jmobius.gameserver.model.actor.Attackable npc = bossInWorld(boss);
+			return (npc != null) && !npc.isDead() && npc.isSpawned() && !npc.isInCombat() && (!(npc instanceof org.l2jmobius.gameserver.model.actor.instance.RaidBoss raid) || (raid.getRaidStatus() == org.l2jmobius.gameserver.model.actor.enums.npc.RaidBossStatus.ALIVE));
+		}
+
+		@Override
+		public boolean hotRaidsOn()
+		{
+			return _host.handoff().hotRaidsOn();
+		}
+
+		@Override
+		public boolean hotRaidRoom()
+		{
+			return _host.handoff().hotRaidRoom();
+		}
+
+		@Override
+		public boolean hotRaidCandidate(ColdBot bot)
+		{
+			return _host.handoff().hotRaidCandidate(bot);
+		}
+
+		@Override
+		public String hotRaid(RaidDirector.BossInfo boss, long leaderId, List<ColdBot> members, String town)
+		{
+			if (RaidDirector.GRAND_BOSSES.contains(boss.id()))
+			{
+				return "grand bosses are not fought live";
+			}
+			final org.l2jmobius.gameserver.model.actor.Attackable npc = bossInWorld(boss);
+			if ((npc == null) || npc.isDead() || !npc.isSpawned() || ((npc instanceof org.l2jmobius.gameserver.model.actor.instance.RaidBoss raid) && (raid.getRaidStatus() != org.l2jmobius.gameserver.model.actor.enums.npc.RaidBossStatus.ALIVE)))
+			{
+				return "the boss is not up in the world";
+			}
+			if (npc.isInCombat())
+			{
+				return "the boss is in a fight";
+			}
+			final ColdLife.Context life = _host.handoff().life();
+			final ZoneCatalog.Town home = ((life == null) || (town == null)) ? null : life.catalog().town(town);
+			return _host.handoff().beginHotRaid(boss.id(), boss.name(), npc, leaderId, members, home, LivingClock.now());
+		}
+
+		@Override
+		public HotRaidParties.Outcome hotRaidResult(int bossId)
+		{
+			return _host.handoff().hotRaidResult(bossId);
+		}
+
+		@Override
+		public java.util.Set<Long> hotRaidFought(int bossId)
+		{
+			return _host.handoff().hotRaidFought(bossId);
+		}
+
+		@Override
+		public String hotRaidWhy(int bossId)
+		{
+			return _host.handoff().hotRaidWhy(bossId);
+		}
+
+		@Override
+		public void hotRaidDone(int bossId)
+		{
+			_host.handoff().endHotRaid(bossId);
+		}
+
+		@Override
+		public int minionDanger(RaidDirector.BossInfo boss)
+		{
+			final NpcTemplate template = NpcData.getInstance().getTemplate(boss.id());
+			if (template == null)
+			{
+				return 0;
+			}
+			int danger = 0;
+			for (org.l2jmobius.gameserver.model.actor.holders.npc.MinionHolder minion : template.getParameters().getMinionList("Privates"))
+			{
+				danger += Math.max(0, minion.getCount()) * HotRaidParties.minionDanger(NpcData.getInstance().getTemplate(minion.getId()));
+			}
+			return danger;
+		}
+
+		@Override
+		public boolean raidShort(ColdBot bot)
+		{
+			return _host.handoff().raidShort(bot);
+		}
+
+		@Override
+		public java.util.Map<Long, String> hotRaidMissing(int bossId)
+		{
+			return _host.handoff().hotRaidMissing(bossId);
+		}
+
+		@Override
+		public String hotRaidReplace(RaidDirector.BossInfo boss, long oldId, ColdBot bot)
+		{
+			return _host.handoff().replaceHotRaidMember(boss.id(), boss.name(), oldId, bot, LivingClock.now());
+		}
+
+		@Override
+		public void hotRaidUnreplaced(int bossId, long oldId, boolean keep, String fatal)
+		{
+			_host.handoff().hotRaidUnreplaced(bossId, oldId, keep, fatal);
 		}
 
 		@Override

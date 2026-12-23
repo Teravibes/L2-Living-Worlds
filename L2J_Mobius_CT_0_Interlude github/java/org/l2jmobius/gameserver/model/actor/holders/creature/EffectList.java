@@ -1550,12 +1550,18 @@ public class EffectList
 	 */
 	private void updateEffectIcons()
 	{
-		if ((_owner == null) || !_owner.isPlayable())
+		if (_owner == null)
 		{
 			return;
 		}
 		
+		// Living World: flags for every creature, so a monster's sleep or other "removed on damage" debuff breaks on a hit (FPC-839).
 		updateEffectFlags();
+		
+		if (!_owner.isPlayable())
+		{
+			return;
+		}
 		
 		if (_updateEffectIconTask == null)
 		{

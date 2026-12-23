@@ -637,6 +637,21 @@ public final class FakePlayerChatParsing
 		return LFP_TRIGGER.matcher(text).find();
 	}
 
+	// A player looking for a party to join ("lfp", "lfg", "lf pt", "looking for a group"), own class named or not (FPC-775).
+	private static final Pattern PARTY_SEEK = Pattern.compile("\\b(lfp|lfg|lf\\s*(?:pt|party|grp|group)|looking\\s+for\\s+(?:a\\s+)?(?:party|pt|group|grp))\\b", Pattern.CASE_INSENSITIVE);
+	// Words that make a party call a search for members instead ("lfm", "need a healer", "lf 2 more dd").
+	private static final Pattern PARTY_RECRUIT = Pattern.compile("\\b(lfm|lf\\s*\\d+\\s*(?:more|m)?|need|needs|needed|recruit|recruiting|more\\s+for|ppl\\s+for|looking\\s+for\\s+(?:more|members|\\d+))\\b", Pattern.CASE_INSENSITIVE);
+
+	/**
+	 * @param text a player's shout
+	 * @return whether the player looks for a party to join ("lfp", "lfg spellsinger 40", "looking for party"), not for
+	 *         members: a line that also asks for members ("lfm", "need", "lf 2 more") is a search for members (FPC-775)
+	 */
+	public static boolean isPartySeek(String text)
+	{
+		return (text != null) && PARTY_SEEK.matcher(text).find() && !PARTY_RECRUIT.matcher(text).find();
+	}
+
 	/** @return {@code true} if a whisper brings up partying together (see {@link #PARTY_ASK}). */
 	public static boolean isPartyAsk(String text)
 	{

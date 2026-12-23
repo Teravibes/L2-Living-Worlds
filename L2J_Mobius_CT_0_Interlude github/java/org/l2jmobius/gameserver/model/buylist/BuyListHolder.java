@@ -30,6 +30,7 @@ public class BuyListHolder
 	private final int _listId;
 	private final Map<Integer, Product> _products = new LinkedHashMap<>();
 	private Set<Integer> _allowedNpcs = null;
+	private boolean _botsAllowed = true;
 	
 	public BuyListHolder(int listId)
 	{
@@ -74,5 +75,18 @@ public class BuyListHolder
 	public Set<Integer> getNpcsAllowed()
 	{
 		return _allowedNpcs;
+	}
+	
+	/**
+	 * @return false when the list's xml says bots="false": bots (cold and hot) then neither shop at its merchants nor count its items as obtainable
+	 */
+	public boolean isBotsAllowed()
+	{
+		return _botsAllowed;
+	}
+	
+	public void setBotsAllowed(boolean allowed)
+	{
+		_botsAllowed = allowed;
 	}
 }

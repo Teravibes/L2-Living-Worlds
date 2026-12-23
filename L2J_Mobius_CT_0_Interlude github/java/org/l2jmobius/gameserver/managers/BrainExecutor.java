@@ -18,7 +18,7 @@
  */
 package org.l2jmobius.gameserver.managers;
 
-import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.LinkedBlockingDeque;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.RejectedExecutionHandler;
 import java.util.concurrent.ThreadFactory;
@@ -103,7 +103,7 @@ public final class BrainExecutor
 			}
 		};
 		final ThreadPoolExecutor executor = new ThreadPoolExecutor(WORKERS, WORKERS, 60L, TimeUnit.SECONDS, //
-			new ArrayBlockingQueue<>(QUEUE_CAPACITY), factory, dropAndCount);
+			new LinkedBlockingDeque<>(QUEUE_CAPACITY), factory, dropAndCount);
 		executor.allowCoreThreadTimeOut(true); // don't hold worker threads when chat is idle
 		return executor;
 	}
@@ -130,6 +130,35 @@ public final class BrainExecutor
 	public static void runBrainWork(Runnable work, Runnable onComplete)
 	{
 		submit(new BrainTask(work, onComplete));
+	}
+
+	/**
+	 * As {@link #runBrainWork(Runnable, Runnable)}, but ahead of everything waiting: a player waits for this line (FPC-782: clan chat answers
+	 * came after the town and field chatter that filled the queue, or were shed with it). While the workers are all busy it goes to the head
+	 * of the queue, and when the queue is full the newest waiting task is shed to make room (its completion still runs).
+	 * @param work the brain-backed work to run
+	 * @param onComplete a callback run exactly once after the work runs or is dropped
+	 */
+	public static void runPriorityBrainWork(Runnable work, Runnable onComplete)
+	{
+		final BrainTask task = new BrainTask(work, onComplete);
+		final LinkedBlockingDeque<Runnable> queue = (LinkedBlockingDeque<Runnable>) EXECUTOR.getQueue();
+		if (queue.isEmpty() || EXECUTOR.isShutdown())
+		{
+			submit(task); // a free worker (or a new one) takes it at once
+			return;
+		}
+		SUBMITTED.incrementAndGet();
+		// Something waits, so every worker runs (the pool is at its size before the queue takes any): the head of the queue is next.
+		while (!queue.offerFirst(task))
+		{
+			final Runnable shed = queue.pollLast();
+			if (shed instanceof BrainTask dropped)
+			{
+				DROPPED.incrementAndGet();
+				dropped.complete();
+			}
+		}
 	}
 
 	private static void submit(BrainTask task)

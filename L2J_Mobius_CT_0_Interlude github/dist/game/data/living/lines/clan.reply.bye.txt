@@ -1,0 +1,21 @@
+# lines/clan.reply.bye.txt (a clan mate sees a player off in clan chat; blanks: {player})
+warm | night {player}! :)
+warm | cya {player}, take care
+warm | bye bye, see you tomorrow
+warm | gn {player}, sleep well
+warm | later {player}, was fun
+quiet | cya
+quiet | gn
+quiet | bye
+quiet | later
+quiet | o/
+blunt | later then
+blunt | cya {player}
+blunt | already? ok cya
+blunt | gn, dont forget to log tomorrow
+blunt | bye, dont die
+polite | good night {player}
+polite | take care {player}, see you next time
+polite | thanks for today, have a good one
+polite | rest well {player}
+polite | see you later {player}

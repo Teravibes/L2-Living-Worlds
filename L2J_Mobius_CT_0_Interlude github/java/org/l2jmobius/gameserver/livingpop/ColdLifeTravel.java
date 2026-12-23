@@ -840,7 +840,10 @@ final class ColdLifeTravel
 		final List<String> avoided = new ArrayList<>(risk.avoidedZones(now));
 		avoided.removeIf(name -> newbieGrounds(bot, name, context));
 		final boolean avoiding = !avoided.isEmpty();
-		final int level = avoiding ? Math.max(1, bot.getLevel() - ColdRisk.AVOID_LEVEL_PENALTY) : bot.getLevel();
+		// A live healer or buffer with no party hunts alone for real (no imagined party carries it, as a cold one has), so it also picks ground a
+		// little below its level until a party takes it (FPC-853).
+		final boolean soloLiveSupport = bot.isHotLock() && (bot.getParty() == 0L) && ZoneCombat.isSupport(bot.getClassId());
+		final int level = (avoiding || soloLiveSupport) ? Math.max(1, bot.getLevel() - ColdRisk.AVOID_LEVEL_PENALTY) : bot.getLevel();
 		final ColdRisk.Params riskParams = context.risk();
 		final String wary = ((riskParams != null) && (risk.deathZone() != null) && !avoided.contains(risk.deathZone()) && (risk.zoneDeaths() > 0) && ((now - risk.lastDeathAt()) < riskParams.avoidMs()) && !newbieGrounds(bot, risk.deathZone(), context)) ? risk.deathZone() : null;
 		final CrowdRules.Memory crowd = _crowd;

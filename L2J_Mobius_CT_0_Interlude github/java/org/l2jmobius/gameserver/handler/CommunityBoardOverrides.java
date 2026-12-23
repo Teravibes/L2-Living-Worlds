@@ -138,6 +138,46 @@ public final class CommunityBoardOverrides
 		return (isStockHome(command) && !home.equals(bbsDefault)) ? home : command;
 	}
 	
+	/**
+	 * The Classic client's board tabs this server has no page of its own for (FPC-770): its top row sends {@code _bbsboss},
+	 * {@code _bbssearchtool}, {@code _bbsrank}, {@code _bbsevent} and {@code _bbsvoucher}, which no handler knew, so the click did
+	 * nothing. The boss tab opens the raid boss page, the search tab the drop search, the others the board home.
+	 * @param command the bypass as the client sent it
+	 * @return the command to run instead, or the command itself when it is not such a tab
+	 */
+	public static String classicTab(String command)
+	{
+		if (command == null)
+		{
+			return null;
+		}
+		final String tab = command.toLowerCase();
+		if (tab.equals("_bbsboss") || tab.startsWith("_bbsboss;"))
+		{
+			return "_bbsraid";
+		}
+		if (tab.equals("_bbssearchtool") || tab.startsWith("_bbssearchtool;"))
+		{
+			return "_bbstop;dropsearch/main.html";
+		}
+		for (String other : CLASSIC_HOME_TABS)
+		{
+			if (tab.equals(other) || tab.startsWith(other + ";"))
+			{
+				return STOCK_HOME;
+			}
+		}
+		return command;
+	}
+	
+	/** Classic board tabs that open the board home (see {@link #classicTab}). */
+	private static final String[] CLASSIC_HOME_TABS =
+	{
+		"_bbsrank",
+		"_bbsevent",
+		"_bbsvoucher"
+	};
+	
 	private static boolean isStockHome(String command)
 	{
 		return STOCK_HOME.equals(command) || "_bbstop".equals(command) || "_bbstop;home.html".equals(command);

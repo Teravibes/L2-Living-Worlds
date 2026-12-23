@@ -69,10 +69,12 @@ function navFooter(){
   f.className = "side-foot";
   f.innerHTML =
     '<label class="keys-toggle">Show ini key names <span class="toggle sm"><input type="checkbox" id="keysToggle"><span class="track"></span><span class="thumb"></span></span></label>' +
+    '<button type="button" class="btn btn-ghost" id="setupGuide">Setup guide</button>' +
     '<button type="button" class="btn btn-ghost" id="resetAll">Reset all settings to defaults</button>' +
     '<p>Changes apply in game with <code class="inl">//reload config</code>. Settings on pages marked restart need a server restart.</p>' +
     '<a class="old-link" href="index_old.html" title="The previous layout, with the same files and settings">Open the old editor</a>';
   f.querySelector("#resetAll").onclick = resetAll;
+  f.querySelector("#setupGuide").onclick = wzOpen;
   const cb = f.querySelector("input");
   cb.checked = document.body.classList.contains("show-keys");
   cb.onchange = () => {
@@ -580,11 +582,12 @@ function refreshDirtyUI(){
   }
 }
 
+// Returns true when everything pending was written (or nothing was pending), false when the save failed.
 async function saveAll(){
   const dirty = dirtyFiles();
   const psd = psDirty();
   const bcd = bcDirty();
-  if (!dirty.length && !psd && !bcd) return;
+  if (!dirty.length && !psd && !bcd) return true;
   const btn = document.getElementById("saveBtn");
   btn.disabled = true;
   try{
@@ -622,9 +625,11 @@ async function saveAll(){
       (state.mode === "fs" ? "." : " - copy them back over your server files."));
     refreshDirtyUI();
     ovRender();
+    return true;
   }catch(err){
     console.error(err);
     toast("Save failed: " + (err && err.message || err), true);
+    return false;
   }finally{
     btn.disabled = false;
   }

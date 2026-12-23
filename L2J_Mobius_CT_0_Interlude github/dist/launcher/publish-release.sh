@@ -5,6 +5,7 @@
 #                  plus assets[].sha256, which the launcher checks before applying anything.
 #   launcher.json  the current launcher release (LauncherSelfUpdate.cs): its version and the
 #                  LivingWorldLauncher folder zip and bridge exe, each with size and sha256.
+#   launcher-linux.json  the same for the Linux launcher (dist/launcher-linux): version and folder zip.
 # Optionally announces the release on Discord.
 #
 # Run by the publish job in .github/workflows/build-oneclick-pack.yml. Needs bash, jq, curl and
@@ -14,7 +15,8 @@
 #   NOTES                   release notes (markdown); literal \n also starts a new line
 #   ASSET_DIR               folder holding L2J-Offline-OneClick.zip and/or L2J-Offline-Patch.zip, and for a
 #                           launcher release LivingWorld-launcher.zip, LivingWorld.exe (bridge) and
-#                           launcher-version.txt
+#                           launcher-version.txt. Linux: L2J-Offline-OneClick-Linux.tar.gz, and for a
+#                           Linux launcher release LivingWorld-launcher-linux.zip and launcher-linux-version.txt
 #   R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET
 #   UPDATES_BASE_URL        public URL of the bucket, e.g. https://updates.l2livingworlds.space
 #   DISCORD_RELEASE_WEBHOOK optional; no webhook, no announcement
@@ -89,12 +91,39 @@ if [ -f "$ASSET_DIR/LivingWorld-launcher.zip" ]; then
   echo "launcher.json updated: $BASE_URL/launcher.json"
 fi
 
+# ---- Linux launcher release (launcher-linux.json) --------------------------------
+# Built together with the Windows launcher. Its version is separate (LivingWorld.Linux.csproj): when it was
+# not bumped, the published Linux launcher simply stays, so a Windows-only launcher fix does not block.
+if [ -f "$ASSET_DIR/LivingWorld-launcher-linux.zip" ]; then
+  if [ ! -f "$ASSET_DIR/launcher-linux-version.txt" ]; then echo "Linux launcher release is missing launcher-linux-version.txt." >&2; exit 1; fi
+  LINUX_LAUNCHER_VERSION="$(tr -d '[:space:]' < "$ASSET_DIR/launcher-linux-version.txt")"
+  if ! [[ "$LINUX_LAUNCHER_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    echo "launcher-linux-version.txt must hold a version like 1.2.3 (got '$LINUX_LAUNCHER_VERSION')." >&2
+    exit 1
+  fi
+  if ! s3 cp "s3://$R2_BUCKET/launcher-linux.json" "$WORK/launcher-linux-current.json" --only-show-errors 2>/dev/null; then
+    echo "{}" > "$WORK/launcher-linux-current.json"
+  fi
+  if [ "$(jq -r '.version // ""' "$WORK/launcher-linux-current.json")" = "$LINUX_LAUNCHER_VERSION" ]; then
+    echo "Linux launcher $LINUX_LAUNCHER_VERSION is already published; keeping it. Bump <Version> in LivingWorld.Linux.csproj to release a new one."
+  else
+    echo "Uploading Linux launcher $LINUX_LAUNCHER_VERSION"
+    linux_folder="$(upload "$LINUX_LAUNCHER_VERSION" "$ASSET_DIR/LivingWorld-launcher-linux.zip" launcher-linux)"
+    jq -n --arg v "$LINUX_LAUNCHER_VERSION" --arg now "$NOW" --arg notes "$NOTES" --argjson folder "$linux_folder" '
+      {version: $v, published_at: $now, notes: $notes,
+       folder: ($folder | {name, size, sha256, url: .browser_download_url})}' > "$WORK/launcher-linux.json"
+    s3 cp "$WORK/launcher-linux.json" "s3://$R2_BUCKET/launcher-linux.json" --only-show-errors \
+      --content-type application/json --cache-control "no-cache"
+    echo "launcher-linux.json updated: $BASE_URL/launcher-linux.json"
+  fi
+fi
+
 if [ -z "$VERSION" ]; then
-  if [ -f "$ASSET_DIR/L2J-Offline-OneClick.zip" ] || [ -f "$ASSET_DIR/L2J-Offline-Patch.zip" ]; then
+  if [ -f "$ASSET_DIR/L2J-Offline-OneClick.zip" ] || [ -f "$ASSET_DIR/L2J-Offline-OneClick-Linux.tar.gz" ] || [ -f "$ASSET_DIR/L2J-Offline-Patch.zip" ]; then
     echo "A server build needs VERSION to publish." >&2
     exit 1
   fi
-  if [ -f "$ASSET_DIR/LivingWorld-launcher.zip" ]; then
+  if [ -f "$ASSET_DIR/LivingWorld-launcher.zip" ] || [ -f "$ASSET_DIR/LivingWorld-launcher-linux.zip" ]; then
     echo "Launcher release published; no server release (no VERSION)."
     exit 0
   fi
@@ -118,13 +147,16 @@ bridge_asset() {
 }
 
 full_body="$NOTES"
-if [ -z "$NOTES" ] && [ ! -f "$ASSET_DIR/L2J-Offline-OneClick.zip" ]; then
+if [ -z "$NOTES" ] && [ ! -f "$ASSET_DIR/L2J-Offline-OneClick.zip" ] && [ ! -f "$ASSET_DIR/L2J-Offline-OneClick-Linux.tar.gz" ]; then
   full_body="Patch overlay for existing installs of $VERSION and earlier."
 fi
-if [ -f "$ASSET_DIR/L2J-Offline-OneClick.zip" ] || [ -f "$ASSET_DIR/L2J-Offline-Patch.zip" ]; then
-  echo "Uploading $VERSION: $( [ -f "$ASSET_DIR/L2J-Offline-OneClick.zip" ] && echo L2J-Offline-OneClick.zip ) (+ bridge link)"
+if [ -f "$ASSET_DIR/L2J-Offline-OneClick.zip" ] || [ -f "$ASSET_DIR/L2J-Offline-OneClick-Linux.tar.gz" ] || [ -f "$ASSET_DIR/L2J-Offline-Patch.zip" ]; then
+  echo "Uploading $VERSION: $( [ -f "$ASSET_DIR/L2J-Offline-OneClick.zip" ] && echo L2J-Offline-OneClick.zip ) $( [ -f "$ASSET_DIR/L2J-Offline-OneClick-Linux.tar.gz" ] && echo L2J-Offline-OneClick-Linux.tar.gz ) (+ bridge link)"
   {
     if [ -f "$ASSET_DIR/L2J-Offline-OneClick.zip" ]; then upload "$VERSION" "$ASSET_DIR/L2J-Offline-OneClick.zip"; fi
+    # The Linux full pack sits on the same release. The launchers only ever read .zip assets for
+    # patches, so a .tar.gz here is only a download link.
+    if [ -f "$ASSET_DIR/L2J-Offline-OneClick-Linux.tar.gz" ]; then upload "$VERSION" "$ASSET_DIR/L2J-Offline-OneClick-Linux.tar.gz"; fi
     bridge_asset
   } | release "$VERSION" "$VERSION" "$full_body" > "$WORK/full.json"
   if [ "$(jq '.assets | length' "$WORK/full.json")" -gt 0 ]; then new_releases+=("$WORK/full.json"); fi

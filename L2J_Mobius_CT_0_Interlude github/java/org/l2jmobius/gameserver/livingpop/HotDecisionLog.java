@@ -80,6 +80,8 @@ public final class HotDecisionLog
 		LEAVE_SPOT,
 		/** a bow user stepped back from a melee monster that closed in */
 		STEP_BACK,
+		/** about to sit with an aggressive monster near: it moved off first, or waited standing (FPC-791) */
+		REST_AWAY,
 		/** a healing potion it actually drank (both hunts) */
 		POTION,
 		/** a monster it picked to fight, with its death chance in V2 */

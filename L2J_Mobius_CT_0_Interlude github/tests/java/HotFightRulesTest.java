@@ -41,11 +41,28 @@ public class HotFightRulesTest
 		check("anything else is Classic", (HotFightRules.parseMode("new") == Mode.CLASSIC) && (HotFightRules.parseMode(null) == Mode.CLASSIC));
 		check("run risk never below pick risk", new Settings(Mode.V2, 0.3, 0.1).runRisk() == 0.3);
 
-		check("no spread, room left: no death", HotFightRules.deathChance(1000, 500, 0, 0, 0) == 0.0);
-		check("no spread, no room: death", HotFightRules.deathChance(400, 500, 0, 0, 0) == 1.0);
+		check("no spread, room left: almost no death", HotFightRules.deathChance(1000, 500, 0, 0, 0) < 0.01);
+		check("no spread, no room: likely death", HotFightRules.deathChance(400, 500, 0, 0, 0) > 0.6);
 		check("taken equal to HP: about a coin flip", Math.abs(HotFightRules.deathChance(500, 500, 100 * 100, 0, 0) - 0.5) < 0.001);
 		check("potions lower the death chance", HotFightRules.deathChance(500, 600, 100 * 100, 0, 300) < HotFightRules.deathChance(500, 600, 100 * 100, 0, 0));
-		check("its own heals count", HotFightRules.deathChance(500, 600, 100 * 100, 300, 0) < 0.03);
+		check("its own heals count", HotFightRules.deathChance(500, 600, 100 * 100, 300, 0) < (HotFightRules.deathChance(500, 600, 100 * 100, 0, 0) / 2));
+		// FPC-764: a fight's damage is never surer than SPREAD_FLOOR of itself, and potions are a reserve, not the plan.
+		check("spread floor: no spread given still leaves doubt near the edge", HotFightRules.deathChance(1000, 900, 0, 0, 0) > 0.3);
+		check("spread floor: a cheap fight stays safe", HotFightRules.deathChance(1000, 200, 0, 0, 0) < 0.001);
+		final HotFightRules.Settings pick = new HotFightRules.Settings(HotFightRules.Mode.V2, 0.02, 0.25);
+		check("bare pick: safe with potions and without", HotFightRules.mayPick(0.0, 0.05, pick));
+		check("bare pick: a fight only potions win is refused", !HotFightRules.mayPick(0.0, 0.40, pick));
+		check("bare pick: the potion line still holds", !HotFightRules.mayPick(0.05, 0.05, pick));
+		// FPC-765: runs only from slower monsters, and not twice from the same one in RUN_AGAIN_MS.
+		check("outruns a slower monster", HotFightRules.outruns(126, 100));
+		check("does not outrun an equal one", !HotFightRules.outruns(126, 126));
+		check("no second run from the same monster soon", !HotFightRules.mayRunAgain(5_000L, true));
+		check("a second run from another monster", HotFightRules.mayRunAgain(5_000L, false));
+		check("a second run from the same monster later", HotFightRules.mayRunAgain(HotFightRules.RUN_AGAIN_MS, true));
+		// FPC-771: kiting only from monsters it outruns, more steps from clearly slower ones.
+		check("no steps back from a monster as fast", HotFightRules.kiteSteps(126, 126) == 0);
+		check("usual steps back from a slightly slower one", HotFightRules.kiteSteps(126, 110) == HotFightRules.KITE_STEPS);
+		check("more steps back from a clearly slower one", HotFightRules.kiteSteps(126, 70) == HotFightRules.KITE_STEPS_SLOW);
 
 		check("no potions, no heal", HotFightRules.potionHeal(20, 15, 0, 60) == 0);
 		check("a 10 s fight drinks one", HotFightRules.potionHeal(20, 15, 5, 10) == (20 * 10));

@@ -33,12 +33,19 @@ public final class MerchantPlanner
 	 * @param shots the shots they make
 	 * @param cost the adena the materials cost
 	 * @param ownCrystals the crystals it takes from its own bag (made by crystallizing gear), which cost it no adena
+	 * @param stockCrystals the crystals it buys from the town's stock first (what hunters and the trader listed), paid to
+	 *        their owners; not part of {@code cost}
 	 */
-	public record Plan(ShotCrafting.Recipe recipe, long crafts, long shots, long cost, long ownCrystals)
+	public record Plan(ShotCrafting.Recipe recipe, long crafts, long shots, long cost, long ownCrystals, long stockCrystals)
 	{
 		public Plan(ShotCrafting.Recipe recipe, long crafts, long shots, long cost)
 		{
-			this(recipe, crafts, shots, cost, 0L);
+			this(recipe, crafts, shots, cost, 0L, 0L);
+		}
+
+		public Plan(ShotCrafting.Recipe recipe, long crafts, long shots, long cost, long ownCrystals)
+		{
+			this(recipe, crafts, shots, cost, ownCrystals, 0L);
 		}
 
 		/** @return the crystal item its crafts use (of the shot's grade) */
@@ -78,10 +85,23 @@ public final class MerchantPlanner
 	 */
 	public static Plan decide(int known, int level, Map<Integer, Double> wantedPerHour, Map<Integer, Long> onSale, double hoursOfStock, long maxCrafts, long budget, ShotCrafting.Prices prices, Map<Integer, Long> ownCrystals, boolean fallback)
 	{
+		return decide(known, level, wantedPerHour, onSale, hoursOfStock, maxCrafts, budget, prices, ownCrystals, Map.of(), Map.of(), fallback);
+	}
+
+	/**
+	 * As above, with the town's stock in between: its own crystals first (free), then the crystals hunters and the trader
+	 * listed in the town's stock, bought at the stock price and paid to their owners, and only the crystals still missing at
+	 * the fixed production price, when the fallback is on.
+	 * @param stockCrystals crystal item to how many the town's stock holds that it may buy
+	 * @param stockPrices crystal item to what the stock asks for one
+	 * @return the plan, or null when nothing is worth crafting
+	 */
+	public static Plan decide(int known, int level, Map<Integer, Double> wantedPerHour, Map<Integer, Long> onSale, double hoursOfStock, long maxCrafts, long budget, ShotCrafting.Prices prices, Map<Integer, Long> ownCrystals, Map<Integer, Long> stockCrystals, Map<Integer, Long> stockPrices, boolean fallback)
+	{
 		// The lowest grade first: the Merchant covers all D demand before she turns to C, all C before B, and so on.
 		for (int grade = 1; grade <= 5; grade++)
 		{
-			final Plan plan = decide(known, level, wantedPerHour, onSale, hoursOfStock, maxCrafts, budget, prices, grade, ownCrystals, fallback);
+			final Plan plan = decide(known, level, wantedPerHour, onSale, hoursOfStock, maxCrafts, budget, prices, grade, ownCrystals, stockCrystals, stockPrices, fallback);
 			if (plan != null)
 			{
 				return plan;
@@ -90,7 +110,7 @@ public final class MerchantPlanner
 		return null;
 	}
 
-	private static Plan decide(int known, int level, Map<Integer, Double> wantedPerHour, Map<Integer, Long> onSale, double hoursOfStock, long maxCrafts, long budget, ShotCrafting.Prices prices, int grade, Map<Integer, Long> ownCrystals, boolean fallback)
+	private static Plan decide(int known, int level, Map<Integer, Double> wantedPerHour, Map<Integer, Long> onSale, double hoursOfStock, long maxCrafts, long budget, ShotCrafting.Prices prices, int grade, Map<Integer, Long> ownCrystals, Map<Integer, Long> stockCrystals, Map<Integer, Long> stockPrices, boolean fallback)
 	{
 		Plan best = null;
 		double bestGap = 0.0;
@@ -110,16 +130,23 @@ public final class MerchantPlanner
 			final long oreCost = cost - crystalCost;
 			final long wantedCrafts = Math.min(maxCrafts, (long) Math.ceil(gap / recipe.perCraft()));
 			// The crafts its own crystals cover cost only the ore; the rest cost the whole recipe, if it may buy crystals at all.
-			final long own = (recipe.crystals() > 0) ? (Math.max(0L, ownCrystals.getOrDefault(Crystallizer.Yield.crystalItem(grade), 0L)) / recipe.crystals()) : 0L;
+			final int crystal = Crystallizer.Yield.crystalItem(grade);
+			final long own = (recipe.crystals() > 0) ? (Math.max(0L, ownCrystals.getOrDefault(crystal, 0L)) / recipe.crystals()) : 0L;
 			final long cheap = Math.min(wantedCrafts, Math.min(own, (oreCost > 0L) ? (budget / oreCost) : wantedCrafts));
-			final long left = budget - (cheap * oreCost);
-			final long bought = !fallback ? 0L : Math.min(wantedCrafts - cheap, (cost > 0L) ? (left / cost) : 0L);
-			final long crafts = cheap + bought;
+			long left = budget - (cheap * oreCost);
+			// Then the town's stock: the crystals hunters sold or listed there, at the stock price, before any made out of thin air.
+			final long stockPrice = Math.max(0L, stockPrices.getOrDefault(crystal, 0L));
+			final long stockCost = oreCost + (recipe.crystals() * stockPrice);
+			final long inStock = ((recipe.crystals() > 0) && (stockPrice > 0L)) ? (Math.max(0L, stockCrystals.getOrDefault(crystal, 0L)) / recipe.crystals()) : 0L;
+			final long fromStock = Math.min(wantedCrafts - cheap, Math.min(inStock, (stockCost > 0L) ? (left / stockCost) : 0L));
+			left -= fromStock * stockCost;
+			final long bought = !fallback ? 0L : Math.min(wantedCrafts - cheap - fromStock, (cost > 0L) ? (left / cost) : 0L);
+			final long crafts = cheap + fromStock + bought;
 			final double value = Math.min(gap, crafts * (double) recipe.perCraft()) * ShotCrafting.unitCost(recipe, prices);
 			if ((crafts >= 1L) && (value > bestGap))
 			{
 				bestGap = value;
-				best = new Plan(recipe, crafts, crafts * recipe.perCraft(), (cheap * oreCost) + (bought * cost), cheap * recipe.crystals());
+				best = new Plan(recipe, crafts, crafts * recipe.perCraft(), ((cheap + fromStock) * oreCost) + (bought * cost), cheap * recipe.crystals(), fromStock * recipe.crystals());
 			}
 		}
 		return best;

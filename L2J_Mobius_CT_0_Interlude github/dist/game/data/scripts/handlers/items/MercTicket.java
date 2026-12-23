@@ -96,7 +96,8 @@ public class MercTicket implements IItemHandler
 			}
 			case SevenSigns.CABAL_DUSK:
 			{
-				if (!SevenSigns.getInstance().checkIsRookiePostingTicket(itemId))
+				// Living World: the defenders' teleporters are posted under any seal (aCis ssq NORMAL;DAWN;DUSK, FPC-840).
+				if (!SevenSigns.getInstance().checkIsRookiePostingTicket(itemId) && !MercTicketManager.getInstance().isTeleporterTicket(itemId))
 				{
 					// LOGGER.warning("Someone has tried to spawn a non-Rookie Mercenary though the Seal of Strife is controlled by Revolutionaries of Dusk.");
 					player.sendPacket(SystemMessageId.THIS_MERCENARY_CANNOT_BE_POSITIONED_ANYMORE);

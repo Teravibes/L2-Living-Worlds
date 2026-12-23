@@ -1176,6 +1176,8 @@ public class PhantomManager implements IXmlReader
 		volatile boolean dormant; // auto-hunt paused because no real player is near (read by the living sim's watchdog)
 		boolean resting; // sitting to regenerate HP/MP
 		long restWalkUntil; // a living bot walking to its spot's rest point to sit: when it gives up and sits where it stands (0 when not walking)
+		long restAwaySince; // FPC-791: since when it has wanted to sit but an aggressive monster was near (0 when not waiting)
+		long restAwayNoteAt; // FPC-791: when its last "no safe place to sit" line was logged
 		int idleTargetTicks; // stuck with a target but no movement/attack/cast
 		boolean dispersing; // initial fan-out before hunting begins
 		long disperseUntil; // when dispersal ends and the auto-hunt starts
@@ -1213,6 +1215,13 @@ public class PhantomManager implements IXmlReader
 		volatile boolean livingIdle;
 		// The module revives this dead Living Population bot in a town like a player (the ad-hoc revive in place stands aside).
 		volatile boolean livingDeathClaimed;
+		// Hot raid parties (HotRaids): this living bot leads a live raid party. Phase 1 holds at the staging point (no hunt, no roam, rests),
+		// phase 2 fights the boss; the hunter ticks leave the rest of the hunt alone while either is set (PhantomHunterDriver.raidLead).
+		volatile int livingRaidBossOid;
+		volatile int livingRaidPhase;
+		volatile Location livingRaidPullTo; // FPC-803: the quiet spot a raid leader drags the boss to (PHASE_PULL)
+		long livingRaidTauntAt; // FPC-826: the raid leader's last taunt (tank class)
+		volatile long livingRaidSince;
 		PhantomPlaystyleEngine.PlayState play; // hunter-owned playstyle runtime (null until this fighter is parked; see parkHunterPlaystyle)
 		PhantomPlaystyleEngine.PlayState sweepPlay; // cast state for Sweeper when the controller does not own the playstyle (it spoils through AutoUse)
 		boolean playstyleParked; // this fighter's offensive AutoUse was handed to the playstyle engine (restored on teardown/adopt)
@@ -1239,6 +1248,9 @@ public class PhantomManager implements IXmlReader
 		volatile long v2PricedAt; // FPC-716: when V2 last decided its heals (the Classic self heal stays off only within a second or so of it)
 		long hotExpSeen; // its experience at its last kill, for the hot hunting log's exp per kill (both hunts)
 		long hotAdenaSeen = -1; // FPC-740: its adena at its last kill, for the adena it earned live (-1 = not read yet)
+		boolean v2Dry; // FPC-766: a V2 caster that fell under its cast line stays out of fights until it has rested back to DRY_UNTIL_MP_PERCENT
+		long v2RunAt; // FPC-765: when its last V2 run from a losing fight began (wall clock), and from which monster
+		int v2RunTarget;
 		int v2FinishTarget; // FPC-739: the monster it last finished whatever the odds, and since when (wall clock)
 		long v2FinishSince;
 		Location v2Spot;
@@ -1298,6 +1310,7 @@ public class PhantomManager implements IXmlReader
 		// Phase 2 (react to flagged/PK): earliest time this aggressor phantom next CONSIDERS initiating on a flagged
 		// target. Set after each consideration so reacting is occasional, not a per-tick scan. Non-aggressors never set it.
 		volatile long nextInitiateAt;
+		volatile long nextGankAt; // Phase 4: earliest time this aggressor field phantom next considers ganking a white target
 		volatile long nextRevengeAt; // living bot: earliest next scan for a killer it holds a grudge against
 		volatile long lastHelpCallAt; // living bot: when it last shouted for help (0 = never)
 		// Phase 3 duel state (see DUEL_* constants). Armed from the duel answer task and driven by the pvpCombat tick.
@@ -1393,6 +1406,8 @@ public class PhantomManager implements IXmlReader
 	// so several phantoms do not dogpile the same flagged player. Stamped when a phantom starts a reaction; entries
 	// are short-lived (PhantomPvpEngageCooldownSeconds) and pruned lazily on read.
 	final ConcurrentHashMap<Integer, Long> _pvpVictimCooldownUntil = new ConcurrentHashMap<>();
+	// Phase 4: target objectId -> until when no phantom gank it again (so one player is never hounded by a string of gankers).
+	final ConcurrentHashMap<Integer, Long> _gankTargetCooldownUntil = new ConcurrentHashMap<>();
 	// One record of "who last hit victim V, and when", keyed by victim objectId, for every watched player: each phantom
 	// (its own ON_CREATURE_DAMAGE_RECEIVED listener) and each watched real owner. Self-defense reads a phantom's own
 	// entry; party/clan defense reads an owner's or a party-mate's; clan defense iterates the (small) live entries to
@@ -1884,6 +1899,106 @@ public class PhantomManager implements IXmlReader
 	public void livingSit(Player phantom, boolean sit)
 	{
 		phantomLivingAdapter().livingSit(phantom, sit);
+	}
+
+	/**
+	 * Hot raid parties (HotRaids): puts a living party leader in raid mode or takes it out. Game thread.
+	 * @param leader the hot leader
+	 * @param bossOid the raid boss's object id (0 with phase 0)
+	 * @param phase {@link org.l2jmobius.gameserver.livingpop.HotRaidParties#PHASE_HOLD}, {@code PHASE_FIGHT}, {@code PHASE_CLEAR} (bossOid names the monster to clear) or {@code PHASE_NONE}
+	 */
+	public void livingRaidLead(Player leader, int bossOid, int phase)
+	{
+		final PhantomData data = (leader == null) ? null : _phantoms.get(leader.getObjectId());
+		if (data == null)
+		{
+			return;
+		}
+		final boolean was = data.livingRaidPhase != 0;
+		data.livingRaidBossOid = (phase == 0) ? 0 : bossOid;
+		data.livingRaidPhase = phase;
+		data.livingRaidSince = System.currentTimeMillis();
+		data.claimedOid = 0;
+		data.huntPauseUntil = 0;
+		data.dormant = false; // a raid party fights wherever the players are
+		data.dispersing = false;
+		if (phase == 0)
+		{
+			if (was && data.resting)
+			{
+				phantomHunterDriver().endRest(leader);
+				data.resting = false;
+			}
+			data.home = new org.l2jmobius.gameserver.model.Location(leader.getX(), leader.getY(), leader.getZ()); // its hunt goes on from here until it is sent home
+		}
+		else if (phase == 1)
+		{
+			leader.setTarget(null);
+			leader.abortAttack();
+			leader.getAI().setIntention(org.l2jmobius.gameserver.ai.Intention.IDLE);
+		}
+	}
+
+	/** @return whether this live bot leads a live raid party (FPC-818: such a party takes no player) */
+	public boolean isLivingRaidLeader(Player phantom)
+	{
+		final PhantomData data = (phantom == null) ? null : _phantoms.get(phantom.getObjectId());
+		return (data != null) && (data.livingRaidPhase != 0);
+	}
+
+	/** FPC-803: the quiet spot the raid leader drags the boss to in {@code PHASE_PULL}. */
+	public void livingRaidPullTo(Player leader, int x, int y, int z)
+	{
+		final PhantomData data = (leader == null) ? null : _phantoms.get(leader.getObjectId());
+		if (data != null)
+		{
+			data.livingRaidPullTo = new org.l2jmobius.gameserver.model.Location(x, y, z);
+		}
+	}
+
+	/** See {@link PhantomPartyManager#livingRaidHold}. */
+	public void livingRaidHold(Player leader, boolean hold)
+	{
+		PhantomPartyManager.getInstance().livingRaidHold(leader, hold);
+	}
+
+	/** FPC-831: how many members of the live raid leader's party can heal it now (within range of it with a line of sight, range 0 for anywhere). */
+	public int livingRaidHealers(Player leader, int range)
+	{
+		return PhantomPartyManager.getInstance().livingRaidHealers(leader, range);
+	}
+
+	/**
+	 * Hot raid parties: the leader of a party of living bots starts the pull on the boss. Its target becomes the boss (the party AI's raid target) and
+	 * the party's acting tank, if one is in the party, is ordered to pull it as on a player's "engage". Game thread.
+	 * @return whether a tank member pulls (false: the leader pulls itself)
+	 */
+	public boolean livingRaidPull(Player leader, org.l2jmobius.gameserver.model.actor.Creature boss)
+	{
+		if ((leader == null) || (boss == null))
+		{
+			return false;
+		}
+		leader.setTarget(boss);
+		return PhantomPartyManager.getInstance().livingRaidPull(leader);
+	}
+
+	/** See {@link PhantomPartyManager#livingRaidRebuff}. */
+	public int livingRaidRebuff(Player leader)
+	{
+		return PhantomPartyManager.getInstance().livingRaidRebuff(leader);
+	}
+
+	/** See {@link PhantomPartyManager#livingRaidTopUp}. */
+	public int livingRaidTopUp(Player leader, double hp, double mp, boolean on)
+	{
+		return PhantomPartyManager.getInstance().livingRaidTopUp(leader, hp, mp, on);
+	}
+
+	/** See {@link PhantomPartyManager#livingRaidBuffing}. */
+	public boolean livingRaidBuffing(Player leader)
+	{
+		return PhantomPartyManager.getInstance().livingRaidBuffing(leader);
 	}
 
 	/** See {@link PhantomLivingAdapter#livingCastEscape}. */
@@ -2527,10 +2642,11 @@ public class PhantomManager implements IXmlReader
 		return !mage || isWarcryerLine(player.getPlayerClass()) || !knowsAttackSpell(player);
 	}
 
-	/** @return {@code true} for the Orc Shaman line that buffs and melees: Orc Shaman, Warcryer and Doomcryer */
+	/** @return {@code true} for the Orc Shaman line that buffs and melees: Orc Shaman, Warcryer, Doomcryer, Overlord and Dominator */
 	public static boolean isWarcryerLine(PlayerClass playerClass)
 	{
-		return (playerClass == PlayerClass.ORC_SHAMAN) || (playerClass == PlayerClass.WARCRYER) || (playerClass == PlayerClass.DOOMCRYER);
+		// Living World (FPC-845): Overlord and Dominator too. A party Overlord stood aside with nothing to do between its buffs.
+		return (playerClass == PlayerClass.ORC_SHAMAN) || (playerClass == PlayerClass.WARCRYER) || (playerClass == PlayerClass.DOOMCRYER) || (playerClass == PlayerClass.OVERLORD) || (playerClass == PlayerClass.DOMINATOR);
 	}
 
 	private static boolean isPhysicalWeapon(ItemTemplate item, WeaponType type)
@@ -3445,6 +3561,12 @@ public class PhantomManager implements IXmlReader
 	boolean livingRetreat(Player phantom, PhantomData data, long now)
 	{
 		return phantomPvpDriver().livingRetreat(phantom, data, now);
+	}
+
+	/** See {@link PhantomPvpDriver#livingRestAway}. */
+	boolean livingRestAway(Player phantom, PhantomData data, long now)
+	{
+		return phantomPvpDriver().livingRestAway(phantom, data, now);
 	}
 
 	/** See {@link PhantomPvpDriver#livingMayRun}. */
@@ -4384,6 +4506,13 @@ public class PhantomManager implements IXmlReader
 				if ((data.livingBotId != 0) && (phantom.getAutoUseSettings().getAutoPotionItem() == 0))
 				{
 					livingPickPotion(phantom);
+				}
+
+				// The leader of a live raid party (HotRaids): no dormancy, roam, home or spot logic; it only rests at the staging point.
+				if ((data.livingRaidPhase != 0) && !data.livingIdle)
+				{
+					phantomHunterDriver().raidRest(phantom, data);
+					continue;
 				}
 
 				// A Living Population bot that is traveling or in town is driven by the module, not by the hunter logic

@@ -44,6 +44,9 @@ public class TeleporterData implements IXmlReader
 {
 	private static final Logger LOGGER = Logger.getLogger(TeleporterData.class.getName());
 	
+	/** Tells tools (Content Forge looks for this text in the jar or source) that a module teleport list of a loaded list's name adds its places to it. */
+	public static final String MODULE_PLACES_MERGE = "module-places-merge";
+	
 	private volatile Map<Integer, Map<String, TeleportHolder>> _teleporters = new ConcurrentHashMap<>();
 	private Map<Integer, Map<String, TeleportHolder>> _loading; // what a load fills; swapped in whole at its end
 	private final Map<String, File> _sources = new ConcurrentHashMap<>(); // "npcId:listName" -> the file it was loaded from
@@ -60,8 +63,9 @@ public class TeleporterData implements IXmlReader
 		_sources.clear();
 		parseDatapackDirectory("data/teleporters", true);
 		
-		// Teleport lists of enabled modules, after the stock ones: a module list of the same npc and list
-		// name as a stock one is skipped (stock wins); a new list name on a stock npc is added.
+		// Teleport lists of enabled modules, after the stock ones, lowest priority first: a module list of the same npc and list
+		// name as a loaded one adds its places to it (a place whose name the list already has is skipped and logged, the loaded one
+		// wins); a new list name on a stock npc is added.
 		for (File moduleRoot : ModuleResourceRegistry.getInstance().getRootsLowestPriorityFirst(ModuleResourceType.TELEPORTERS))
 		{
 			for (File file : ModuleResourceRegistry.sortedFiles(moduleRoot, true)) // one by one in name order: a duplicate inside a module resolves the same way every start
@@ -175,20 +179,33 @@ public class TeleporterData implements IXmlReader
 	 * </p>
 	 * @param npcId the template ID of the teleporter NPC
 	 * @param teleList a map of teleport data associated with the NPC
-	 * @param file the file the lists come from, for the module clash log
+	 * @param file the file the lists come from, for the merge log
 	 */
 	private void registerTeleportList(int npcId, Map<String, TeleportHolder> teleList, File file)
 	{
+		final String module = ModuleResourceRegistry.getInstance().ownerOf(file);
 		final Map<String, TeleportHolder> kept = new HashMap<>();
 		for (Map.Entry<String, TeleportHolder> entry : teleList.entrySet())
 		{
 			final String key = npcId + ":" + entry.getKey();
 			final File previous = _sources.get(key);
-			if (((previous == null) || previous.equals(file)) || !ModuleResourceRegistry.getInstance().skipAgainstStock(LOGGER, "teleport list '" + entry.getKey() + "' of npc " + npcId, previous, file))
+			final TeleportHolder loaded = _loading.getOrDefault(npcId, Collections.emptyMap()).get(entry.getKey());
+			if ((module != null) && (previous != null) && !previous.equals(file) && (loaded != null))
 			{
-				_sources.put(key, file);
-				kept.put(entry.getKey(), entry.getValue());
+				if (loaded.getType() != entry.getValue().getType())
+				{
+					// Lists of different types are never merged (FPC-808): the places would take the loaded list's type, which could drop a
+					// Noblesse restriction or a fee, or add one. The list already loaded stays as it is.
+					LOGGER.warning("Module '" + module + "' file " + file + " has teleport list '" + entry.getKey() + "' of npc " + npcId + " as type " + entry.getValue().getType() + ", but the list already loaded is type " + loaded.getType() + "; the module's list is skipped.");
+					kept.put(entry.getKey(), loaded);
+					continue;
+				}
+				// MODULE_PLACES_MERGE: the source stays the first file, so a second block in this file merges the same way.
+				kept.put(entry.getKey(), loaded.mergedWith(entry.getValue(), place -> LOGGER.warning("Module '" + module + "' file " + file + " has place '" + place + "' in teleport list '" + entry.getKey() + "' of npc " + npcId + ", which the list already has; the place already in the list wins, the module's is skipped.")));
+				continue;
 			}
+			_sources.put(key, file);
+			kept.put(entry.getKey(), entry.getValue());
 		}
 		_loading.computeIfAbsent(npcId, k -> new ConcurrentHashMap<>()).putAll(kept);
 	}

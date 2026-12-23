@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import org.l2jmobius.gameserver.communitybbs.BoardKit;
 import org.l2jmobius.gameserver.data.xml.ItemData;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
 
@@ -131,7 +132,7 @@ final class MarketBoard
 		}
 	}
 
-	static final int ROWS = 10; // with the one-line filter bar the pager stays in view
+	static final int ROWS = 8; // icon rows in the Classic look (FPC-798): the page stays under the board's size limit
 	private static final String[] TABS =
 	{
 		"Buy",
@@ -199,18 +200,18 @@ final class MarketBoard
 	static String page(Host host, long playerId, View view, String notice)
 	{
 		final List<String> towns = host.towns();
-		final StringBuilder html = new StringBuilder(8192);
-		html.append("<html><body><br><center>");
-		// Tabs.
-		html.append("<table width=610><tr>");
+		final StringBuilder html = BoardKit.start();
+		BoardKit.title(html, "Market", "What the stalls and stores sell and buy, and what the crafters make");
+		final String[][] tabs = new String[TABS.length][];
 		for (int i = 0; i < TABS.length; i++)
 		{
-			html.append("<td width=90><button value=\"").append(TABS[i]).append("\" action=\"bypass ").append(view.with(i, view.town(), view.grade(), view.sort(), 0).command()).append("\" width=85 height=21 back=\"").append((i == view.tab()) ? "sek.cbui92" : "sek.cbui94").append("\" fore=\"").append((i == view.tab()) ? "sek.cbui94" : "sek.cbui92").append("\"></td>");
+			tabs[i] = new String[] { TABS[i], view.with(i, view.town(), view.grade(), view.sort(), 0).command() };
 		}
-		html.append("<td width=250></td></tr></table>");
+		BoardKit.tabs(html, tabs, view.tab());
 		if (notice != null)
 		{
-			html.append("<table width=610><tr><td><font color=\"LEVEL\">").append(clean(notice)).append("</font></td></tr></table>");
+			BoardKit.text(html, "center", BoardKit.GOLD, notice);
+			BoardKit.gap(html, BoardKit.GAP_S);
 		}
 		if (view.tab() == 2)
 		{
@@ -224,11 +225,11 @@ final class MarketBoard
 		{
 			if (!host.stallsOn())
 			{
-				html.append("<table width=610><tr><td><font color=\"808080\">The bots' stalls are not open on this server: only the players' own stores are listed.</font></td></tr></table>");
+				BoardKit.text(html, "center", BoardKit.DIM, "The bots' stalls are not open on this server: only the players' own stores are listed.");
 			}
 			stallPage(html, host, view, towns);
 		}
-		return html.append("</center></body></html>").toString();
+		return BoardKit.end(html);
 	}
 
 	private static void filters(StringBuilder html, View view, List<String> towns, List<String> shownTowns)
@@ -251,14 +252,14 @@ final class MarketBoard
 	 */
 	private static void bar(StringBuilder html, View view, int tab, List<String> townLabels, String currentTown, int firstGrade)
 	{
-		html.append("<table width=610><tr>");
+		html.append("<table border=0 cellpadding=2 cellspacing=0><tr>");
 		final StringBuilder command = new StringBuilder(COMMAND).append(" filter ").append(tab).append(" | ");
 		if (townLabels != null)
 		{
 			final List<String> list = new ArrayList<>();
 			list.add(ALL_TOWNS);
 			list.addAll(townLabels);
-			html.append("<td width=34>Town</td><td width=125>").append(combo("town", 120, list, currentTown)).append("</td>");
+			html.append("<td width=40 align=right>").append(BoardKit.font(BoardKit.HEAD, "Town")).append("</td><td width=135>").append(combo("town", 130, list, currentTown)).append("</td>");
 			command.append("$town");
 		}
 		command.append(" | ");
@@ -268,16 +269,16 @@ final class MarketBoard
 		{
 			grades.add(GRADES[grade]);
 		}
-		html.append("<td width=38>Grade</td><td width=90>").append(combo("grade", 85, grades, (view.grade() < 0) ? ALL_GRADES : GRADES[view.grade()])).append("</td>");
-		html.append("<td width=30>Sort</td><td width=80>").append(combo("sort", 75, List.of(SORTS), SORTS[view.sort()])).append("</td>");
+		html.append("<td width=46 align=right>").append(BoardKit.font(BoardKit.HEAD, "Grade")).append("</td><td width=100>").append(combo("grade", 95, grades, (view.grade() < 0) ? ALL_GRADES : GRADES[view.grade()])).append("</td>");
+		html.append("<td width=36 align=right>").append(BoardKit.font(BoardKit.HEAD, "Sort")).append("</td><td width=100>").append(combo("sort", 95, List.of(SORTS), SORTS[view.sort()])).append("</td>");
 		command.append("$grade | $sort | $q");
-		html.append("<td width=125><edit var=\"q\" width=120 height=13></td><td width=70><button value=\"Search\" action=\"bypass ").append(command).append("\" width=65 height=21 back=\"sek.cbui94\" fore=\"sek.cbui92\"></td>");
+		html.append("<td width=150><edit var=\"q\" width=140 height=15></td><td width=100>").append(BoardKit.button("Search", command.toString(), 90, BoardKit.Style.BROWN)).append("</td>");
 		html.append("</tr></table>");
 		if (!view.query().isEmpty())
 		{
-			html.append("<table width=610><tr><td width=300>Showing names with <font color=\"LEVEL\">").append(view.query()).append("</font></td><td width=310>").append(link(new View(tab, view.town(), view.grade(), view.sort(), 0, ""), "Clear search", false)).append("</td></tr></table>");
+			html.append("<table border=0 cellpadding=2 cellspacing=0><tr><td width=300 height=").append(BoardKit.ROW_H).append(">Showing names with ").append(BoardKit.font(BoardKit.GOLD, view.query())).append("</td><td width=110>").append(BoardKit.button("Clear search", new View(tab, view.town(), view.grade(), view.sort(), 0, "").command(), 100, BoardKit.Style.BROWN)).append("</td></tr></table>");
 		}
-		html.append("<img src=\"L2UI.SquareGray\" width=610 height=1>");
+		BoardKit.gap(html, BoardKit.GAP_S);
 	}
 
 	/** @return a drop-down with the current choice first (the client shows the first entry as chosen) */
@@ -323,7 +324,7 @@ final class MarketBoard
 		return new View(tab, town, grade, sort, 0, query);
 	}
 
-	/** @return a filter button; the one in use is drawn pressed, like the current tab */
+	/** @return the board's Interlude pager button (the Classic raid pager copies it, P110BoardHtml); the Market itself draws with {@link BoardKit} */
 	private static String link(View view, String label, boolean current)
 	{
 		return "<button value=\"" + label + "\" action=\"bypass " + view.command() + "\" width=90 height=21 back=\"" + (current ? "sek.cbui92" : "sek.cbui94") + "\" fore=\"" + (current ? "sek.cbui94" : "sek.cbui92") + "\">";
@@ -369,20 +370,24 @@ final class MarketBoard
 		rows.sort(order(view.sort()));
 		final int pages = Math.max(1, (rows.size() + ROWS - 1) / ROWS);
 		final int page = Math.min(view.page(), pages - 1);
-		html.append("<table width=610><tr><td width=36></td><td width=185>").append(buying ? "Wanted" : "For sale").append("</td><td width=60 align=right>Count</td><td width=85 align=right>").append(buying ? "Pays each" : "Price each").append("</td><td width=10></td><td width=100>").append(buying ? "Buyer" : "Seller").append("</td><td width=100>Town</td><td width=34></td></tr>");
-		for (LivingPopulationStalls.Line line : rows.subList(page * ROWS, Math.min(rows.size(), (page + 1) * ROWS)))
-		{
-			final ItemTemplate item = ItemData.getInstance().getTemplate(line.itemId());
-			html.append("<tr><td>").append(icon(item)).append("</td><td>").append(name(item, line.enchant())).append("</td><td align=right>").append(String.format(Locale.ROOT, "%,d", line.count())).append("</td><td align=right><font color=\"LEVEL\">").append(String.format(Locale.ROOT, "%,d", line.price())).append("</font></td><td></td><td>").append(clean(line.seller())).append("</td><td>").append(clean(shortTown(line.town()))).append("</td>");
-			html.append("<td><button value=\"Find\" action=\"bypass ").append(COMMAND).append(" show ").append(line.objectId()).append(' ').append(view.with(view.tab(), view.town(), view.grade(), view.sort(), page).args()).append("\" width=34 height=21 back=\"sek.cbui94\" fore=\"sek.cbui92\"></td></tr>");
-		}
-		html.append("</table>");
+		BoardKit.section(html, buying ? "Wanted by stalls and stores" : "For sale in stalls and stores", rows.size() + ((rows.size() == 1) ? " line, " : " lines, ") + SORTS[view.sort()].toLowerCase(Locale.ROOT) + ((view.sort() == 2) ? "" : " first"));
 		if (rows.isEmpty())
 		{
-			html.append("<br><table width=610><tr><td align=center>Nothing ").append(buying ? "is wanted" : "is for sale").append(" that matches. Stalls change as the bots hunt, sell and order.</td></tr></table>");
+			BoardKit.text(html, "center", BoardKit.DIM, "Nothing " + (buying ? "is wanted" : "is for sale") + " that matches. Stalls change as the bots hunt, sell and order.");
 		}
-		pager(html, view, page, pages, rows.size());
-		html.append("<br><table width=610><tr><td><font color=\"808080\">").append(buying ? "Walk to the store and sell into it. A bot pays from the adena it set aside for its order." : "Walk to the store and buy. A bot with an [Offline] stall is out hunting; the stall keeps selling for it.").append(" Find marks the stall on your radar.</font></td></tr></table>");
+		else
+		{
+			BoardKit.head(html, new int[] { 40, 230, 70, 100, 10, 120, 110, 70 }, "", "Item", ">Count", buying ? ">Pays each" : ">Price each", "", buying ? "Buyer" : "Seller", "Town", "");
+			for (LivingPopulationStalls.Line line : rows.subList(page * ROWS, Math.min(rows.size(), (page + 1) * ROWS)))
+			{
+				final ItemTemplate item = ItemData.getInstance().getTemplate(line.itemId());
+				html.append("<tr><td height=").append(BoardKit.ICON_ROW_H).append('>').append(icon(item)).append("</td><td>").append(name(item, line.enchant())).append("</td><td align=right>").append(String.format(Locale.ROOT, "%,d", line.count())).append("</td><td align=right>").append(BoardKit.font(BoardKit.GOLD, String.format(Locale.ROOT, "%,d", line.price()))).append("</td><td></td><td>").append(clean(line.seller())).append("</td><td>").append(clean(shortTown(line.town()))).append("</td>");
+				html.append("<td>").append(BoardKit.button("Find", COMMAND + " show " + line.objectId() + " " + view.with(view.tab(), view.town(), view.grade(), view.sort(), page).args(), 64, BoardKit.Style.BLUE)).append("</td></tr>");
+			}
+			BoardKit.tableEnd(html);
+		}
+		pager(html, view, page, pages);
+		BoardKit.hint(html, (buying ? "Walk to the store and sell into it. A bot pays from the adena it set aside for its order." : "Walk to the store and buy. A bot with an [Offline] stall is out hunting, and the stall keeps selling for it.") + " Find marks the stall on your radar.");
 	}
 
 	private static void craftPage(StringBuilder html, List<Quote> quotes, View view)
@@ -412,20 +417,25 @@ final class MarketBoard
 		final int pages = Math.max(1, (rows.size() + ROWS - 1) / ROWS);
 		final int page = Math.min(view.page(), pages - 1);
 		// How many to order (FPC-659): blank is one craft. The client fills $amount in only standing alone between spaces, so a "|" follows it.
-		html.append("<table width=610><tr><td width=300><font color=\"808080\">Materials and shots: how many you want (blank for one craft)</font></td><td width=70><edit var=\"amount\" width=60 height=13></td><td width=240></td></tr></table>");
-		html.append("<table width=610><tr><td width=36></td><td width=230>Crafters can make now</td><td width=90 align=right>About</td><td width=10></td><td width=170>Crafter</td><td width=74></td></tr>");
-		for (Quote quote : rows.subList(page * ROWS, Math.min(rows.size(), (page + 1) * ROWS)))
-		{
-			final ItemTemplate item = ItemData.getInstance().getTemplate(quote.productId());
-			html.append("<tr><td>").append(icon(item)).append("</td><td>").append(name(item, 0)).append((quote.pieces() > 1) ? (" x" + quote.pieces()) : "").append("</td><td align=right><font color=\"LEVEL\">").append(String.format(Locale.ROOT, "%,d", quote.price())).append("</font></td><td></td><td>").append(clean(quote.crafter())).append(quote.town().isEmpty() ? "" : (" (" + clean(shortTown(quote.town())) + ")")).append("</td><td><button value=\"Order\" action=\"bypass ").append(COMMAND).append(" order ").append(quote.productId()).append('_').append(quote.crafterId()).append(" $amount | ").append(view.with(2, view.town(), view.grade(), view.sort(), page).args()).append("\" width=60 height=21 back=\"sek.cbui94\" fore=\"sek.cbui92\"></td></tr>");
-		}
-		html.append("</table>");
+		html.append("<table border=0 cellpadding=2 cellspacing=0><tr><td width=360 height=").append(BoardKit.ROW_H).append(" align=right>").append(BoardKit.dim("Materials and shots: how many you want (blank for one craft)")).append("</td><td width=90><edit var=\"amount\" width=80 height=15></td></tr></table>");
+		BoardKit.section(html, "Crafters can make now", rows.size() + ((rows.size() == 1) ? " piece" : " pieces"));
 		if (rows.isEmpty())
 		{
-			html.append("<br><table width=610><tr><td align=center>No crafter can make anything that matches right now: they need the materials in town stock and the recipe.</td></tr></table>");
+			BoardKit.text(html, "center", BoardKit.DIM, "No crafter can make anything that matches right now: they need the materials in town stock and the recipe.");
 		}
-		pager(html, view, page, pages, rows.size());
-		html.append("<br><table width=610><tr><td><font color=\"808080\">Order goes to the crafter shown: it sets the materials aside and puts you first in its queue, the same as whispering it 'craft' and the item name (or 'craft 50 Steel' for a number of materials or shots). Any gear crafter takes jobs that way. Gear is made one piece at a time; materials and shots in whole crafts, the price shown is for one craft. It whispers you when it is ready; pay when you trade with it. One job at a time, one request an hour. Whisper a crafter 'open shop' to have it open a craft shop in your town for 30 minutes.</font></td></tr></table>");
+		else
+		{
+			BoardKit.head(html, new int[] { 40, 290, 110, 15, 200, 95 }, "", "Item", ">About", "", "Crafter", "");
+			for (Quote quote : rows.subList(page * ROWS, Math.min(rows.size(), (page + 1) * ROWS)))
+			{
+				final ItemTemplate item = ItemData.getInstance().getTemplate(quote.productId());
+				html.append("<tr><td height=").append(BoardKit.ICON_ROW_H).append('>').append(icon(item)).append("</td><td>").append(name(item, 0)).append((quote.pieces() > 1) ? (" x" + quote.pieces()) : "").append("</td><td align=right>").append(BoardKit.font(BoardKit.GOLD, String.format(Locale.ROOT, "%,d", quote.price()))).append("</td><td></td><td>").append(clean(quote.crafter())).append(quote.town().isEmpty() ? "" : (" " + BoardKit.dim(shortTown(quote.town())))).append("</td>");
+				html.append("<td>").append(BoardKit.button("Order", COMMAND + " order " + quote.productId() + "_" + quote.crafterId() + " $amount | " + view.with(2, view.town(), view.grade(), view.sort(), page).args(), 86, BoardKit.Style.GREEN)).append("</td></tr>");
+			}
+			BoardKit.tableEnd(html);
+		}
+		pager(html, view, page, pages);
+		BoardKit.hint(html, "Order goes to the crafter shown: it sets the materials aside and puts you first in its queue, the same as whispering it 'craft' and the item name (or 'craft 50 Steel' for a number of materials or shots). Gear is made one piece at a time; materials and shots in whole crafts, and the price shown is for one craft. It whispers you when it is ready; pay when you trade with it. One job at a time, one request an hour. Whisper a crafter 'open shop' to have it open a craft shop in your town for 30 minutes.");
 	}
 
 	/** The player's own buy orders (FPC-598): a form to post one, the open ones with Cancel, and what waits to be collected. */
@@ -434,79 +444,76 @@ final class MarketBoard
 		craftJobRows(html, host.craftJob(playerId));
 		if (!host.playerOrdersOn())
 		{
-			html.append("<br><table width=610><tr><td>Players' buy orders are not open on this server.</td></tr></table>");
+			BoardKit.text(html, "center", BoardKit.DIM, "Players' buy orders are not open on this server.");
 			return;
 		}
 		final String here = host.townOf(playerId);
-		html.append("<br><table width=610><tr><td>Post a buy order").append((here == null) ? " (stand in a town: the goods are brought there)" : (" in <font color=\"LEVEL\">" + here + "</font>")).append(". The adena for all of it is held at once; hunters sell into it on their town visits when it pays at least what the trader pays them.</td></tr></table>");
-		html.append("<table width=610><tr><td width=50>Item:</td><td width=200><edit var=\"item\" width=190 height=13></td><td width=45>Count:</td><td width=70><edit var=\"cnt\" width=60 height=13></td><td width=40>Price:</td><td width=90><edit var=\"price\" width=80 height=13></td><td width=115><button value=\"Post order\" action=\"bypass ").append(COMMAND).append(" post $cnt $price $item\" width=100 height=21 back=\"sek.cbui94\" fore=\"sek.cbui92\"></td></tr></table>");
-		html.append("<table width=610><tr><td><font color=\"808080\">Item: the exact name as the game shows it, or its item id. Not for what an NPC shop sells. At most ").append(host.playerOrderMax()).append(" open orders.</font></td></tr></table><img src=\"L2UI.SquareGray\" width=610 height=1>");
+		BoardKit.section(html, "Post a buy order", (here == null) ? "stand in a town: the goods are brought there" : ("goods are brought to " + here));
+		html.append("<table border=0 cellpadding=2 cellspacing=0><tr><td width=50 height=").append(BoardKit.ROW_H).append(">").append(BoardKit.font(BoardKit.HEAD, "Item")).append("</td><td width=230><edit var=\"item\" width=220 height=15></td><td width=50>").append(BoardKit.font(BoardKit.HEAD, "Count")).append("</td><td width=90><edit var=\"cnt\" width=80 height=15></td><td width=50>").append(BoardKit.font(BoardKit.HEAD, "Price")).append("</td><td width=110><edit var=\"price\" width=100 height=15></td><td width=130>");
+		html.append(BoardKit.button("Post order", COMMAND + " post $cnt $price $item", 120, BoardKit.Style.GREEN)).append("</td></tr></table>");
+		BoardKit.text(html, "left", BoardKit.DIM, "Item: the exact name as the game shows it, or its item id. Not for what an NPC shop sells. At most " + host.playerOrderMax() + " open orders. The adena for all of it is held at once; hunters sell into it on their town visits when it pays at least what the trader pays them.");
+		BoardKit.gap(html, BoardKit.GAP_M);
 		final List<BuyOrders.Order> orders = host.playerOrders(playerId);
-		html.append("<table width=610><tr><td width=36></td><td width=200>Your orders</td><td width=80 align=right>Still wanted</td><td width=80 align=right>Price each</td><td width=10></td><td width=80>Town</td><td width=60>Hours left</td><td width=64></td></tr>");
+		BoardKit.section(html, "Your orders", orders.size() + " of " + host.playerOrderMax());
 		final long now = LivingClock.now();
-		for (BuyOrders.Order order : orders)
-		{
-			final ItemTemplate item = ItemData.getInstance().getTemplate(order.itemId());
-			html.append("<tr><td>").append(icon(item)).append("</td><td>").append(name(item, 0)).append("</td><td align=right>").append(String.format(Locale.ROOT, "%,d", order.count())).append("</td><td align=right><font color=\"LEVEL\">").append(String.format(Locale.ROOT, "%,d", order.price())).append("</font></td><td></td><td>").append(clean(order.town())).append("</td><td>").append(Math.max(0L, (order.expires() - now + 3_599_999L) / 3_600_000L)).append("</td>");
-			html.append("<td><button value=\"Cancel\" action=\"bypass ").append(COMMAND).append(" cancel ").append(order.id()).append("\" width=60 height=21 back=\"sek.cbui94\" fore=\"sek.cbui92\"></td></tr>");
-		}
-		html.append("</table>");
 		if (orders.isEmpty())
 		{
-			html.append("<table width=610><tr><td align=center>You have no open orders.</td></tr></table>");
+			BoardKit.text(html, "center", BoardKit.DIM, "You have no open orders.");
 		}
+		else
+		{
+			BoardKit.head(html, new int[] { 40, 230, 100, 100, 10, 110, 70, 90 }, "", "Item", ">Still wanted", ">Price each", "", "Town", "Hours", "");
+			for (BuyOrders.Order order : orders)
+			{
+				final ItemTemplate item = ItemData.getInstance().getTemplate(order.itemId());
+				html.append("<tr><td height=").append(BoardKit.ICON_ROW_H).append('>').append(icon(item)).append("</td><td>").append(name(item, 0)).append("</td><td align=right>").append(String.format(Locale.ROOT, "%,d", order.count())).append("</td><td align=right>").append(BoardKit.font(BoardKit.GOLD, String.format(Locale.ROOT, "%,d", order.price()))).append("</td><td></td><td>").append(clean(order.town())).append("</td><td>").append(Math.max(0L, (order.expires() - now + 3_599_999L) / 3_600_000L)).append("</td>");
+				html.append("<td>").append(BoardKit.button("Cancel", COMMAND + " cancel " + order.id(), 84, BoardKit.Style.RED)).append("</td></tr>");
+			}
+			BoardKit.tableEnd(html);
+		}
+		BoardKit.gap(html, BoardKit.GAP_M);
 		final Map<String, Map<Integer, Long>> waiting = host.waiting(playerId);
-		html.append("<img src=\"L2UI.SquareGray\" width=610 height=1><table width=610><tr><td width=36></td><td width=290>Brought for you</td><td width=90 align=right>Count</td><td width=10></td><td width=110>Town</td><td width=74></td></tr>");
+		BoardKit.section(html, "Brought for you", waiting.isEmpty() ? "" : "collect in the town they were brought to");
+		if (waiting.isEmpty())
+		{
+			BoardKit.text(html, "center", BoardKit.DIM, "Nothing waits for you yet.");
+			return;
+		}
+		BoardKit.head(html, new int[] { 40, 330, 100, 15, 165, 100 }, "", "Item", ">Count", "", "Town", "");
 		for (Map.Entry<String, Map<Integer, Long>> town : waiting.entrySet())
 		{
 			for (Map.Entry<Integer, Long> entry : town.getValue().entrySet())
 			{
 				final ItemTemplate item = ItemData.getInstance().getTemplate(entry.getKey());
-				html.append("<tr><td>").append(icon(item)).append("</td><td>").append(name(item, 0)).append("</td><td align=right>").append(String.format(Locale.ROOT, "%,d", entry.getValue())).append("</td><td></td><td>").append(clean(town.getKey())).append("</td><td>");
-				if (town.getKey().equals(here))
-				{
-					html.append("<button value=\"Collect\" action=\"bypass ").append(COMMAND).append(" collect\" width=70 height=21 back=\"sek.cbui94\" fore=\"sek.cbui92\">");
-				}
-				html.append("</td></tr>");
+				html.append("<tr><td height=").append(BoardKit.ICON_ROW_H).append('>').append(icon(item)).append("</td><td>").append(name(item, 0)).append("</td><td align=right>").append(String.format(Locale.ROOT, "%,d", entry.getValue())).append("</td><td></td><td>").append(clean(town.getKey())).append("</td><td>");
+				html.append(town.getKey().equals(here) ? BoardKit.button("Collect", COMMAND + " collect", 90, BoardKit.Style.GREEN) : "&nbsp;").append("</td></tr>");
 			}
 		}
-		html.append("</table>");
-		if (waiting.isEmpty())
-		{
-			html.append("<table width=610><tr><td align=center>Nothing waits for you yet.</td></tr></table>");
-		}
-		else
-		{
-			html.append("<table width=610><tr><td><font color=\"808080\">Collect in the town the goods were brought to.</font></td></tr></table>");
-		}
+		BoardKit.tableEnd(html);
 	}
 
 	/** The player's craft job, at the top of My orders: what, with whom, where, how far along and what it costs. */
 	static void craftJobRows(StringBuilder html, CraftJob job)
 	{
-		html.append("<br><table width=610><tr><td width=36></td><td width=180>Your craft job</td><td width=150>Crafter</td><td width=150>State</td><td width=94 align=right>To pay</td></tr>");
-		if (job != null)
+		BoardKit.section(html, "Your craft job", (job == null) ? "none" : "");
+		if (job == null)
 		{
-			final ItemTemplate item = ItemData.getInstance().getTemplate(job.productId());
-			html.append("<tr><td>").append(icon(item)).append("</td><td>").append(name(item, 0)).append((job.pieces() > 1) ? (" x" + job.pieces()) : "").append("</td><td>").append(clean(job.crafter())).append(job.town().isEmpty() ? "" : (" (" + clean(shortTown(job.town())) + ")")).append("</td><td>").append(clean(job.state())).append("</td><td align=right><font color=\"LEVEL\">").append((job.due() > 0L) ? String.format(Locale.ROOT, "%,d", job.due()) : "-").append("</font></td></tr>");
+			BoardKit.text(html, "center", BoardKit.DIM, "You have no craft job. Order one on the Craft tab, or whisper a gear crafter 'craft' and the item name.");
 		}
-		html.append("</table>");
-		html.append("<table width=610><tr><td").append((job == null) ? " align=center>You have no craft job. Order one on the Craft tab, or whisper a gear crafter 'craft' and the item name." : "><font color=\"808080\">Whisper the crafter 'status' for news, 'cancel' to drop it before it starts, 'trade' in its town when it is ready.</font>").append("</td></tr></table><img src=\"L2UI.SquareGray\" width=610 height=1>");
+		else
+		{
+			BoardKit.head(html, new int[] { 40, 250, 170, 170, 120 }, "", "Item", "Crafter", "State", ">To pay");
+			final ItemTemplate item = ItemData.getInstance().getTemplate(job.productId());
+			html.append("<tr><td height=").append(BoardKit.ICON_ROW_H).append('>').append(icon(item)).append("</td><td>").append(name(item, 0)).append((job.pieces() > 1) ? (" x" + job.pieces()) : "").append("</td><td>").append(clean(job.crafter())).append(job.town().isEmpty() ? "" : (" " + BoardKit.dim(shortTown(job.town())))).append("</td><td>").append(clean(job.state())).append("</td><td align=right>").append(BoardKit.font(BoardKit.GOLD, (job.due() > 0L) ? String.format(Locale.ROOT, "%,d", job.due()) : "-")).append("</td></tr>");
+			BoardKit.tableEnd(html);
+			BoardKit.text(html, "left", BoardKit.DIM, "Whisper the crafter 'status' for news, 'cancel' to drop it before it starts, 'trade' in its town when it is ready.");
+		}
+		BoardKit.gap(html, BoardKit.GAP_M);
 	}
 
-	private static void pager(StringBuilder html, View view, int page, int pages, int rows)
+	private static void pager(StringBuilder html, View view, int page, int pages)
 	{
-		html.append("<table width=610><tr><td width=170>").append(rows).append(" line(s)</td><td width=100 align=right>");
-		if (page > 0)
-		{
-			html.append(link(view.with(view.tab(), view.town(), view.grade(), view.sort(), page - 1), "Previous", false));
-		}
-		html.append("</td><td width=100 align=center>Page ").append(page + 1).append(" of ").append(pages).append("</td><td width=100>");
-		if (page < (pages - 1))
-		{
-			html.append(link(view.with(view.tab(), view.town(), view.grade(), view.sort(), page + 1), "Next", false));
-		}
-		html.append("</td><td width=140></td></tr></table>");
+		BoardKit.pager(html, view.with(view.tab(), view.town(), view.grade(), view.sort(), page - 1).command(), page, pages, view.with(view.tab(), view.town(), view.grade(), view.sort(), page + 1).command());
 	}
 
 	private static Comparator<LivingPopulationStalls.Line> order(int sort)
@@ -540,6 +547,6 @@ final class MarketBoard
 			return "?";
 		}
 		final int grade = Math.min(5, item.getCrystalType().ordinal());
-		return ((enchant > 0) ? ("+" + enchant + " ") : "") + clean(item.getName()) + ((grade > 0) ? (" <font color=\"808080\">" + GRADES[grade] + "</font>") : "");
+		return ((enchant > 0) ? ("+" + enchant + " ") : "") + clean(item.getName()) + ((grade > 0) ? (" " + BoardKit.dim(GRADES[grade])) : "");
 	}
 }

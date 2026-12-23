@@ -208,7 +208,7 @@ if ($Version -ne '') {
 Remove-Item -Path (Join-Path $Pack 'launcher\.db_installed') -ErrorAction SilentlyContinue
 # Strip the developer files and the script launchers from the shipped pack. Players use the compiled
 # launcher only; PowerShell scripts run with -ExecutionPolicy Bypass are what antivirus programs flag.
-foreach ($devFile in @('launcher\build-pack.ps1','launcher\build-pack.bat','launcher\publish-release.sh',
+foreach ($devFile in @('launcher\build-pack.ps1','launcher\build-pack.bat','launcher\publish-release.sh','launcher\build-linux-pack.sh',
                        'launcher\launcher.ps1','launcher\stop.ps1','launcher\update.ps1',
                        'Start-Server.bat','Stop-Server.bat','scripts\Check-Updates.bat','LivingWorld.exe')) {
     Remove-Item -Path (Join-Path $Pack $devFile) -ErrorAction SilentlyContinue
@@ -354,6 +354,7 @@ if ($wantFull) {
 }
 # The compiled-launcher source and its dev build script are never shipped.
 Remove-Item -Path (Join-Path $Pack 'launcher-app') -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item -Path (Join-Path $Pack 'launcher-linux') -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item -Path (Join-Path $Pack 'build-launcher.bat') -Force -ErrorAction SilentlyContinue
 
 # ---- 6g. record the config files as shipped --------------------------------

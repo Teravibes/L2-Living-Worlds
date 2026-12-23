@@ -557,8 +557,10 @@ Noob shot quests (0.5.14): a living bot below level 20 (not an autopilot row) wi
   to `MaxActiveQuests` (3), only when one of the monsters it needs lives in a zone it can hunt. Gear rewards first,
   then the most adena. A quest done once is never taken again.
 - **Progress.** Each cold hunting stretch rolls the quest items from its kills of the quest's monsters at the
-  script's own chances (its share in a party). A hot bot's quests wait while it plays live. A zone where its quest
-  monsters live is worth `QuestZoneBonusPercent` (25) more to it when it picks where to hunt.
+  script's own chances (its share in a party). A hot bot's quests keep moving while it plays live: each live kill of
+  a quest monster rolls the quest item at the same chances, it still takes and hands in quests on its town visits,
+  and the live character collects the rewards. A quest hunt a live character cannot fight there is played cold, even
+  with `HandoffAllHot` on. A zone where its quest monsters live is worth `QuestZoneBonusPercent` (25) more to it when it picks where to hunt.
 - **Hand-in.** It hands a quest in on its next visit to that quest's town once it has everything, or for a quest paid
   per item once it has the script's hand-in amount. Rewards follow `Rates.ini` (`RateQuestReward*`) as for a player.
   Adena goes to its purse (the ledger's "Quest rewards" flow), potions, shots, arrows and Scrolls of Escape to its
@@ -613,6 +615,10 @@ A bot that took a hatchling in its pet quest (`PetQuestChance`) keeps it grown: 
   from before sheds its highest members). Crowded newbie grounds send nobody looking for a party: from level 5 the bots
   spill to the fields around, and a party there does not hold that move back. No roles are needed. Bots in a player's
   party, raiding, travelling or on an errand are not free. Most bots stay solo.
+- **Level floor.** Below `RealPartyMinLevel` (15) a bot never parties with other bots: it forms or joins no bot party,
+  live or cold, gets no imagined party, and a bot party formed below it breaks up at the next party pass. A party that
+  young levels no faster than hunting alone. A real player can still invite it, and it still answers a player's room
+  or whisper. 1 lets bots of any level group again.
 - **Sharing.** Cold, the party kills at its members' own kill rates added up (capped by the zone's respawns). Each
   kill's experience is shared by the server's party rules: the bonus for the member count, split by level squared.
   Each drop is shared by the member count. A member's deaths are its own rate spread over the members, lower by
@@ -1404,6 +1410,68 @@ A Community Board tab (`_bbsmarket`, FPC-594) built in the core (`MarketBoard`, 
 Search by name, filter by town and grade, sort by price or name, 10 rows a page. Without BotStalls the first two tabs
 list the player stores only. Read-only apart from Find and Order.
 
+## My Clan board
+
+A Community Board tab (`_bbsmyclan`, FPC-753 to FPC-758) for a real player's clan with living bots in it, built in the
+core (`ClanDeskBoard` draws it, `LivingClanDesk` runs it, `PlayerClanRules` holds its rules). It uses the same button
+skin as the Market tab, so it looks the same on Interlude and Classic. Six tabs:
+
+- Members: the clan's living bots, best level first, with class, level, role (Tank, Healer, Buffer, Damage) and what
+  each is doing. Party invites the bot to your party (a clan mate joins without being talked into it, FPC-607); Raid
+  sends it to your newest allied party of living bots with room, or forms one; Info shows what it wears, what it
+  carries and which warehouse pieces it would put on; Dismiss (with a confirmation) removes it as the server's own
+  dismissal does.
+- Parties: your party and every allied party with each member's level and health, Hold, Follow and Assist per party
+  or for all, Dismiss per allied party. Clan raid party forms an allied party of up to nine of your clan's bots near
+  your level (a tank, a healer and a buffer first); Any bots party is the old "raid party living". Save lineup keeps
+  which bots are in which party; Restore lineup invites your party's bots and, once you lead a party of two, forms the
+  allied parties again. The lineup is saved to disk and survives a restart.
+- Recruit: clanless living bots by role, near your level or all, with an Invite button. The answer uses the same
+  chance as an invite in the world (`ClanInviteAcceptPercent`, with what the bot remembers of you). A bot that
+  resents you, left your clan lately, is still under a clan join wait, or was asked lately (`PlayerClanRecruitWaitHours`)
+  is not listed. The bot whispers its answer.
+- Warehouse: the gear in the clan warehouse with the bot that gains most from each piece, and Give to hand it to
+  that bot, who puts it on. A bot in the world shows as "(in the world)"; Give moves the piece into its live bag and it
+  puts it on at once, kept as your gift. The leader's switch "bots take upgrades" lets the
+  clan's bots take warehouse gear on their own, a player's deposits too, and put gear they outgrow back in for a
+  clanmate, as living clans do (`ShareGear`).
+  The leader also picks the share of their hunting adena the clan's bots pay into the clan warehouse (0 to 50%, or Server
+  for `PlayerClanTithePercent`, FPC-777); it is kept with the clan's other choices.
+- Goals: the leader keeps up to five stock goals, for example "keep 500 Animal Bone". Buy spends the treasury at
+  player stores, the town stock and NPC shops within the price per piece and `PlayerClanGoalTreasuryPercent` a pass;
+  Farm sends the clan's bots (or the bots named) after it, and they put what they find in the clan warehouse; Auto does
+  both; Craft has a clan crafter that can make it craft it from materials the clan gathers (and buys after
+  `CraftBuyAfterHours`). A goal stays until cancelled; Pause stops it.
+- Raid loot: Retail, Clan warehouse, or Warehouse with bots taking upgrades. The warehouse rules apply only to a raid
+  boss's own drops, when the raid's leader (the command channel's, else the party's) is in the clan and most raiders
+  within `PlayerClanRaidLootRange` of the boss are its members. Each piece is told to the clan's online players.
+
+Leaders' choices (settings, goals, lineups) are kept in `game/log/LivingPopulation-player-clans.txt`. Settings are in
+`clans.ini` (`PlayerClanDesk` and the `PlayerClan*` keys). Needs the living clans to run; a living clan's own bots are
+run by their clan, not from this tab.
+
+Recruiting in chat (FPC-760): a clan member who may invite says in shout or trade chat that the clan recruits ("Dawn is
+recruiting", "we recruit healers 40+", "recruiting tank lvl 20-35", "lfp to join my clan"). The roles (tank, healer,
+buffer, damage, mage, archer, dagger, crafter, spoiler, and class names like bishop or sps) and the level range are read
+from the line. Up to `PlayerClanRecruitOffers` clanless bots that fit and would say yes whisper an offer; a yes whispered
+back takes the bot into the clan. A whisper like "join my clan" or "wanna join us?" to a clanless bot asks it with the
+same chance. Such a line is no longer read as a party call or as a player looking for a clan. `PlayerClanChatRecruit`,
+`PlayerClanRecruitOffers` and `PlayerClanRecruitAdMinutes` in `clans.ini`.
+
+Clan chat answers (FPC-761): living bots in a real player's clan (theirs, or a living clan the player joined) answer
+what the player says in clan chat: a hello, a goodbye, thanks, news (a level up, a drop), "where is everyone", a
+question, plain talk, and a call for a party or for help. For a party call the mates in party level range and free say
+yes, and an "ok" or "inv" from the player in the next three minutes invites them; one mate says no when none can. A
+line that names a mate gets that mate's answer. The brain words the answers (mode `CLANCHAT`) when it is up; otherwise
+the prewritten `data/living/lines/clan.reply.*.txt` lines are said. `ClanChatReplies` and `ClanChatMaxAnswers` in
+`module.ini`.
+
+Clan mates talking (FPC-762): while a real member of the clan is online, two living mates now and then trade three lines in
+clan chat (an opener, an answer, a goodbye) about the starter's level up, good drop or death, the ground they both hunt,
+the clan, or small talk. Brain mode `CLANCHAT` (kinds `MATE_OPEN`, `MATE_REPLY`, `MATE_CLOSE`) when it is up, else the
+town talk lines `data/living/lines/talk.*.txt`. No talk starts within a minute of the player chatting in clan chat.
+`ClanChatTalk`, `ClanChatTalkChancePercent` and `ClanChatTalkGapMinutes` in `module.ini`.
+
 ## Work Orders
 
 A Community Board tab (`_bbsworkorders`) that shows the server gear plan: every tradeable B, A and S weapon and armor
@@ -1477,6 +1545,7 @@ Raid bosses are hunted by the cold bots themselves, no bot decides it. Every `Ra
 - **Deaths**: on a win a member dies with a chance that grows as the margin shrinks; on a wipe all die, with the usual experience loss and recovery. A party that wipes goes again once with the same members (`RaidRetries`, each wipe costs every member the usual death); if it wipes again it is disbanded, and each of its members stays out of every raid party, for this boss or another, for `RaidCooldownMinutes` (30). The boss itself can be taken by another party at once.
 - **The world boss** (`RaidWorldSync`, on by default): a party only goes for a boss that stands alive in the world with no player within 3000 units and nobody fighting it, and a win kills the real boss with a command kill, so the server's own respawn timer starts and a player later finds the same state. If a player kills the boss or comes to it while the party is on the way, the party turns back with no loss. A raid does not survive a restart: its party goes back to hunting.
 - **Without the sync** (`RaidWorldSync = False`): the module keeps its own respawn clock (the spawn table's delay and random), saved in `LivingPopulation-raids.txt`, and the boss in the world is never touched.
+- **Live raid parties** (`HotRaids`, off by default, experimental): with the sync on, at 1x and room under the hot ceiling, a party of 2 to 9 going for a world raid boss (not a grand, altar or quest boss) fights it live when its fight time comes, wherever the player is: the bots appear about 1100 from the boss, form a real party under the planned tank, rest to 90% HP and 75% MP while their healers and buffers buff the party (20 to 150 seconds), kill the aggressive monsters near the boss one at a time under the leader (at most 4 minutes, then up to 45 seconds of rest), the tank pulls and they fight. When one of those monsters is more than `HotRaidAreaLevelGap` (5) levels above the party's average level the raid is not fought live and the paper fight decides it (0 turns the check off). The raid level window also keeps members within 8 levels of the boss's minions, whose raid curse strikes like the boss's. The raid is won when the boss dies, lost when 2 of 3 bots are dead, the boss gains nothing for 4 minutes or the fight passes `HotRaidMaxMinutes` (20), and called off with no loss when the boss is taken. The party picks up the real drops (no paper loot or experience) and goes home with a Scroll of Escape. `HotRaidMaxParties` (1) caps live raids at once. A live raid does not survive a restart.
 
 - **Raid tracking**: every fight is recorded per boss (a retry counts as a fight) with the win chance the model gave its party: fights, wins, the wins expected, the average party size, fight length and tank margin, and the latest 20 results. Saved in `LivingPopulation-raidstats.txt` (kept across restarts) and written as `LivingPopulation-raidstats.json` next to the snapshot, bosses sorted by how far their recent results are from the model. A boss is flagged as an outlier when, over its latest 8 to 20 fights, the wins are more than about 2.3 standard deviations from the wins the model expected: "deadlier than the model says" (for example 20 failures at an 80% chance) or "easier than the model says". The server log gets one `raid outlier` warning when a boss becomes one. Use it to find bosses the fight model is wrong about and to tune `RaidBossBurst` and `RaidMinWinChance`.
 - **The win chance** (`RaidMinWinChance`, 0.8 by default): the chance of winning a team must have before it goes. Lower it and parties take on harder bosses and wipe more. It is read at start, so restart or reload the module after changing it.
@@ -1560,7 +1629,7 @@ The other dwarves split half and half between the two lines (FPC-469): sorted by
 
 ## Real clans
 
-Living bots found and join real clans through the server's own rules (`LivingClans` in config/module.ini, on by default; `ClanPassMinutes` and `ClanJoinsPerPass` pace it). 15 living clans by default (`ClanCount` in config/clans.ini; 0 for one per `BotsPerClan` bots); raising the count founds the extra clans on the next passes, lowering it founds none and dissolves none. Each clan rolls its size, ambition (target clan level), tithe and war stance and gets its own crest set, which it wears from clan level 3 (the server's crest rule); members tithe hunting adena into the real clan warehouse and the leader levels the clan up to its ambition at the server's cost. A bot accepts a real player clan's invite 60% of the time. The rolls are kept in `LivingPopulation-clans.txt` and membership in the server's own character rows, so both survive a restart. Details: specs/clans.md. Core change: the module zip alone does not carry it.
+Living bots found and join real clans through the server's own rules (`LivingClans` in config/module.ini, on by default; `ClanPassMinutes` and `ClanJoinsPerPass` pace it). 15 living clans by default (`ClanCount` in config/clans.ini; 0 for one per `BotsPerClan` bots); missing clans are founded at random times, a mean of `FoundingMeanHours` (12 game hours) each, not all at once, and a clan takes members one by one, a mean of `ClanJoinMeanHours` (2 game hours) between two joins; raising the count founds the extra clans the same way, lowering it founds none and dissolves none. Each clan rolls its size, ambition (target clan level), tithe and war stance and gets its own crest set, which it wears from clan level 3 (the server's crest rule); members tithe hunting adena into the real clan warehouse and the leader levels the clan up to its ambition at the server's cost. A bot accepts a real player clan's invite 60% of the time. The rolls are kept in `LivingPopulation-clans.txt` and membership in the server's own character rows, so both survive a restart. Details: specs/clans.md. Core change: the module zip alone does not carry it.
 
 Clanmates group more readily: a bot is three times as likely to want a party while a clanmate hunts its zone, counts a party with a clanmate in it as `PartyClanWeight` (3) times closer in level (its gap plus one, divided by the weight), and seekers of one clan pair up with each other first. `PartyClanWeight = 1` turns the preference off.
 
@@ -1571,7 +1640,7 @@ Settings: `config/clans.ini` (its own file; every value below can be changed the
 - Leaders: nobody has to found a clan. When one is wanted, the eligible bot (level 10 or more on a third class path) with the best leader score (ambition, sociability, number of party partners) founds it, a third class that leads no clan yet first. Existing clans keep their leader.
 - Joining: each pass a clanless bot looks for a clan by its sociability, and joins the living clan with room that fits it best: the role it would fill that the clan lacks (tank, healer, buffer, damage, crafter, spoiler), the party runs it has had with the members, the leader's zone and level.
 - Leaving: members judge their clan (few friends in it, a clan stuck below its ambition, a much better clan elsewhere) and may leave by a daily chance (5% at most) that falls with happiness and loyalty, through the server's own withdraw and join penalty. A bot stays away from the clan it left for 24 hours, then may join that or another one. At most 10 leave per pass. Bots in a real player's clan leave at half the rate and never while that clan's leader is online.
-- Players: `.clanjoin <clan>` (alone it lists the clans with room), or a whisper or party chat line to a member that says join and clan. The leader answers in a whisper: no when a rule stands in the way (a clan already, a join penalty, below level 20, the clan at its rolled size or the server's cap), otherwise yes 60% of the time (more when the player fills a missing role, and by the leader's sociability). A yes joins the player the server's normal way. After a no the player waits an hour to ask that clan again. Real players are never tithed.
+- Players: `.clanjoin <clan>` (alone it lists the clans with room), or a whisper or party chat line to a member that says join and clan. The leader answers in a whisper: no when a rule stands in the way (a clan already, a join penalty, below `PlayerJoinMinLevel` (1 by default: any level), the clan at its rolled size or the server's cap), otherwise yes 60% of the time (more when the player fills a missing role, and by the leader's sociability). A yes joins the player the server's normal way. After a no the player waits an hour to ask that clan again. Real players are never tithed.
 - Saved: membership is the server's own; each bot's join time, last clan left and mood are in its row, and players' waits are in `LivingPopulation-clans.txt`, so all of it survives a restart. The mood shows in the l2admin bot card and the GM panel bot details.
 
 ## Clan skills and academy graduates (ClanSkills, AcademyGraduates)

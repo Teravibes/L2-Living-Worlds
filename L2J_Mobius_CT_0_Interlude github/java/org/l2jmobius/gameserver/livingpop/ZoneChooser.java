@@ -488,6 +488,21 @@ public final class ZoneChooser
 		{
 			return entranceWay(zone, town, catalog);
 		}
+		final Town walkFrom = (zone.walkFrom() == null) ? null : catalog.town(zone.walkFrom());
+		if ((walkFrom != null) && catalog.sameLand(zone.center(), walkFrom.arrival()))
+		{
+			// FPC-768: its landing's walk crosses ground far above its level (Execution Ground through Tanor Canyon, 72 deaths in one night)
+			// or goes the long way round (Gorgon's Flower Garden from Hardin's Academy): on foot from that town, by gatekeeper to it from another.
+			if (walkFrom.name().equals(town.name()))
+			{
+				return new Choice(zone, Way.WALK, null, 0L, town.arrival());
+			}
+			final Long fee = catalog.feesFrom(town).get(walkFrom.name());
+			if (fee != null)
+			{
+				return new Choice(zone, Way.GATEKEEPER, null, fee, walkFrom.arrival());
+			}
+		}
 		final Teleport direct = zone.teleportFrom(town.name());
 		if (direct != null)
 		{

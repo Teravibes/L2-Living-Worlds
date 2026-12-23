@@ -133,7 +133,7 @@ it must be created.
   `enchantscrolls`, `hennas`, `pets`, `zones`, `routes` and `mapedits` loaders are wired (`mapedits` is read by the spawn and teleporter loaders, see the authoring guide): each scans the enabled modules' roots from `ModuleResourceRegistry` after its stock folders, and contributes
   nothing when no module is enabled. For multisell lists, buy lists, teleport lists, enchant scrolls, hennas, pets, zones and routes a module entry with the same key
   as a stock one (multisell list id; buy list id; npc id plus teleport list name; scroll item id; henna dye id; pet npc id, pet skill npc id plus skill id and level; zone id and spawn territory name; walking route name) is skipped (stock always wins), and the
-  server log names the module and both files. Between modules the higher priority wins (module roots are read lowest priority first,
+  server log names the module and both files. A teleport list is the exception: a module list of the same npc and list name adds its places to the loaded list, and only a place whose name the list already has is skipped and logged (`TeleporterData.MODULE_PLACES_MERGE`). Between modules the higher priority wins (module roots are read lowest priority first,
   each root's files in name order). HTML is
   the exception and is not wired as a module root yet: a module's dialogue should be built as a string in code for
   now (`NpcHtmlMessage.setHtml`), and a clean module HTML root keyed per module is a later step.

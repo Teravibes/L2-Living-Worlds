@@ -1,0 +1,95 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="LivingWorld.SettingsWindow"
+        Title="Settings" Height="640" Width="580"
+        WindowStartupLocation="CenterOwner" CanResize="False"
+        SystemDecorations="None" Background="Transparent" TransparencyLevelHint="Transparent">
+  <Window.Styles>
+    <Style Selector="Button.wipe">
+      <Setter Property="Background" Value="#432F29"/>
+      <Setter Property="BorderBrush" Value="#4DA46D57"/>
+      <Setter Property="Foreground" Value="#F1B5A3"/>
+    </Style>
+    <Style Selector="Button.wipe:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="#55392F"/>
+      <Setter Property="Foreground" Value="#F1B5A3"/>
+    </Style>
+  </Window.Styles>
+
+  <Border CornerRadius="10" Background="#0A1315" BorderBrush="#24C9B98A" BorderThickness="1" ClipToBounds="True">
+    <Grid RowDefinitions="42,*,Auto">
+      <Grid x:Name="TitleBar" Grid.Row="0" Background="#0B1517">
+        <TextBlock Text="Settings" Margin="18,0,0,0" VerticalAlignment="Center"
+                   Foreground="{StaticResource Gold}" FontSize="13" FontWeight="SemiBold"/>
+      </Grid>
+
+      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="20,4,20,4">
+        <StackPanel>
+          <TextBlock Classes="section" Text="Java"/>
+          <TextBlock Classes="field" Text="Java home (folder with bin/java). Blank = auto-detect / bundled."/>
+          <Grid ColumnDefinitions="*,8,Auto">
+            <TextBox x:Name="JavaHomeBox" Grid.Column="0"/>
+            <Button x:Name="JavaBrowse" Grid.Column="2" Classes="btn" Content="Browse..."/>
+          </Grid>
+
+          <TextBlock Classes="section" Text="Database"/>
+          <Grid ColumnDefinitions="*,12,140">
+            <StackPanel Grid.Column="0">
+              <TextBlock Classes="field" Text="Host"/>
+              <TextBox x:Name="HostBox"/>
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+              <TextBlock Classes="field" Text="Port"/>
+              <TextBox x:Name="PortBox"/>
+            </StackPanel>
+          </Grid>
+          <Grid ColumnDefinitions="*,12,*">
+            <StackPanel Grid.Column="0">
+              <TextBlock Classes="field" Text="User"/>
+              <TextBox x:Name="UserBox"/>
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+              <TextBlock Classes="field" Text="Password"/>
+              <TextBox x:Name="PasswordBox" PasswordChar="&#8226;"/>
+            </StackPanel>
+          </Grid>
+          <TextBlock Classes="field" Text="Database name"/>
+          <TextBox x:Name="DatabaseBox"/>
+          <TextBlock Classes="field" Text="MySQL/MariaDB bin folder (absolute, or relative to the server folder for a bundled pack)"/>
+          <TextBox x:Name="MysqlBinBox"/>
+          <TextBlock Classes="field" TextWrapping="Wrap" Text="DataDir (set ONLY for a bundled/portable MariaDB; blank for a MariaDB/MySQL installed on your system)"/>
+          <TextBox x:Name="DataDirBox"/>
+          <CheckBox x:Name="AutoStartMysqlCheck" Content="Auto-start the bundled database engine if the port is closed"/>
+
+          <TextBlock Classes="section" Text="Servers"/>
+          <CheckBox x:Name="StartLoginCheck" Content="Start login server"/>
+          <CheckBox x:Name="StartGameCheck" Content="Start game server"/>
+          <CheckBox x:Name="StartBrainCheck" Content="Start the FPC brain with the server (only if already configured)"/>
+          <TextBlock Classes="field" Text="The brain adds in-character bot chat. Set it up once (installs Ollama and a Python environment); it opens in a terminal window. Run it again any time to reconfigure. When it starts with the server, its output goes to launcher/logs/brain.log."/>
+          <Button x:Name="BrainSetupButton" Classes="btn" Content="Set up / configure brain..." HorizontalAlignment="Left" Margin="0,4,0,0"/>
+
+          <TextBlock Classes="section" Text="Game client"/>
+          <TextBlock Classes="field" Text="Client exe to launch after the server is up (for example ~/Games/L2/system/L2.exe). Blank = do not launch."/>
+          <Grid ColumnDefinitions="*,8,Auto">
+            <TextBox x:Name="ClientExeBox" Grid.Column="0"/>
+            <Button x:Name="ClientBrowse" Grid.Column="2" Classes="btn" Content="Browse..."/>
+          </Grid>
+          <TextBlock Classes="field" Text="Run with: the command that starts the Windows client on Linux. The default is wine. Use your own, for example env WINEPREFIX=/home/me/.wine-l2 wine, or a Proton or Lutris command. Blank starts the client file itself."/>
+          <TextBox x:Name="RunWithBox"/>
+          <CheckBox x:Name="LaunchClientCheck" Content="Launch the game client too (one-click server + game)"/>
+
+          <TextBlock Classes="section" Text="Start over"/>
+          <TextBlock Classes="field" Text="Wipe the server to start a fresh world: every character, clan, item and bot's progress is deleted. Settings and configs are kept, and a backup is saved to your Documents folder first."/>
+          <Button x:Name="WipeButton" Classes="btn wipe" Content="Wipe server..." HorizontalAlignment="Left" Margin="0,4,0,8"/>
+        </StackPanel>
+      </ScrollViewer>
+
+      <Border Grid.Row="2" Background="#0B1517" BorderBrush="#24C9B98A" BorderThickness="0,1,0,0">
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="20,12" Spacing="10">
+          <Button x:Name="CancelButton" Classes="btn" Content="Cancel"/>
+          <Button x:Name="SaveButton" Classes="btn primary" Content="Save" Width="110"/>
+        </StackPanel>
+      </Border>
+    </Grid>
+  </Border>
+</Window>

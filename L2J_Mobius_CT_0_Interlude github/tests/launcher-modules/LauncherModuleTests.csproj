@@ -15,5 +15,6 @@
     <Compile Include="../../dist/launcher-app/Core/ProcessRegistry.cs" Link="ProcessRegistry.cs"/>
     <Compile Include="../../dist/launcher-app/Core/LauncherPaths.cs" Link="LauncherPaths.cs"/>
     <Compile Include="../../dist/launcher-app/Core/LauncherException.cs" Link="LauncherException.cs"/>
+    <Compile Include="../../dist/launcher-app/Core/Platform.cs" Link="Platform.cs"/>
   </ItemGroup>
 </Project>

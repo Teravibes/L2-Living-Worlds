@@ -1,0 +1,21 @@
+# lines/clan.reply.question.txt (a clan mate answers a question it cannot really answer, without the brain; blanks: {player})
+warm | hmm good question {player}, not sure tbh
+warm | no idea sry, maybe someone else knows?
+warm | ooh i wondered that too
+warm | not sure, ask in shout maybe?
+quiet | idk
+quiet | no idea
+quiet | not sure
+quiet | dunno
+blunt | idk man
+blunt | no clue lol
+blunt | why u asking me
+blunt | google it lol
+blunt | beats me
+polite | i'm not sure, sorry {player}
+polite | good question, i don't know
+polite | i'm afraid i don't know
+polite | maybe someone else in the clan knows
+warm | hmm, couldnt tell you sry
+quiet | hm, no idea
+polite | sorry, i can't say for sure

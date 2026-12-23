@@ -31,11 +31,13 @@ import org.l2jmobius.gameserver.ai.Intention;
 import org.l2jmobius.gameserver.config.NpcConfig;
 import org.l2jmobius.gameserver.config.custom.FakePlayersConfig;
 import org.l2jmobius.gameserver.geoengine.GeoEngine;
+import org.l2jmobius.gameserver.livingpop.HotRaidParties;
 import org.l2jmobius.gameserver.managers.PhantomManager.PartyRole;
 import org.l2jmobius.gameserver.managers.PhantomPartyManager.*;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.WorldObject;
+import org.l2jmobius.gameserver.model.actor.Attackable;
 import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.holders.npc.AggroInfo;
@@ -289,6 +291,13 @@ final class PhantomPartyRaidCoordinator
 		{
 			return gate(state, false, "RAID_CURSE_GAP(lvl " + state.npc.getLevel() + " vs boss " + raid.getLevel() + ")");
 		}
+		// A cast near any raid mob in combat that this member is more than the gap above (the boss's own minions, often a level below it) curses it too
+		// (Creature's skill see rule), and fighters cast their playstyle skills: a level 34 Rogue on a level 26 boss was cursed by its level 25 minions (FPC-792).
+		final Attackable curser = PhantomPartySupport.raidCurser(state.npc);
+		if (curser != null)
+		{
+			return gate(state, false, "RAID_CURSE_NEAR(lvl " + state.npc.getLevel() + " vs " + curser.getName() + " " + curser.getLevel() + ")");
+		}
 		if (_mgr._released.contains(ownerId))
 		{
 			return gate(state, true, "ALL_ATTACK_ORDER"); // explicit "all attack" order - the player accepted the risk
@@ -326,6 +335,12 @@ final class PhantomPartyRaidCoordinator
 		if (isHealerAdd(state, raid))
 		{
 			return gate(state, true, "HEALER_ADD");
+		}
+		// FPC-862: in a live raid of living bots, a dangerous minion (a damage skill or a bow: Sebek's Priests) already fighting the party is free for
+		// every damage dealer, whoever it shoots: nobody holds a ranged minion, and it kills the healer while the party waits for the tank to take it.
+		if (raid.isRaidMinion() && livingRaid(state) && (HotRaidParties.minionDanger(raid.getTemplate()) > 0) && (raid.getMostHated() != null) && ((raid.getMostHated() == owner) || _mgr.isPartyMember(state, raid.getMostHated())))
+		{
+			return gate(state, true, "DANGEROUS_MINION");
 		}
 		// Defend the leader: a minion whose most-hated is the PLAYER is attackable by everyone - the party helps
 		// the human kill the thing that is chasing them (second Ruell attempt: the party watched, gated, while the
@@ -910,6 +925,11 @@ final class PhantomPartyRaidCoordinator
 		{
 			return healer; // the boss's healers die first: every heal they land undoes the party's damage
 		}
+		final Monster dangerous = dangerousAddTarget(state, bossTarget);
+		if (dangerous != null)
+		{
+			return dangerous;
+		}
 		Monster best = null;
 		int bestHp = Integer.MAX_VALUE;
 		for (Monster raid : engagedRaids(state))
@@ -951,6 +971,11 @@ final class PhantomPartyRaidCoordinator
 		{
 			return healer;
 		}
+		final Monster dangerous = dangerousAddTarget(state, null);
+		if (dangerous != null)
+		{
+			return dangerous;
+		}
 		Monster best = null;
 		int bestHp = Integer.MAX_VALUE;
 		for (Monster raid : engagedRaids(state))
@@ -965,6 +990,45 @@ final class PhantomPartyRaidCoordinator
 				bestHp = hp;
 				best = raid;
 			}
+		}
+		return best;
+	}
+
+	/** @return whether this member is in a live raid party of living bots (its leader leads a live raid, FPC-862) */
+	private static boolean livingRaid(Member state)
+	{
+		return (state.owner != null) && PhantomManager.getInstance().isLivingRaidLeader(state.owner);
+	}
+
+	/**
+	 * FPC-862: in a live raid of living bots, the minion every damage dealer takes first: the most dangerous one it may attack (a damage skill
+	 * counts 2, a bow 1: {@link HotRaidParties#minionDanger}), the lowest HP of those, so all of them pick the same one and it dies
+	 * fast. At Sebek 2026-12-23 they spread over the two melee Fanatics while the three Priests shot the tank and the healer dead.
+	 * @return the minion, or null when no dangerous one is up (the old order: the lowest HP minion)
+	 */
+	private Monster dangerousAddTarget(Member state, Monster bossTarget)
+	{
+		if (!livingRaid(state))
+		{
+			return null;
+		}
+		Monster best = null;
+		int bestDanger = 0;
+		double bestHp = Double.MAX_VALUE;
+		for (Monster raid : engagedRaids(state))
+		{
+			if (raid.isDead() || !raid.isRaidMinion() || (raid == bossTarget))
+			{
+				continue;
+			}
+			final int danger = HotRaidParties.minionDanger(raid.getTemplate());
+			if ((danger <= 0) || (danger < bestDanger) || ((danger == bestDanger) && (raid.getCurrentHp() >= bestHp)) || !mayAttackRaid(state, raid))
+			{
+				continue;
+			}
+			best = raid;
+			bestDanger = danger;
+			bestHp = raid.getCurrentHp();
 		}
 		return best;
 	}

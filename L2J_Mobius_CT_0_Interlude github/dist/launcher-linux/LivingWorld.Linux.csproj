@@ -1,0 +1,61 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Living World Launcher for Linux.
+
+    The same launcher as the Windows one in ../launcher-app: it compiles the very same Core
+    sources (Play sequence, database, servers, updates, backups, modules, Server center data),
+    and only the windows are different. They are Avalonia windows laid out like the WPF ones,
+    in the same teal and brass look.
+
+    The player build is a plain self-contained folder, like on Windows:
+        dotnet publish -c Release
+    gives LivingWorldLauncher/LivingWorld plus the .NET runtime and its libraries next to it,
+    nothing packed or compressed. build-linux-pack.sh publishes it and zips it as
+    LivingWorld-launcher-linux.zip.
+
+    The Linux launcher has its own version (Version below) and its own feed
+    (launcher-linux.json). Bump it only when the Linux launcher or Core changed.
+  -->
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
+
+    <AssemblyName>LivingWorld</AssemblyName>
+    <RootNamespace>LivingWorld</RootNamespace>
+    <AssemblyTitle>Living World Launcher</AssemblyTitle>
+    <Product>Living World Launcher</Product>
+    <Version>1.0.0</Version>
+    <Company>L2 Living Worlds</Company>
+    <Authors>L2 Living Worlds</Authors>
+    <Description>Living World Launcher for Linux: starts, stops and updates the L2 Living Worlds offline server.</Description>
+    <Copyright>L2 Living Worlds</Copyright>
+
+    <!-- No-install player build: a self-contained folder with the runtime inside. -->
+    <RuntimeIdentifier>linux-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>false</PublishSingleFile>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The shared launcher engine: one copy of the code for Windows and Linux. -->
+    <Compile Include="../launcher-app/Core/*.cs" Link="Core/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Assets/webview-shim.js" LogicalName="webview-shim.js" />
+    <AvaloniaResource Include="Assets/launcher.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.24" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.24" />
+  </ItemGroup>
+
+</Project>

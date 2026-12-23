@@ -74,6 +74,7 @@ final class LivingPopulationSocial
 		int[] humanPlayerLevels();
 		void offeredInShout(ColdBot bot, String speakerName, boolean human);
 		FakePlayerChatManager.PartyOffer partyOfferFor(Player player, ColdBot bot);
+		boolean seatOnWhisper(Player player, ColdBot bot, String text);
 		void requestClanJoin(Player player, String clanName);
 		boolean shoutReply(String speakerName, String text, boolean human, int depth);
 		void rememberKiller(long botId, Player character, Player acting, Player blamedHuman, long wall);
@@ -1286,6 +1287,28 @@ final class LivingPopulationSocial
 		return true;
 	}
 
+	/**
+	 * A clan mate's answer to a real player in clan chat (FPC-761): said at once to the real members online, with no wait after the clan's last
+	 * line, and the clan's own chatter waits after it as after any clan line.
+	 */
+	void answerInClan(ColdBot bot, Player live, String text)
+	{
+		final Clan clan = ClanTable.getInstance().getClan((int) bot.getClanId());
+		if (clan == null)
+		{
+			return;
+		}
+		final CreatureSay packet = new CreatureSay(live, ChatType.CLAN, bot.getName(), text);
+		for (Player member : clan.getOnlineMembers(0))
+		{
+			if (isHuman(member))
+			{
+				member.sendPacket(packet);
+			}
+		}
+		_clanChatAt.put(clan.getId(), System.currentTimeMillis());
+	}
+
 	Map<String, String> chatBlanks(ColdBot bot, int level, PlayerClass playerClass)
 	{
 		final Map<String, String> blanks = new HashMap<>();
@@ -1422,6 +1445,11 @@ final class LivingPopulationSocial
 			}
 			return true;
 		}
+		if (LivingClanDesk.chatWhisper(sender, bot, text))
+		{
+			sender.sendPacket(new CreatureSay(sender, ChatType.WHISPER, "->" + bot.getName(), text));
+			return true; // a clanless bot asked into the sender's clan, or their yes to its offer (FPC-760): it answers itself
+		}
 		final LivingClans clans = _host.clans();
 		if ((clans != null) && (bot.getClanId() != 0L) && clans.isLivingClan((int) bot.getClanId()) && (LivingChat.asksToJoinClan(text) || (answersRecruiting(bot) && LivingChat.asksToJoin(text))))
 		{
@@ -1443,6 +1471,10 @@ final class LivingPopulationSocial
 		final String location = (live != null) ? FakePlayerChatManager.nearestLocation(live) : FakePlayerChatManager.nearestLocation(bot.getX(), bot.getY());
 		final String activity = LivingChat.activity(bot.getActivity(), _host.ground(bot.getZone()), bot.getTown());
 		sender.sendPacket(new CreatureSay(sender, ChatType.WHISPER, "->" + bot.getName(), text));
+		if ((_host.partyOfferFor(sender, bot) == null) && _host.seatOnWhisper(sender, bot, text))
+		{
+			return true; // in a party of bots with a seat free: it offers the seat (FPC-776)
+		}
 		FakePlayerChatManager.getInstance().handleLivingWhisper(sender, bot.getName(), level, displayName(playerClass), displayName(bot.getRace()), location, activity, text, _host.partyOfferFor(sender, bot));
 		return true;
 	}

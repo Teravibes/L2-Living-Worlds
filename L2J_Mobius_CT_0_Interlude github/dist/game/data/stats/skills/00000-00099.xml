@@ -1769,7 +1769,9 @@
 		<!-- Level 12: Opens level 1 doors, level 2 doors, and level 3 door at 100% probability. Requires 13 Keys of a Thief. Also opens chests. -->
 		<!-- Level 13: Opens level 1 doors, level 2 doors, and level 3 door at 100% probability. Requires 15 Keys of a Thief. Also opens chests. -->
 		<!-- Level 14: Opens level 1 doors, level 2 doors, and level 3 door at 100% probability. Requires 17 Keys of a Thief. Also opens chests. -->
-		<table name="#chance">30 50 75 100 100 100 100 100 100 100 100 100 100 100</table>
+		<table name="#chanceDoorLv1">30 50 75 100 100 100 100 100 100 100 100 100 100 100</table>
+		<table name="#chanceDoorLv2">0 0 0 5 30 75 100 100 100 100 100 100 100 100</table>
+		<table name="#chanceDoorLv3">0 0 0 0 0 0 5 30 75 100 100 100 100 100</table>
 		<table name="#effectPoints">-1 -2 -3 -4 -5 -6 -7 -8 -9 -10 -11 -12 -13 -14</table>
 		<table name="#itemConsumeCount">2 2 3 3 4 5 6 7 8 10 11 13 15 17</table>
 		<table name="#magicLevel">20 24 28 32 36 40 44 48 52 56 60 64 68 72</table>
@@ -1788,7 +1790,9 @@
 		<reuseDelay>120000</reuseDelay>
 		<effects>
 			<effect name="OpenDoor">
-				<chance>#chance</chance>
+				<chanceDoorLv1>#chanceDoorLv1</chanceDoorLv1>
+				<chanceDoorLv2>#chanceDoorLv2</chanceDoorLv2>
+				<chanceDoorLv3>#chanceDoorLv3</chanceDoorLv3>
 			</effect>
 			<effect name="OpenChest" />
 		</effects>

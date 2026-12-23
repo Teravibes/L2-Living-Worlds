@@ -76,6 +76,24 @@ public enum BaseStat
 	}
 	
 	/**
+	 * @param str a STR value
+	 * @return its bonus without a creature (the living bots' raid planning reads a boss's P.Atk as the server works it out, FPC-846)
+	 */
+	public static double strBonus(int str)
+	{
+		return STRbonus[Math.max(0, Math.min(str, MAX_STAT_VALUE - 1))];
+	}
+	
+	/**
+	 * @param value an INT value
+	 * @return its bonus without a creature (a boss's M.Atk for the living bots' raid planning, FPC-846)
+	 */
+	public static double intBonus(int value)
+	{
+		return INTbonus[Math.max(0, Math.min(value, MAX_STAT_VALUE - 1))];
+	}
+	
+	/**
 	 * @param men a MEN value
 	 * @return its bonus without a creature (a stored Fermata companion's maximum MP)
 	 */

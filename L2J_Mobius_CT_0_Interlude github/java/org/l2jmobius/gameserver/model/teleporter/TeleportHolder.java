@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.HashMap;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.logging.Logger;
 
@@ -86,6 +87,36 @@ public class TeleportHolder
 	{
 		_teleportData.add(new TeleportLocation(_teleportData.size(), locData));
 		_locationSets.add(locData);
+	}
+	
+	/**
+	 * Makes a new list of this one's places followed by the places of another list whose name this list does not have yet. Neither list changes, so
+	 * a list shared by several npcs is not touched.
+	 * @param extra the list whose places are added
+	 * @param skipped told the name of each place of {@code extra} left out because this list already has a place of that name
+	 * @return the merged list: this list's name and type, this list's places first
+	 */
+	public TeleportHolder mergedWith(TeleportHolder extra, Consumer<String> skipped)
+	{
+		final TeleportHolder merged = new TeleportHolder(_name, _type);
+		final List<String> names = new ArrayList<>();
+		for (StatSet set : _locationSets)
+		{
+			merged.registerLocation(set);
+			names.add(set.getString("name", null));
+		}
+		for (StatSet set : extra._locationSets)
+		{
+			final String name = set.getString("name", null);
+			if (names.contains(name))
+			{
+				skipped.accept(name);
+				continue;
+			}
+			merged.registerLocation(set);
+			names.add(name);
+		}
+		return merged;
 	}
 	
 	/**

@@ -378,6 +378,12 @@ public final class ClassPath
 		return TANKS.contains(classId);
 	}
 
+	/** @return whether the class is on the Palus Knight line (Palus Knight, Shillien Knight, Shillien Templar): a tank whose Sting needs a sword */
+	public static boolean palusLine(int classId)
+	{
+		return (classId == 32) || (classId == 33) || (classId == 106);
+	}
+
 	/**
 	 * The class master script that handles changing from this class (the masters also teach the class its skills). The
 	 * third class change has no master of its own in the data, so the second class masters stand in for it.
@@ -562,7 +568,7 @@ public final class ClassPath
 
 	private static final Set<Integer> DUAL_WIELDERS = Set.of(DUELIST, SPECTRAL_DANCER);
 
-	private static final Set<Integer> TANKS = Set.of(4, 19, 5, 6, 20, 90, 91, 99);
+	private static final Set<Integer> TANKS = Set.of(4, 19, 5, 6, 20, 90, 91, 99, 32, 33, 106); // FPC-847: the dark elf knights too (Palus Knight, Shillien Knight, Shillien Templar)
 
 	private static int mix(long value)
 	{

@@ -12,17 +12,17 @@ public static class Java
     {
         if (!string.IsNullOrWhiteSpace(javaHome))
         {
-            var c = Path.Combine(javaHome, "bin", "java.exe");
+            var c = Path.Combine(javaHome, "bin", Platform.Exe("java"));
             if (File.Exists(c)) return c;
         }
 
-        var bundled = Path.Combine(paths.DistDir, "jre", "bin", "java.exe");
+        var bundled = Path.Combine(paths.DistDir, "jre", "bin", Platform.Exe("java"));
         if (File.Exists(bundled)) return bundled;
 
         var env = Environment.GetEnvironmentVariable("JAVA_HOME");
         if (!string.IsNullOrWhiteSpace(env))
         {
-            var c = Path.Combine(env, "bin", "java.exe");
+            var c = Path.Combine(env, "bin", Platform.Exe("java"));
             if (File.Exists(c)) return c;
         }
 
@@ -32,7 +32,7 @@ public static class Java
             if (string.IsNullOrWhiteSpace(dir)) continue;
             try
             {
-                var c = Path.Combine(dir.Trim(), "java.exe");
+                var c = Path.Combine(dir.Trim(), Platform.Exe("java"));
                 if (File.Exists(c)) return c;
             }
             catch { /* malformed PATH entry - ignore */ }
@@ -44,6 +44,7 @@ public static class Java
     // window (their own Swing GUI console still opens). Falls back to java.exe.
     public static string ServerExe(string javaExe)
     {
+        if (!Platform.IsWindows) return javaExe; // no javaw on Linux; the servers run detached
         var dir = Path.GetDirectoryName(javaExe);
         if (dir != null)
         {

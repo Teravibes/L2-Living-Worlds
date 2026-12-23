@@ -203,6 +203,45 @@ public final class WantedList
 	}
 
 	/**
+	 * A standing want (a clan goal's farm, FPC-758): set to what is lacking now and kept open while the goal runs, with no cooldown
+	 * after a deadline. Its owner takes it down with {@link #withdraw(int, long)} when the goal is met, paused or cancelled.
+	 * @param count what is still lacking (0 or less takes this item's want down)
+	 * @return the entry, or null when wants are off or nothing is lacking
+	 */
+	public synchronized Entry hold(String town, int itemId, int productId, long wantedBy, long count, long now)
+	{
+		if (count <= 0L)
+		{
+			final Entry gone = _entries.get(key(productId, itemId));
+			if ((gone != null) && (gone.wantedBy() == wantedBy))
+			{
+				drop(gone);
+			}
+			return null;
+		}
+		if (!_params.enabled())
+		{
+			return null;
+		}
+		final String key = key(productId, itemId);
+		_cooldown.remove(key);
+		final Entry entry = _entries.get(key);
+		final long deadline = now + hoursMs(_params.maxHours());
+		if (entry == null)
+		{
+			final Entry added = new Entry(town, itemId, productId, wantedBy, count, now, deadline);
+			_entries.put(key, added);
+			return added;
+		}
+		synchronized (entry)
+		{
+			entry._count = entry._filled + count;
+			entry._deadline = Math.max(entry._deadline, deadline);
+		}
+		return entry;
+	}
+
+	/**
 	 * A hunter takes up a want, or keeps the one it chases.
 	 * @param hunter the hunter
 	 * @param rateOf how many of an item an hour this hunter would bring in from the best zone for it (0 or less: it cannot)

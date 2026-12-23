@@ -1,6 +1,8 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.IO.Pipes;
+using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
@@ -27,7 +29,7 @@ public sealed class DiscordPresence : IDisposable
     private readonly LauncherPaths _paths;
     private readonly Timer _timer;
     private readonly object _lock = new();
-    private NamedPipeClientStream? _pipe;
+    private Stream? _pipe; // the named pipe on Windows, the Unix socket on Linux
     private string _connectedId = "";
     private string _shown = "";
     private volatile bool _disposed;
@@ -124,16 +126,8 @@ public sealed class DiscordPresence : IDisposable
     {
         for (int i = 0; i < 10; i++)
         {
-            var pipe = new NamedPipeClientStream(".", "discord-ipc-" + i, PipeDirection.InOut);
-            try
-            {
-                pipe.Connect(200);
-            }
-            catch
-            {
-                pipe.Dispose();
-                continue;
-            }
+            var pipe = Platform.IsWindows ? OpenWindowsPipe(i) : OpenUnixSocket(i);
+            if (pipe == null) continue;
             _pipe = pipe;
             try
             {
@@ -149,6 +143,53 @@ public sealed class DiscordPresence : IDisposable
             Disconnect();
         }
         return false;
+    }
+
+    private static Stream? OpenWindowsPipe(int i)
+    {
+        var pipe = new NamedPipeClientStream(".", "discord-ipc-" + i, PipeDirection.InOut);
+        try
+        {
+            pipe.Connect(200);
+            return pipe;
+        }
+        catch
+        {
+            pipe.Dispose();
+            return null;
+        }
+    }
+
+    // On Linux Discord listens on a Unix socket in the runtime folder; the Flatpak and Snap
+    // builds put it one folder deeper.
+    private static Stream? OpenUnixSocket(int i)
+    {
+        var name = "discord-ipc-" + i;
+        var bases = new[] { "XDG_RUNTIME_DIR", "TMPDIR", "TMP", "TEMP" }
+            .Select(Environment.GetEnvironmentVariable)
+            .Where(v => !string.IsNullOrEmpty(v))
+            .Append("/tmp")
+            .Distinct();
+        foreach (var b in bases)
+        {
+            foreach (var sub in new[] { "", "app/com.discordapp.Discord", "snap.discord", ".flatpak/dev.vencord.Vesktop/xdg-run" })
+            {
+                var path = Path.Combine(b!, sub, name);
+                if (!File.Exists(path)) continue;
+                var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+                try
+                {
+                    socket.Connect(new UnixDomainSocketEndPoint(path));
+                    socket.ReceiveTimeout = 2000;
+                    return new NetworkStream(socket, ownsSocket: true);
+                }
+                catch
+                {
+                    socket.Dispose();
+                }
+            }
+        }
+        return null;
     }
 
     // Writes one IPC frame and reads Discord's reply so the pipe never backs up.

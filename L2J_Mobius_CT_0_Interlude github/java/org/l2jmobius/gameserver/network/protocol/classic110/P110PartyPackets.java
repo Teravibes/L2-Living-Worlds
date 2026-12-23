@@ -12,6 +12,8 @@ import org.l2jmobius.gameserver.network.serverpackets.*;
 
 /** Party matching, channel and duel codecs checked against the P110 reply families. */
 public final class P110PartyPackets {
+ /** Rooms per ListPartyWaiting page: the P110 client keeps room titles and leader names in stack tables of 20 rows, so a 21st room overruns them and crashes the client (P110-INT-058). */
+ static final int ROOMS_PER_PAGE=20;
  private P110PartyPackets() {}
  @SuppressWarnings("unchecked")
  public static boolean write(ServerPacket packet,GameClient client,WritableBuffer b) throws Exception {
@@ -26,7 +28,7 @@ public final class P110PartyPackets {
     // Run the native room cleanup/filter once, then encode its result in P110 layout.
     P110GameplayPackets.nativeData(list,client);
     List<PartyMatchRoom> rooms=List.copyOf((Collection<PartyMatchRoom>)value(list,"_rooms"));
-    int page=Math.max(1,intValue(list,"_page"));int start=(int)Math.min((long)(page-1)*64,rooms.size());int end=Math.min(start+64,rooms.size());
+    int page=Math.max(1,intValue(list,"_page"));int start=(int)Math.min((long)(page-1)*ROOMS_PER_PAGE,rooms.size());int end=Math.min(start+ROOMS_PER_PAGE,rooms.size());
     b.writeByte(0x9C);b.writeInt(rooms.size());b.writeInt(end-start);
     for(PartyMatchRoom room:rooms.subList(start,end)) {
      List<Player> members=List.copyOf(room.getPartyMembers());

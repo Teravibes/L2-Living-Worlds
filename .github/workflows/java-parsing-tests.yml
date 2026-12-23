@@ -43,6 +43,8 @@ on:
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/livingpop/WarBattleRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomSpotRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PlayerGearRules.java"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/model/buylist/BuyListBots.java"
+      - "L2J_Mobius_CT_0_Interlude github/dist/game/data/xsd/buylist.xsd"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomMoveAside.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/model/spawns/SpawnSpread.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomRaidRing.java"
@@ -103,6 +105,8 @@ on:
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/livingpop/WarBattleRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomSpotRules.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PlayerGearRules.java"
+      - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/model/buylist/BuyListBots.java"
+      - "L2J_Mobius_CT_0_Interlude github/dist/game/data/xsd/buylist.xsd"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomMoveAside.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/model/spawns/SpawnSpread.java"
       - "L2J_Mobius_CT_0_Interlude github/java/org/l2jmobius/gameserver/managers/PhantomRaidRing.java"
@@ -138,7 +142,7 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "25"
 
       - name: Compile and run standalone regression harnesses
         run: |
@@ -177,6 +181,7 @@ jobs:
             "java/org/l2jmobius/gameserver/handler/StockBoard.java" \
             "java/org/l2jmobius/gameserver/handler/CommunityBoardOverrides.java" \
             "java/org/l2jmobius/gameserver/managers/PlayerGearRules.java" \
+            "java/org/l2jmobius/gameserver/model/buylist/BuyListBots.java" \
             "java/org/l2jmobius/gameserver/model/stats/HitChance.java" \
             "java/org/l2jmobius/gameserver/managers/PhantomSpotRules.java" \
             "java/org/l2jmobius/gameserver/managers/PhantomMoveAside.java" \
@@ -326,14 +331,23 @@ jobs:
             "java/org/l2jmobius/gameserver/livingpop/RelationRules.java" \
             "java/org/l2jmobius/gameserver/livingpop/RecommendRules.java" \
             "java/org/l2jmobius/gameserver/livingpop/PartyRoomRules.java" \
+            "java/org/l2jmobius/gameserver/livingpop/PartySeekRules.java" \
             "java/org/l2jmobius/gameserver/livingpop/FlagTrainRules.java" \
             "java/org/l2jmobius/gameserver/livingpop/HotFightRules.java" \
+            "java/org/l2jmobius/gameserver/livingpop/HotFightLearning.java" \
+            "java/org/l2jmobius/gameserver/livingpop/TownTalk.java" \
+            "java/org/l2jmobius/gameserver/livingpop/TownWays.java" \
+            "java/org/l2jmobius/gameserver/livingpop/TownLanes.java" \
+            "java/org/l2jmobius/gameserver/livingpop/CounterSpots.java" \
             "java/org/l2jmobius/gameserver/livingpop/EventDraftPick.java" \
             "java/org/l2jmobius/gameserver/livingpop/LivingChatter.java" \
             "java/org/l2jmobius/gameserver/livingpop/LivingLines.java" \
             "java/org/l2jmobius/gameserver/livingpop/ClanLife.java" \
             "java/org/l2jmobius/gameserver/livingpop/ClanCastleRules.java" \
             "java/org/l2jmobius/gameserver/livingpop/ClanGoals.java" \
+            "java/org/l2jmobius/gameserver/livingpop/PlayerClanRules.java" \
+            "java/org/l2jmobius/gameserver/livingpop/ClanRecruitChat.java" \
+            "java/org/l2jmobius/gameserver/livingpop/ClanChatTalk.java" \
             "java/org/l2jmobius/gameserver/livingpop/ClanHalls.java" \
             "java/org/l2jmobius/gameserver/livingpop/HallSieges.java" \
             "java/org/l2jmobius/gameserver/livingpop/ClanHooks.java" \
@@ -440,6 +454,7 @@ jobs:
           java -cp build/test-classes EnchantRatesTest
           java -cp build/test-classes AbnormalMezGroupTest
           java -cp build/test-classes PlayerGearRulesTest
+          java -cp build/test-classes BuyListBotsTest
           java -cp build/test-classes QuestBookTest
           java -cp build/test-classes WeaponRulesTest
           java -cp build/test-classes ArmorRulesTest
@@ -451,12 +466,17 @@ jobs:
           java -cp build/test-classes RelationRulesTest
           java -cp build/test-classes RecommendRulesTest
           java -cp build/test-classes PartyRoomRulesTest
+          java -cp build/test-classes PartySeekRulesTest
           java -cp build/test-classes FlagTrainRulesTest
           java -cp build/test-classes HotFightRulesTest
+          java -cp build/test-classes HotFightLearningTest
+          java -cp build/test-classes TownTalkTest
           java -cp build/test-classes EventDraftPickTest
           java -cp build/test-classes LivingChatterTest
           java -cp build/test-classes LivingLinesTest
           java -cp build/test-classes ClanGrudgesTest
+          java -cp build/test-classes PlayerClanRulesTest
+          java -cp build/test-classes ClanChatTest
           java -cp build/test-classes GiveItemsTest
           java -cp build/test-classes EnchantValueTest
           java -cp build/test-classes PhaseSnapshotTest

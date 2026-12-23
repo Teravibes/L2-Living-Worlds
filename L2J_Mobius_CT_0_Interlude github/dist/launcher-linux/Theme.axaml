@@ -1,0 +1,268 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Palette: teal and brass, the same colours as the Windows launcher and the config editor. -->
+  <Styles.Resources>
+    <SolidColorBrush x:Key="Bg"        Color="#0A1315"/>
+    <SolidColorBrush x:Key="Bar"       Color="#0B1517"/>
+    <SolidColorBrush x:Key="Line"      Color="#24C9B98A"/>
+    <SolidColorBrush x:Key="Ink"       Color="#E3E9E4"/>
+    <SolidColorBrush x:Key="InkDim"    Color="#8FA79E"/>
+    <SolidColorBrush x:Key="Faint"     Color="#5F786F"/>
+    <SolidColorBrush x:Key="Gold"      Color="#D6B86E"/>
+    <SolidColorBrush x:Key="GoldDim"   Color="#B29A5F"/>
+    <SolidColorBrush x:Key="Ok"        Color="#7FC79B"/>
+    <SolidColorBrush x:Key="Warn"      Color="#D9B45A"/>
+    <SolidColorBrush x:Key="Bad"       Color="#E0806A"/>
+    <SolidColorBrush x:Key="Track"     Color="#25352D"/>
+    <SolidColorBrush x:Key="Quiet"     Color="#80132121"/>
+    <SolidColorBrush x:Key="QuietHover" Color="#1F322C"/>
+    <SolidColorBrush x:Key="CardEdge"  Color="#2A3A34"/>
+    <SolidColorBrush x:Key="Field"     Color="#0A1416"/>
+    <LinearGradientBrush x:Key="PanelBg" StartPoint="0%,0%" EndPoint="100%,100%">
+      <GradientStop Color="#B30F1B1D" Offset="0"/>
+      <GradientStop Color="#FF0F1B1D" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="ServerPanelBg" StartPoint="0%,0%" EndPoint="100%,100%">
+      <GradientStop Color="#1C2E27" Offset="0"/>
+      <GradientStop Color="#132320" Offset="0.45"/>
+      <GradientStop Color="#101D1B" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="BrassFill" StartPoint="0%,0%" EndPoint="100%,100%">
+      <GradientStop Color="#DFC88C" Offset="0"/>
+      <GradientStop Color="#B49B60" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="BrassFillHover" StartPoint="0%,0%" EndPoint="100%,100%">
+      <GradientStop Color="#EDDAA8" Offset="0"/>
+      <GradientStop Color="#C5AF78" Offset="1"/>
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="BrassBar" StartPoint="0%,0%" EndPoint="100%,0%">
+      <GradientStop Color="#B29A5F" Offset="0"/>
+      <GradientStop Color="#D6B86E" Offset="1"/>
+    </LinearGradientBrush>
+
+    <!-- Line icons (24 x 24), drawn like the config editor's. -->
+    <StreamGeometry x:Key="IcoSettings">M12,9 A3,3 0 1 1 11.99,9 Z M12,2 V5 M12,19 V22 M2,12 H5 M19,12 H22 M5,5 L7,7 M17,17 L19,19 M5,19 L7,17 M17,7 L19,5</StreamGeometry>
+    <StreamGeometry x:Key="IcoConfig">M4,7 H20 M4,17 H20 M9,4 V10 M15,14 V20</StreamGeometry>
+    <StreamGeometry x:Key="IcoModules">M4,4 H11 V11 H4 Z M13,4 H20 V11 H13 Z M4,13 H11 V20 H4 Z M13,16.5 H20 M16.5,13 V20</StreamGeometry>
+    <StreamGeometry x:Key="IcoUpdate">M20,7 V12 H15 M4,17 V12 H9 M6,6 A8,8 0 0 1 19,9 M18,18 A8,8 0 0 1 5,15</StreamGeometry>
+    <StreamGeometry x:Key="IcoBackup">M4,8 H20 V20 H4 Z M3,4 H21 V8 H3 Z M9,12 H15</StreamGeometry>
+    <StreamGeometry x:Key="IcoRestore">M4,4 V10 H10 M5,10 A8,8 0 1 1 7,16</StreamGeometry>
+
+    <FontFamily x:Key="Mono">DejaVu Sans Mono, Liberation Mono, Noto Sans Mono, monospace</FontFamily>
+  </Styles.Resources>
+
+  <Style Selector="Window">
+    <Setter Property="FontSize" Value="12.5"/>
+    <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+  </Style>
+
+  <!-- Line icon -->
+  <Style Selector="Path.icon">
+    <Setter Property="Stroke" Value="{StaticResource Gold}"/>
+    <Setter Property="StrokeThickness" Value="1.6"/>
+    <Setter Property="StrokeLineCap" Value="Round"/>
+    <Setter Property="StrokeJoin" Value="Round"/>
+    <Setter Property="Width" Value="24"/>
+    <Setter Property="Height" Value="24"/>
+  </Style>
+
+  <!-- Window chrome buttons (min / compact / close) -->
+  <Style Selector="Button.chrome">
+    <Setter Property="Foreground" Value="{StaticResource InkDim}"/>
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="CornerRadius" Value="0"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="VerticalAlignment" Value="Stretch"/>
+    <Setter Property="HorizontalContentAlignment" Value="Center"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+    <Setter Property="Padding" Value="0"/>
+  </Style>
+  <Style Selector="Button.chrome:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="#1AFFFFFF"/>
+    <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+  </Style>
+  <Style Selector="Button.chrome:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="#26FFFFFF"/>
+  </Style>
+
+  <!-- Quiet buttons: the tools in the server panel, Stop, and the dialog buttons -->
+  <Style Selector="Button.quiet">
+    <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+    <Setter Property="Background" Value="{StaticResource Quiet}"/>
+    <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="6"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="Height" Value="34"/>
+    <Setter Property="Padding" Value="11,0"/>
+    <Setter Property="HorizontalAlignment" Value="Stretch"/>
+    <Setter Property="HorizontalContentAlignment" Value="Left"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+  </Style>
+  <Style Selector="Button.quiet:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource QuietHover}"/>
+    <Setter Property="BorderBrush" Value="#66B8AC6F"/>
+    <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+  </Style>
+  <Style Selector="Button.quiet:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="#29352B"/>
+  </Style>
+  <Style Selector="Button.quiet:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource Quiet}"/>
+    <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+    <Setter Property="Foreground" Value="{StaticResource InkDim}"/>
+  </Style>
+  <Style Selector="Button.quiet:disabled">
+    <Setter Property="Opacity" Value="0.4"/>
+  </Style>
+
+  <!-- Dialog buttons: centred text -->
+  <Style Selector="Button.btn">
+    <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+    <Setter Property="Background" Value="#132121"/>
+    <Setter Property="BorderBrush" Value="{StaticResource CardEdge}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="6"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="Padding" Value="14,6"/>
+    <Setter Property="MinWidth" Value="80"/>
+    <Setter Property="HorizontalContentAlignment" Value="Center"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+  </Style>
+  <Style Selector="Button.btn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource QuietHover}"/>
+    <Setter Property="BorderBrush" Value="#66B8AC6F"/>
+    <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+  </Style>
+  <Style Selector="Button.btn:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="#29352B"/>
+  </Style>
+  <Style Selector="Button.btn:disabled">
+    <Setter Property="Opacity" Value="0.45"/>
+  </Style>
+  <Style Selector="Button.btn.primary">
+    <Setter Property="Foreground" Value="#1F261A"/>
+    <Setter Property="Background" Value="{StaticResource BrassFill}"/>
+    <Setter Property="BorderBrush" Value="#88E2C684"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+  </Style>
+  <Style Selector="Button.btn.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource BrassFillHover}"/>
+    <Setter Property="Foreground" Value="#1F261A"/>
+  </Style>
+
+  <!-- Primary Play button: solid brass -->
+  <Style Selector="Button.play">
+    <Setter Property="Foreground" Value="#1F261A"/>
+    <Setter Property="Background" Value="{StaticResource BrassFill}"/>
+    <Setter Property="BorderBrush" Value="#88E2C684"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="7"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="FontSize" Value="14"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="HorizontalContentAlignment" Value="Center"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+  </Style>
+  <Style Selector="Button.play:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource BrassFillHover}"/>
+    <Setter Property="BorderBrush" Value="#88E2C684"/>
+    <Setter Property="Foreground" Value="#1F261A"/>
+  </Style>
+  <Style Selector="Button.play:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource BrassFill}"/>
+  </Style>
+  <Style Selector="Button.play:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{StaticResource BrassFill}"/>
+    <Setter Property="Foreground" Value="#1F261A"/>
+  </Style>
+  <Style Selector="Button.play:disabled">
+    <Setter Property="Opacity" Value="0.4"/>
+  </Style>
+
+  <!-- Text links: Server center, the News / Log switch -->
+  <Style Selector="Button.link">
+    <Setter Property="Foreground" Value="{StaticResource Gold}"/>
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="Cursor" Value="Hand"/>
+    <Setter Property="FontSize" Value="11.5"/>
+    <Setter Property="Padding" Value="2,4"/>
+  </Style>
+  <Style Selector="Button.link:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Foreground" Value="#F0DBAA"/>
+  </Style>
+  <Style Selector="Button.link:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent"/>
+  </Style>
+  <Style Selector="Button.tab">
+    <Setter Property="FontSize" Value="14"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="Foreground" Value="{StaticResource Faint}"/>
+  </Style>
+  <Style Selector="Button.tab.active">
+    <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+  </Style>
+
+  <!-- Slim 4 px bar -->
+  <Style Selector="ProgressBar.slim">
+    <Setter Property="Height" Value="4"/>
+    <Setter Property="MinHeight" Value="4"/>
+    <Setter Property="CornerRadius" Value="2"/>
+    <Setter Property="Background" Value="{StaticResource Track}"/>
+    <Setter Property="Foreground" Value="{StaticResource BrassBar}"/>
+  </Style>
+
+  <Style Selector="TextBlock.factLabel">
+    <Setter Property="FontSize" Value="9.5"/>
+    <Setter Property="Foreground" Value="{StaticResource Faint}"/>
+    <Setter Property="Margin" Value="0,0,0,4"/>
+  </Style>
+  <Style Selector="TextBlock.factValue">
+    <Setter Property="FontSize" Value="12.5"/>
+    <Setter Property="FontWeight" Value="Medium"/>
+    <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+    <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+  </Style>
+  <Style Selector="TextBlock.section">
+    <Setter Property="FontSize" Value="13.5"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="Foreground" Value="{StaticResource Gold}"/>
+    <Setter Property="Margin" Value="0,16,0,6"/>
+  </Style>
+  <Style Selector="TextBlock.field">
+    <Setter Property="FontSize" Value="11.5"/>
+    <Setter Property="Foreground" Value="{StaticResource InkDim}"/>
+    <Setter Property="TextWrapping" Value="Wrap"/>
+    <Setter Property="Margin" Value="0,8,0,4"/>
+  </Style>
+  <Style Selector="TextBlock.muted">
+    <Setter Property="Foreground" Value="{StaticResource InkDim}"/>
+  </Style>
+
+  <!-- Text boxes and tick boxes in the dialogs -->
+  <Style Selector="TextBox">
+    <Setter Property="Background" Value="{StaticResource Field}"/>
+    <Setter Property="BorderBrush" Value="{StaticResource CardEdge}"/>
+    <Setter Property="CornerRadius" Value="6"/>
+    <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+    <Setter Property="CaretBrush" Value="{StaticResource Gold}"/>
+    <Setter Property="SelectionBrush" Value="#66B29A5F"/>
+  </Style>
+  <Style Selector="TextBox:pointerover /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="#0F1B1D"/>
+    <Setter Property="BorderBrush" Value="#66B8AC6F"/>
+  </Style>
+  <Style Selector="TextBox:focus /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="#0F1B1D"/>
+    <Setter Property="BorderBrush" Value="{StaticResource Gold}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+  </Style>
+  <Style Selector="CheckBox">
+    <Setter Property="Foreground" Value="{StaticResource Ink}"/>
+    <Setter Property="Margin" Value="0,3"/>
+  </Style>
+</Styles>

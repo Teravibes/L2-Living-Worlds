@@ -364,7 +364,7 @@ public class LivingPopulationManager
 	private final LivingPopulationLifecycle _lifecycle = new LivingPopulationLifecycle(new LivingPopulationLifecycle.Host()
 	{
 		@Override public LivingClans clans() { return _clans; }
-		@Override public void setClans(LivingClans value) { _clans = value; }
+		@Override public void setClans(LivingClans value) { _clans = value; if (value == null) { stopClanDesk(); } }
 		@Override public boolean closing() { return _closing; }
 		@Override public void setClosing(boolean value) { _closing = value; }
 		@Override public LivingPopulationColdResolver coldResolver() { return _coldResolver; }
@@ -422,6 +422,7 @@ public class LivingPopulationManager
 		@Override public void onPartyAgreed(Player player, String botName, boolean comeToBot) { LivingPopulationManager.this.onPartyAgreed(player, botName, comeToBot); }
 		@Override public String partyRefusal(ColdBot bot, Player player) { return LivingPopulationManager.this.partyRefusal(bot, player); }
 		@Override public boolean takeShoutYes(String speakerName, String text) { return LivingPopulationManager.this.takeShoutYes(speakerName, text); }
+		@Override public PartySeekers partySeekers() { return _partySeekers; }
 		@Override public ColdBot botNamed(String name) { return LivingPopulationManager.this.botNamed(name); }
 		@Override public long SHUTDOWN_WAIT_MS() { return SHUTDOWN_WAIT_MS; }
 		@Override public long SHUTDOWN_TERMINATE_MS() { return SHUTDOWN_TERMINATE_MS; }
@@ -1665,6 +1666,18 @@ public class LivingPopulationManager
 	}
 
 	/**
+	 * Hot raid parties (experimental): a raid party the director sends after a world raid boss fights the real boss live instead of on paper.
+	 * @param on module.ini HotRaids (default False)
+	 * @param maxMinutes HotRaidMaxMinutes: the longest a live fight may last before the party gives up
+	 * @param maxParties HotRaidMaxParties: how many live raids may run at once
+	 * @param areaLevelGap HotRaidAreaLevelGap: no live raid when an aggressive monster around the boss is more levels than this above the party (0 = off)
+	 */
+	public void setHotRaids(boolean on, int maxMinutes, int maxParties, int areaLevelGap)
+	{
+		_handoff.setHotRaids(on, maxMinutes, maxParties, areaLevelGap);
+	}
+
+	/**
 	 * @param on whether bots get the optional free buff suite, what an NPC buffer would cast (off by default: only the buffs they cast or are given)
 	 */
 	public void setFreeBuffSuite(boolean on)
@@ -1712,7 +1725,7 @@ public class LivingPopulationManager
 	 */
 	public boolean staysAwake(long botId)
 	{
-		return _config.handoffAllHot() || isPinned(botId);
+		return _config.handoffAllHot() || isPinned(botId) || _handoff.isRaiding(botId); // a live raid party fights wherever the players are
 	}
 
 	/**
@@ -2235,12 +2248,17 @@ public class LivingPopulationManager
 				}
 			}
 			return best * killsPerHour;
-		}, want -> !saving || (want.wantedBy() == SERVER_WANT), now);
+		}, want ->
+		{
+			// A clan goal's farm want is only for its clan's bots (FPC-758); the rest as before.
+			final Boolean clanGoal = LivingClanDesk.clanWant(bot, want);
+			return (clanGoal != null) ? clanGoal.booleanValue() : (!saving || (want.wantedBy() == SERVER_WANT));
+		}, now);
 		if ((entry != null) && (entry != before))
 		{
 			final ColdBot crafter = botById(entry.wantedBy());
 			final ItemTemplate item = ItemData.getInstance().getTemplate(entry.itemId());
-			events.add(new DecisionLog.Event(null, "Took up a want posted in " + entry.town() + ": " + DecisionLog.num(entry.remaining()) + " " + ((item == null) ? ("item " + entry.itemId()) : item.getName()) + " for " + ((entry.wantedBy() == SERVER_WANT) ? "the server's recipe goals" : (crafter == null) ? "a crafter" : crafter.getName()) + " (" + entry.chasers().size() + " of " + entry.needed() + " hunters on it)"));
+			events.add(new DecisionLog.Event(null, "Took up a want posted in " + entry.town() + ": " + DecisionLog.num(entry.remaining()) + " " + ((item == null) ? ("item " + entry.itemId()) : item.getName()) + " for " + ((entry.wantedBy() == SERVER_WANT) ? "the server's recipe goals" : LivingClanDesk.isClanWant(entry.wantedBy()) ? "its clan's goal" : (crafter == null) ? "a crafter" : crafter.getName()) + " (" + entry.chasers().size() + " of " + entry.needed() + " hunters on it)"));
 		}
 	}
 
@@ -2454,6 +2472,7 @@ public class LivingPopulationManager
 		@Override public int[] humanPlayerLevels() { return LivingPopulationManager.this.humanPlayerLevels(); }
 		@Override public void offeredInShout(ColdBot bot, String speakerName, boolean human) { LivingPopulationManager.this.offeredInShout(bot, speakerName, human); }
 		@Override public FakePlayerChatManager.PartyOffer partyOfferFor(Player player, ColdBot bot) { return LivingPopulationManager.this.partyOfferFor(player, bot); }
+		@Override public boolean seatOnWhisper(Player player, ColdBot bot, String text) { return _partySeekers.seatOnWhisper(player, bot, text); }
 		@Override public void requestClanJoin(Player player, String clanName) { LivingPopulationManager.this.requestClanJoin(player, clanName); }
 		@Override public boolean shoutReply(String speakerName, String text, boolean human, int depth) { return LivingPopulationManager.this.shoutReply(speakerName, text, human, depth); }
 		@Override public void rememberKiller(long botId, Player character, Player acting, Player blamedHuman, long wall) { LivingPopulationManager.this.rememberKiller(botId, character, acting, blamedHuman, wall); }
@@ -2467,6 +2486,40 @@ public class LivingPopulationManager
 	public void setTownTalk(TownTalk.Settings settings)
 	{
 		_social.townTalk().setSettings(settings);
+	}
+
+	/** Living clan mates answer a real player in clan chat (FPC-761). */
+	private final LivingClanChat _clanChat = new LivingClanChat(new LivingClanChat.Host()
+	{
+		@Override public List<ColdBot> bots() { return _bots; }
+		@Override public Random random() { return _random; }
+		@Override public String ground(String zone) { return LivingPopulationManager.this.ground(zone); }
+		@Override public String partyRefusal(ColdBot bot, Player player) { return _playerParties.partyRefusal(bot, player); }
+		@Override public boolean onPartyInvite(Player owner, String name) { return LivingPopulationManager.this.onPartyInvite(owner, name); }
+		@Override public void sayInClan(ColdBot bot, Player live, String text) { _social.answerInClan(bot, live, text); }
+		@Override public TownTalk.News news(long botId) { return _social.townTalk().news(botId); }
+		@Override public Map<String, String> blanks(ColdBot bot, int level, PlayerClass playerClass) { return _social.chatBlanks(bot, level, playerClass); }
+	});
+
+	/**
+	 * Clan chat answers from module.ini (FPC-761).
+	 * @param on ClanChatReplies
+	 * @param maxAnswers ClanChatMaxAnswers
+	 */
+	public void setClanChat(boolean on, int maxAnswers)
+	{
+		_clanChat.set(on, maxAnswers);
+	}
+
+	/**
+	 * Clan mates talking among themselves in clan chat, from module.ini (FPC-762).
+	 * @param talk ClanChatTalk
+	 * @param chancePercent ClanChatTalkChancePercent
+	 * @param gapMinutes ClanChatTalkGapMinutes
+	 */
+	public void setClanTalk(boolean talk, double chancePercent, long gapMinutes)
+	{
+		_clanChat.setTalk(talk, chancePercent, gapMinutes * 60_000L);
 	}
 
 	/** A hot living bot picked up something worth telling another bot about in town (FPC-718). */
@@ -5047,6 +5100,7 @@ public class LivingPopulationManager
 		@Override public boolean hotPartyPulls() { return _hotPartyPulls; }
 		@Override public Map<Long, Long> inviteRollAt() { return _inviteRollAt; }
 		@Override public Map<String, Double> killMoney() { return _killMoney; }
+		@Override public ColdLife.Storage storage() { return _storage; }
 		@Override public boolean partyHealers() { return _partyHealers; }
 		@Override public Map<Long, List<ColdBot>> partyMembers() { return _partyMembers; }
 		@Override public boolean partyOn() { return _partyOn; }
@@ -5067,6 +5121,7 @@ public class LivingPopulationManager
 		@Override public String gearNames(Map<LivingGear.Slot, Integer> gear) { return LivingPopulationManager.this.gearNames(gear); }
 		@Override public String ground(String zone) { return LivingPopulationManager.this.ground(zone); }
 		@Override public void offerPartyToNearbyPlayer(ColdBot bot) { LivingPopulationManager.this.offerPartyToNearbyPlayer(bot); }
+		@Override public void answerPartySeekers() { _partySeekers.pass(); }
 		@Override public double potionCeilingOf(ColdBot bot) { return LivingPopulationManager.this.potionCeilingOf(bot); }
 		@Override public double potionFractionOf(ZoneCombat combat, ColdBot bot, int level, long huntedMs) { return LivingPopulationManager.this.potionFractionOf(combat, bot, level, huntedMs); }
 		@Override public List<SkillPlanner.Entry> skillTree(int classId) { return LivingPopulationManager.this.skillTree(classId); }
@@ -7353,7 +7408,12 @@ public class LivingPopulationManager
 		{
 			return null;
 		}
-		final ZoneCatalog.Zone zone = _catalog.zoneAt(new ZoneCatalog.Point(body.getX(), body.getY(), body.getZ()), 3000);
+		// FPC-769: the zone it hunts in, as its plan names it. The zone nearest its body can be another one (Cruma Tower: Area 5 hunted from the
+		// floor below, nearest Cruma Tower (Lower Floors): Area 4): avoiding only that one left its plan where it was, and two bots
+		// "left" the same spot every two minutes all night. The nearest zone is avoided too when it is another one.
+		final ZoneCatalog.Zone hunted = (bot.getZone() == null) ? null : _catalog.zone(bot.getZone());
+		final ZoneCatalog.Zone near = _catalog.zoneAt(new ZoneCatalog.Point(body.getX(), body.getY(), body.getZ()), 3000);
+		final ZoneCatalog.Zone zone = (hunted != null) ? hunted : near;
 		if ((zone == null) || zone.isStarter() || (ColdLife.questHome(bot, zone, _quests, _catalog) != null))
 		{
 			return null;
@@ -7361,6 +7421,10 @@ public class LivingPopulationManager
 		final long now = LivingClock.now();
 		// No ColdBot lock, as answerSpotDispute: a hot bot's row is not resolved while it is hot, and planNow hands the plan to the resolver.
 		ColdLife.avoidZone(bot, zone.name(), now, HotFightRules.SPOT_AVOID_MS);
+		if ((near != null) && (near != zone) && !near.isStarter() && (ColdLife.questHome(bot, near, _quests, _catalog) == null))
+		{
+			ColdLife.avoidZone(bot, near.name(), now, HotFightRules.SPOT_AVOID_MS);
+		}
 		bot.getDecisions().add(now, null, "Left its hunting spot in " + zone.name() + ": it " + why + ". Stays away for an hour");
 		bot.setUpdatedAt(now);
 		_handoff.planNow(botId);
@@ -7877,6 +7941,10 @@ public class LivingPopulationManager
 			};
 		}, now);
 		_stateFiles.saveMarketPrices();
+		if (moves > 0)
+		{
+			_killMoney.clear(); // swept items are valued at the market price: zone income is worked out again at the new prices
+		}
 		LOGGER.info("LivingPopulation: market review moved " + moves + " price(s); " + _market.factors().size() + " item(s) off today's price.");
 	}
 
@@ -8658,7 +8726,67 @@ public class LivingPopulationManager
 		releaseClanQuests(clans);
 		_clans = clans;
 		_handoff.setClans(clans);
+		startClanDesk();
 		watchPvpKills();
+	}
+
+	// ===== The clan desk: the "My Clan" Community Board tab for real players' clans with living bots (FPC-753 to FPC-758) =====
+
+	private volatile LivingClanDesk _desk;
+
+	private final LivingClanDesk.Host _deskHost = new LivingClanDesk.Host()
+	{
+		@Override public List<ColdBot> bots() { return _bots; }
+		@Override public ColdBot botById(long id) { return LivingPopulationManager.this.botById(id); }
+		@Override public ColdLife.Context life() { return _handoff.life(); }
+		@Override public ScheduledExecutorService executor() { return _executor; }
+		@Override public LivingClans clans() { return _clans; }
+		@Override public LivingPopulationPlayerParties parties() { return _playerParties; }
+		@Override public boolean onPartyInvite(Player owner, String name) { return LivingPopulationManager.this.onPartyInvite(owner, name); }
+		@Override public boolean resents(ColdBot bot, Player player) { return LivingPopulationManager.resents(bot, player); }
+		@Override public void whisper(Player player, String botName, String text) { LivingPopulationManager.whisper(player, botName, text); }
+		@Override public WantedList wanted() { return _wanted; }
+		@Override public Path file() { return Path.of(_config.snapshotFile()).resolveSibling("LivingPopulation-player-clans.txt"); }
+	};
+
+	/** Puts the clan desk up with the living clans (PlayerClanDesk in clans.ini). */
+	private void startClanDesk()
+	{
+		stopClanDesk();
+		if (!LivingClanDesk.SETTINGS.on())
+		{
+			return;
+		}
+		final LivingClanDesk desk = new LivingClanDesk(_deskHost);
+		desk.start();
+		_desk = desk;
+	}
+
+	/** Saves the clan desk and takes it down (with the living clans). */
+	private void stopClanDesk()
+	{
+		final LivingClanDesk desk = _desk;
+		_desk = null;
+		if (desk != null)
+		{
+			desk.stop();
+		}
+	}
+
+	/**
+	 * The Community Board "My Clan" page (FPC-753).
+	 * @param player the player looking
+	 * @param args what follows the board command
+	 * @return the page
+	 */
+	public String clanDeskBoard(Player player, String args)
+	{
+		final LivingClanDesk desk = _desk;
+		if (desk == null)
+		{
+			return "<html><body><br><center>The clan desk is off on this server (living clans or PlayerClanDesk in clans.ini).</center></body></html>";
+		}
+		return desk.board(player, args);
 	}
 
 	/**
@@ -8729,6 +8857,11 @@ public class LivingPopulationManager
 	private void saveClans()
 	{
 		_stateFiles.saveClans();
+		final LivingClanDesk desk = _desk;
+		if (desk != null)
+		{
+			desk.save();
+		}
 	}
 
 	/**
@@ -9241,16 +9374,18 @@ public class LivingPopulationManager
 				continue;
 			}
 			final List<String[]> items = new ArrayList<>();
+			final Map<Integer, Integer> enchants = bot.getEnchants(); // the saved enchants it wears again when it goes hot; the list showed every cold piece at +0
 			for (Map.Entry<LivingGear.Slot, Integer> entry : worn.entrySet())
 			{
 				final LivingGear.Piece piece = gear.piece(entry.getValue());
+				final int enchant = LivingGear.secondCopy(worn, entry.getKey()) ? 0 : enchants.getOrDefault(entry.getValue(), 0); // of two of one ring one copy carries the enchant (ColdBot.keepEnchants)
 				items.add(new String[]
 				{
 					entry.getKey().label(),
 					(piece == null) ? ("item " + entry.getValue()) : piece.name(),
 					(piece == null) ? "" : ColdBotStatus.gradeName(piece.grade()),
 					String.valueOf(entry.getValue()),
-					"0"
+					String.valueOf(enchant)
 				});
 			}
 			equipment.put(bot.getId(), items);
@@ -9498,6 +9633,19 @@ public class LivingPopulationManager
 		@Override public String partyRefusal(ColdBot bot, Player player) { return LivingPopulationManager.this.partyRefusal(bot, player); }
 		@Override public boolean onPartyInvite(Player player, String name) { return LivingPopulationManager.this.onPartyInvite(player, name); }
 	});
+	/** Bots that answer real players looking for a group or for members (FPC-774 to 776); its offers wait in {@link #_playerParties}. */
+	private final PartySeekers _partySeekers = new PartySeekers(_playerParties);
+
+	/**
+	 * module.ini switches of the bots that answer players looking for a group or for members (FPC-774 to 776).
+	 * @param rooms PlayerRoomAnswers
+	 * @param shouts ShoutPartySeekAnswers
+	 * @param seats PartySeatOffers
+	 */
+	public static void configurePartySeekers(boolean rooms, boolean shouts, boolean seats)
+	{
+		PartySeekers.configure(rooms, shouts, seats);
+	}
 
 	/**
 	 * A living bot offered itself in shout to a player looking for a group (FPC-436): the player's yes, in shout or a

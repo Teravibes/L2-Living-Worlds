@@ -112,6 +112,34 @@ class PublishReleaseTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("already published", result.stderr)
 
+    def test_linux_launcher_and_linux_pack(self):
+        self.put("LivingWorld-launcher-linux.zip", "linux folder")
+        self.put("launcher-linux-version.txt", "1.0.0")
+        self.put("L2J-Offline-OneClick.zip", "full")
+        self.put("L2J-Offline-OneClick-Linux.tar.gz", "linux full")
+        self.publish("v0.6.2")
+
+        linux = self.feed("launcher-linux.json")
+        self.assertEqual(linux["version"], "1.0.0")
+        self.assertEqual(linux["folder"]["url"], "https://cdn.example/launcher-linux/1.0.0/LivingWorld-launcher-linux.zip")
+        self.assertEqual(len(linux["folder"]["sha256"]), 64)
+        self.assertNotIn("bridge", linux)
+        self.assertFalse((self.bucket / "launcher.json").exists())
+
+        releases = {r["tag_name"]: r for r in self.feed("releases.json")}
+        names = {a["name"] for a in releases["v0.6.2"]["assets"]}
+        self.assertEqual(names, {"L2J-Offline-OneClick.zip", "L2J-Offline-OneClick-Linux.tar.gz"})
+
+    def test_an_unchanged_linux_launcher_is_kept(self):
+        self.put("LivingWorld-launcher-linux.zip", "linux folder")
+        self.put("launcher-linux-version.txt", "1.0.0")
+        self.publish("")
+        first = self.feed("launcher-linux.json")
+        self.put("LivingWorld-launcher-linux.zip", "other bytes")
+        result = self.publish("")
+        self.assertIn("already published; keeping it", result.stdout)
+        self.assertEqual(self.feed("launcher-linux.json"), first)
+
     def test_server_build_needs_a_version(self):
         self.put("L2J-Offline-Patch.zip", "patch")
         result = self.publish("", check=False)

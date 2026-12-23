@@ -28,7 +28,8 @@ public sealed record LauncherRelease(string Version, string Notes, FeedAsset Fol
 //      LivingWorldLauncher\ (keeping the old folder until the swap succeeds) and starts it.
 public sealed class LauncherSelfUpdate
 {
-    public static string LauncherFeed => Updater.UpdateBase + "/launcher.json";
+    // The Linux launcher is a different build with its own feed and versions.
+    public static string LauncherFeed => Updater.UpdateBase + (Platform.IsWindows ? "/launcher.json" : "/launcher-linux.json");
     public const string FinishArg = "--finish-update";
 
     private readonly LauncherPaths _paths;
@@ -79,7 +80,7 @@ public sealed class LauncherSelfUpdate
         log("Launcher download checked (SHA-256 OK). Unpacking ...");
         try
         {
-            ZipFile.ExtractToDirectory(zip, dir, overwriteFiles: true);
+            Platform.ExtractZip(zip, dir);
         }
         finally
         {
@@ -88,8 +89,9 @@ public sealed class LauncherSelfUpdate
         if (!File.Exists(Path.Combine(dir, LauncherPaths.ExeName)))
         {
             Downloads.TryDeleteDir(dir);
-            throw new LauncherException("The launcher download has no LivingWorld.exe inside.");
+            throw new LauncherException($"The launcher download has no {LauncherPaths.ExeName} inside.");
         }
+        Platform.MakeExecutable(Path.Combine(dir, LauncherPaths.ExeName));
         return dir;
     }
 
@@ -145,6 +147,7 @@ public sealed class LauncherSelfUpdate
                 throw;
             }
             Downloads.TryDeleteDir(old);
+            Platform.MakeExecutable(Path.Combine(target, LauncherPaths.ExeName));
 
             Process.Start(new ProcessStartInfo
             {
@@ -178,6 +181,8 @@ public sealed class LauncherSelfUpdate
         }
         Downloads.TryDeleteDir(paths.AppDir + ".old");
         Downloads.TryDeleteDir(paths.AppDir + ".new");
+
+        if (!Platform.IsWindows) return; // the script launchers and the root exe exist only in Windows installs
 
         int removed = 0;
         foreach (var rel in ObsoleteFiles)
@@ -226,7 +231,14 @@ public sealed class LauncherSelfUpdate
         foreach (var dir in Directory.GetDirectories(src))
             CopyTree(dir, Path.Combine(dst, Path.GetFileName(dir)));
         foreach (var file in Directory.GetFiles(src))
-            File.Copy(file, Path.Combine(dst, Path.GetFileName(file)), overwrite: true);
+        {
+            var target = Path.Combine(dst, Path.GetFileName(file));
+            File.Copy(file, target, overwrite: true);
+            if (!OperatingSystem.IsWindows())
+            {
+                try { File.SetUnixFileMode(target, File.GetUnixFileMode(file)); } catch { /* best effort */ }
+            }
+        }
     }
 
     private static void Retry(Action action)

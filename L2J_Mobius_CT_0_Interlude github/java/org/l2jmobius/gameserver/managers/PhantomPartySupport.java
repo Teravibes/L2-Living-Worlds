@@ -1826,9 +1826,9 @@ final class PhantomPartySupport
 		int worstPct = Integer.MAX_VALUE;
 		for (Player member : members)
 		{
-			if (member.isDead() || ((party != null) && (npc.calculateDistance2D(member) > SUPPORT_RANGE)))
+			if (member.isDead() || ((party != null) && (npc.calculateDistance2D(member) > SUPPORT_RANGE)) || _mgr.lowHpWaiting(member))
 			{
-				continue;
+				continue; // FPC-773: a member letting its HP fall for Frenzy or Guts is left alone until the skill is up
 			}
 			final int hp = member.getCurrentHpPercent();
 			final SupportBand band = healBand(state, member, raid);
@@ -1882,7 +1882,7 @@ final class PhantomPartySupport
 		int worstPct = threshold;
 		for (Player member : party.getMembers())
 		{
-			if (member.isDead() || (npc.calculateDistance2D(member) > SUPPORT_RANGE) || (member.getCurrentHpPercent() >= worstPct))
+			if (member.isDead() || (npc.calculateDistance2D(member) > SUPPORT_RANGE) || (member.getCurrentHpPercent() >= worstPct) || _mgr.lowHpWaiting(member))
 			{
 				continue;
 			}

@@ -77,6 +77,7 @@ import org.l2jmobius.gameserver.network.serverpackets.PledgeCrest;
 import org.l2jmobius.gameserver.network.serverpackets.PledgeSkillList;
 import org.l2jmobius.gameserver.network.serverpackets.PledgeShowInfoUpdate;
 import org.l2jmobius.gameserver.network.serverpackets.PledgeShowMemberListAdd;
+import org.l2jmobius.gameserver.network.serverpackets.PledgeShowMemberListUpdate;
 import org.l2jmobius.gameserver.network.serverpackets.PledgeShowMemberListAll;
 import org.l2jmobius.gameserver.network.serverpackets.PledgeShowMemberListDelete;
 import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
@@ -215,6 +216,10 @@ public final class LivingClans
 	}
 	/** The clan settings (module config clans.ini, {@link #loadSettings}); the agreed MANUAL values until it is read. */
 	static volatile ClanRules.Settings SETTINGS = ClanRules.DEFAULTS;
+	/** The mean wait for a missing clan to be founded, game time (clans.ini FoundingMeanHours; 0 founds it on the next pass). */
+	static volatile long FOUNDING_MEAN_MS = Math.round(ClanRules.FOUNDING_MEAN_HOURS * 3_600_000.0);
+	/** The mean wait between two bots joining one living clan, game time (clans.ini ClanJoinMeanHours; 0 for no wait). */
+	static volatile long JOIN_MEAN_MS = Math.round(ClanRules.JOIN_MEAN_HOURS * 3_600_000.0);
 
 	/** @return the clan settings in use */
 	public static ClanRules.Settings settings()
@@ -233,8 +238,11 @@ public final class LivingClans
 		{
 			LOGGER.info("LivingPopulation: no " + path + ", the clan settings keep their defaults.");
 			SETTINGS = d;
+			FOUNDING_MEAN_MS = Math.round(ClanRules.FOUNDING_MEAN_HOURS * 3_600_000.0);
+			JOIN_MEAN_MS = Math.round(ClanRules.JOIN_MEAN_HOURS * 3_600_000.0);
 			GOALS = ClanGoals.DEFAULTS;
 			ClanGrudges.setSettings(null);
+			LivingClanDesk.SETTINGS = LivingClanDesk.Settings.DEFAULTS;
 			return;
 		}
 		final org.l2jmobius.commons.util.ConfigReader c = new org.l2jmobius.commons.util.ConfigReader(path);
@@ -270,6 +278,8 @@ public final class LivingClans
 			Math.max(0, Math.min(100, c.getInt("OfficerMinLoyalty", d.officerMinLoyalty()))), //
 			Math.max(0, c.getInt("ClanCount", d.clanCount())), //
 			Math.max(1, c.getInt("BotsPerClan", d.botsPerClan())));
+		FOUNDING_MEAN_MS = Math.round(Math.max(0.0, c.getDouble("FoundingMeanHours", ClanRules.FOUNDING_MEAN_HOURS)) * 3_600_000.0);
+		JOIN_MEAN_MS = Math.round(Math.max(0.0, c.getDouble("ClanJoinMeanHours", ClanRules.JOIN_MEAN_HOURS)) * 3_600_000.0);
 		final ClanGoals.Settings g = ClanGoals.DEFAULTS;
 		GOALS = new ClanGoals.Settings( //
 			Math.max(0, c.getInt("GoalsMin", g.goalsMin())), //
@@ -289,6 +299,7 @@ public final class LivingClans
 		WAR_BATTLES = c.getBoolean("WarBattlesEnabled", true);
 		WAR_BATTLE_MAX_MILLIS = Math.max(1L, c.getLong("WarBattleMaxMinutes", WarBattleRules.DEFAULT_CAP_MILLIS / 60_000L)) * 60_000L;
 		WAR_BATTLE_CALL_RANGE = Math.max(0, c.getInt("WarBattleCallRange", 6000));
+		LivingClanDesk.SETTINGS = LivingClanDesk.Settings.read(c);
 	}
 
 	/** The temperaments, grudges, wars, alliances and credibility rules (clans.ini, Phase 6). */
@@ -992,11 +1003,19 @@ public final class LivingClans
 	static boolean withdraw(Clan clan, int itemId, int count)
 	{
 		final Item held = clan.getWarehouse().getItemByItemId(itemId);
-		if ((held == null) || (held.getCount() < count))
+		if (held == null)
 		{
 			return false;
 		}
-		clan.getWarehouse().destroyItemByItemId(ItemProcessType.TRANSFER, itemId, count, null, null);
+		// FPC-821: the count check and the removal hold the stack's lock (the warehouse's own moves take it too), and only a removal that happened
+		// counts: a stack a player took out between the two used to read as paid.
+		synchronized (held)
+		{
+			if ((held.getCount() < count) || (clan.getWarehouse().destroyItem(ItemProcessType.TRANSFER, held, count, null, null) == null))
+			{
+				return false;
+			}
+		}
 		final Item left = clan.getWarehouse().getItemByItemId(itemId);
 		if (left != null)
 		{
@@ -1083,23 +1102,24 @@ public final class LivingClans
 	/**
 	 * Keeps the level and class each offline bot shows in its clan's member list current: the roster holds what the character row
 	 * said when it joined or when the server started, and a cold bot levels and changes class without a player instance (FPC-559).
-	 * Memory only: the character row is written when the bot plays hot and logs out, as for any player.
+	 * Every clan with a living bot in it, players' clans too (FPC-781: a player's clan window showed its bots at their join or login
+	 * level); the online members' clan windows get the new line at once. Memory only: the character row is written when the bot plays
+	 * hot and logs out, as for any player.
 	 */
 	private void rosterLevels(Map<Long, ColdBot> byChar)
 	{
-		for (ClanRules.Entry entry : new ArrayList<>(_book.entries()))
+		for (Clan clan : ClanTable.getInstance().getClans())
 		{
-			final Clan clan = ClanTable.getInstance().getClan(entry.clanId());
-			if (clan == null)
-			{
-				continue;
-			}
 			for (ClanMember member : clan.getMembers())
 			{
 				final ColdBot bot = byChar.get((long) member.getObjectId());
 				if ((bot != null) && !member.isOnline() && ((member.getLevel() != bot.getLevel()) || (member.getClassId() != bot.getClassId())))
 				{
 					member.setOfflineLevelAndClass(bot.getLevel(), bot.getClassId());
+					if (clan.getOnlineMembersCount() > 0)
+					{
+						clan.broadcastToOnlineMembers(new PledgeShowMemberListUpdate(member));
+					}
 				}
 			}
 		}
@@ -2440,7 +2460,7 @@ public final class LivingClans
 			sb.append(",\"treasury\":").append(clan.getWarehouse().getAdena());
 			sb.append(",\"waiting\":").append(_pending.waiting(clanId));
 			final Double titheSet = ModuleClans.tithePercent(clanId); // what its members actually pay: a module's percent wins
-			sb.append(",\"tithe\":").append((titheSet != null) ? titheSet : ((entry != null) ? entry.roll().tithe() : SETTINGS.playerClanTithe()));
+			sb.append(",\"tithe\":").append((double) ((titheSet != null) ? titheSet : (entry != null) ? entry.roll().tithe() : java.util.Objects.requireNonNullElse(LivingClanDesk.tithePercent(clanId), SETTINGS.playerClanTithe())));
 			sb.append(",\"titheSet\":").append(titheSet != null);
 			if (entry != null)
 			{
@@ -2575,6 +2595,15 @@ public final class LivingClans
 	boolean join(ColdBot bot, Clan clan, int pledgeType, int level, int classTier)
 	{
 		return livingClanMembership().join(bot, clan, pledgeType, level, classTier);
+	}
+
+	/** The clan desk's Give (FPC-754), see {@link ClanGoalDirector#giveNow}. Population thread. */
+	String deskGive(Clan clan, ColdBot member, int objectId, ColdLife.Context life, long now)
+	{
+		synchronized (this)
+		{
+			return _goals.giveNow(clan, member, objectId, life, now);
+		}
 	}
 
 	/** See {@link LivingClanMembership#joinRecruited}. */

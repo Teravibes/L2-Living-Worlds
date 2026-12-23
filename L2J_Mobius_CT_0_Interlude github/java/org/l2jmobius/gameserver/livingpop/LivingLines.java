@@ -133,6 +133,17 @@ public final class LivingLines
 			{ "talk.open.small", "other town" },
 			{ "talk.reply.small", "other town" },
 			{ "talk.close", "other" },
+			// Clan mates answering a real player in clan chat (FPC-761).
+			{ "clan.reply.hello", "player" },
+			{ "clan.reply.bye", "player" },
+			{ "clan.reply.thanks", "player" },
+			{ "clan.reply.party.yes", "player level zone" },
+			{ "clan.reply.party.no", "player zone" },
+			{ "clan.reply.help.yes", "player zone" },
+			{ "clan.reply.help.no", "player zone" },
+			{ "clan.reply.news", "player" },
+			{ "clan.reply.question", "player" },
+			{ "clan.reply.talk", "player" },
 		};
 		for (String[] row : table)
 		{

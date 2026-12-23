@@ -1144,7 +1144,7 @@ public class NpcTemplate extends CreatureTemplate
 				rateAmount *= stat.getBonusDropAmountMultiplier();
 				if (itemId == Inventory.ADENA_ID)
 				{
-					rateAmount *= stat.getBonusDropAdenaMultiplier();
+					rateAmount *= stat.getBonusDropAdenaMultiplier(victim);
 				}
 			}
 			
@@ -1281,7 +1281,7 @@ public class NpcTemplate extends CreatureTemplate
 						rateAmount *= stat.getBonusDropAmountMultiplier();
 						if (itemId == Inventory.ADENA_ID)
 						{
-							rateAmount *= stat.getBonusDropAdenaMultiplier();
+							rateAmount *= stat.getBonusDropAdenaMultiplier(victim);
 						}
 					}
 					
@@ -1305,7 +1305,7 @@ public class NpcTemplate extends CreatureTemplate
 					}
 					
 					// bonus spoil rate effect
-					rateChance *= player.getStat().getBonusSpoilRateMultiplier();
+					rateChance *= player.getStat().getBonusSpoilRateMultiplier(victim);
 				}
 				
 				// calculate if item will be rewarded

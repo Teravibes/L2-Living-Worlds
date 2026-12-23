@@ -25,16 +25,21 @@ import org.l2jmobius.gameserver.model.conditions.Condition;
 import org.l2jmobius.gameserver.model.effects.AbstractEffect;
 import org.l2jmobius.gameserver.model.instancezone.Instance;
 import org.l2jmobius.gameserver.model.skill.Skill;
+import org.l2jmobius.gameserver.model.stats.BaseStat;
 import org.l2jmobius.gameserver.network.SystemMessageId;
 
 /**
- * Open Door effect implementation.
+ * Open Door effect implementation.<br>
+ * A skill may give one chance per door level (chanceDoorLv1, chanceDoorLv2, chanceDoorLv3), as the Unlock skills do. The
+ * chance is then picked by the target door's level and, for a skill that is not an item key, multiplied by the caster's
+ * DEX bonus. Without those parameters the flat chance is used.
  * @author Adry_85
  */
 public class OpenDoor extends AbstractEffect
 {
 	private final int _chance;
 	private final boolean _isItem;
+	private final int[] _doorLevelChances;
 	
 	public OpenDoor(Condition attachCond, Condition applyCond, StatSet set, StatSet params)
 	{
@@ -42,6 +47,19 @@ public class OpenDoor extends AbstractEffect
 		
 		_chance = params.getInt("chance", 0);
 		_isItem = params.getBoolean("isItem", false);
+		if (params.contains("chanceDoorLv1") || params.contains("chanceDoorLv2") || params.contains("chanceDoorLv3"))
+		{
+			_doorLevelChances = new int[]
+			{
+				params.getInt("chanceDoorLv1", 0),
+				params.getInt("chanceDoorLv2", 0),
+				params.getInt("chanceDoorLv3", 0)
+			};
+		}
+		else
+		{
+			_doorLevelChances = null;
+		}
 	}
 	
 	@Override
@@ -91,7 +109,18 @@ public class OpenDoor extends AbstractEffect
 			return;
 		}
 		
-		if ((Rnd.get(100) < _chance) && !door.isOpen())
+		double chance = _chance;
+		if (_doorLevelChances != null)
+		{
+			final int level = door.getLevel();
+			chance = ((level >= 1) && (level <= _doorLevelChances.length)) ? _doorLevelChances[level - 1] : 0;
+			if (!_isItem)
+			{
+				chance *= BaseStat.DEX.calcBonus(effector);
+			}
+		}
+		
+		if ((Rnd.get(100) < chance) && !door.isOpen())
 		{
 			door.openMe();
 		}

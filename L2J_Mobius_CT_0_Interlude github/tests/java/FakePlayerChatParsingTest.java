@@ -59,6 +59,7 @@ public class FakePlayerChatParsingTest
 		testDealIntentPredicates();
 		testLfpLevel();
 		testLooksLikeLfp();
+		testIsPartySeek();
 		testIsPartyAsk();
 		testLooksLikeTradeAd();
 		testNormalizeMeetSpot();
@@ -283,6 +284,21 @@ public class FakePlayerChatParsingTest
 		truth(FakePlayerChatParsing.looksLikeLfp("lfm 1 more dd"), "lfm is a party call");
 		truth(FakePlayerChatParsing.looksLikeLfp("looking for a healer"), "looking for ...");
 		truth(!FakePlayerChatParsing.looksLikeLfp("selling soulshots cheap"), "trade ad is not a party call");
+	}
+
+	private static void testIsPartySeek()
+	{
+		truth(FakePlayerChatParsing.isPartySeek("lfp"), "lfp looks for a party");
+		truth(FakePlayerChatParsing.isPartySeek("lfp spellsinger 40"), "lfp with the player's own class looks for a party");
+		truth(FakePlayerChatParsing.isPartySeek("lvl 40 bd lfg"), "lfg");
+		truth(FakePlayerChatParsing.isPartySeek("lf pt cruma"), "lf pt");
+		truth(FakePlayerChatParsing.isPartySeek("looking for a party, lvl 30 tank"), "looking for a party");
+		truth(!FakePlayerChatParsing.isPartySeek("lfm healer 40"), "lfm looks for members");
+		truth(!FakePlayerChatParsing.isPartySeek("lfp need healer"), "need makes it a search for members");
+		truth(!FakePlayerChatParsing.isPartySeek("lf 2 more dd"), "lf 2 more looks for members");
+		truth(!FakePlayerChatParsing.isPartySeek("looking for a healer"), "looking for a healer looks for members");
+		truth(!FakePlayerChatParsing.isPartySeek("selling ssd"), "a trade ad is not");
+		truth(!FakePlayerChatParsing.isPartySeek(null), "null is not");
 	}
 
 	private static void testIsPartyAsk()

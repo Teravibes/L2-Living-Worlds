@@ -617,6 +617,21 @@ public final class ZoneCombat
 		return HEALERS.contains(classId);
 	}
 
+	/** The party buffer lines (PhantomManager.PartyRole.BUFFER): Prophet and Hierophant, Orc Shaman, Overlord and Dominator, Warcryer and Doomcryer. */
+	private static final Set<Integer> PARTY_BUFFERS = Set.of(17, 98, 50, 51, 52, 115, 116);
+
+	/** @return whether the class is a party buffer line (FPC-853: a seat a party takes first) */
+	public static boolean isPartyBuffer(int classId)
+	{
+		return PARTY_BUFFERS.contains(classId);
+	}
+
+	/** @return whether the class heals or buffs a party (FPC-853) */
+	public static boolean isSupport(int classId)
+	{
+		return isHealer(classId) || isPartyBuffer(classId);
+	}
+
 	/** @param params the party tuning */
 	public void setParty(PartyParams params)
 	{
@@ -710,7 +725,7 @@ public final class ZoneCombat
 	 */
 	public double raidBuff(int classId, int level)
 	{
-		final String line = BUFFER_OF.get(classId);
+		final String line = (classId == 50) ? "doom_cryer" : BUFFER_OF.get(classId); // an Orc Shaman's chants are the start of the Doom Cryer line (FPC-796, raid seat only)
 		return (line == null) ? 1.0 : Math.max(1.0, partyBuff(line, Role.MELEE, 0, level) / buff(Role.MELEE, 0, level));
 	}
 

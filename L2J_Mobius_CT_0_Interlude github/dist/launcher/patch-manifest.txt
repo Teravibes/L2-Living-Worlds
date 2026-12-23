@@ -62,11 +62,18 @@ game/data/stats/skills/03600-03699.xml
 game/data/scripts/handlers/skill/effects/Heal.java
 game/data/scripts/handlers/skill/effects/HealPercent.java
 game/modules/living-population/config/clans.ini
+# Living clans are founded at random times (clans.ini FoundingMeanHours, 12 game hours each by default), not all at once,
+# and players may ask to join a living clan at any level (PlayerJoinMinLevel now 1). clans.ini is listed just above;
+# the living-population MODULE.md and tools/l2admin/index.html are already listed below.
 # Live bots: quest monsters a quest script spawns now appear for a live bot (module.ini HotQuestSpawns, on by default; new
 # data file below), a stuck live bot is nudged a short walkable step, then sent to town; starter quests count live kills,
 # Olympiad sign-up at the manager, shop and gatekeeper walks, next fishing spot. module.ini, MODULE.md,
 # LivingPopulationModule.java and tools/l2admin/index.html are already listed.
 game/modules/living-population/data/fight/quest_script_spawns.tsv
+# Bot skill lists for every class (92 classes) and the new conditions they use; the schema learned the new attributes.
+# tools/l2admin/index.html is already listed (Playstyles page knows the new conditions).
+game/data/PhantomPlaystyles.xml
+game/data/xsd/PhantomPlaystyles.xsd
 # Hot hunting 2.0 phase 3 (V2 only): walking ways between towns, landings and hunting zones, made from the geodata.
 game/modules/living-population/data/town_ways.xml
 # Bot buff templates: FreeBuffSuite (still off by default) reads one row per class from this new file, with the new
@@ -536,7 +543,7 @@ game/data/scripts/handlers/chat/commands/admin/AdminEditChar.java
 game/data/scripts/handlers/chat/commands/admin/AdminSkill.java
 # Tester bug fixes (2026-12-21): Kendrew and Eldon mercenary ticket lists, Haste Potion 1062, Hot Spring Sulfur and
 # Fishing Potion item data, Looted Goods boxes, Rainbow Springs gourd swap and sulfur, quest drop multiplier in ten
-# capped farm quests (Q624 and Q645 are already listed above). The combat-recorder files above carry 0.1.6.
+# capped farm quests (Q624 and Q645 are already listed above). The combat-recorder files above carry 0.1.7.
 game/data/buylists/0355573.xml
 game/data/buylists/0352764.xml
 game/data/stats/items/01000-01099.xml
@@ -552,6 +559,16 @@ game/data/scripts/quests/Q00644_GraveRobberAnnihilation/Q00644_GraveRobberAnnihi
 game/data/scripts/quests/Q00646_SignsOfRevolt/Q00646_SignsOfRevolt.java
 game/data/scripts/quests/Q00647_InfluxOfMachines/Q00647_InfluxOfMachines.java
 game/data/scripts/quests/Q00649_ALooterAndARailroadMan/Q00649_ALooterAndARailroadMan.java
+# Live raid parties of hot bots (experimental, off by default): new module.ini keys HotRaids, HotRaidMaxMinutes,
+# HotRaidMaxParties. module.ini and LivingPopulationModule.java are already listed below.
+# Unlock (Guardians of the Holy Grail): the two secret doors of the Monastery of Silence (Gremory's room) open with Unlock
+# again, and Unlock and Item Skill: Unlock now use the retail chance for the door's level (1, 2 or 3) times the DEX bonus.
+# The two skill files are already listed above.
+game/data/Doors.xml
+game/data/xsd/skills.xsd
+game/data/scripts/handlers/skill/effects/OpenDoor.java
+# Bots below level 15 no longer party with each other (FPC-855): new module.ini key RealPartyMinLevel (15). Players can
+# still invite them. module.ini, MODULE.md, LivingPopulationModule.java and tools/l2admin/index.html are already listed.
 # ---- files first listed for v0.4.11 that changed again in later releases ----
 # Files of the v0.4.11 block that no later release touched were removed (owner 2026-12-04).
 # FakePlayers.ini: town crowd and trade chat settings (FPC-656, and earlier FPC-517 and the recruit town option), and
@@ -571,3 +588,66 @@ game/config/Player.ini
 game/data/html/mods/SchemeBuffer/50008.htm
 game/data/html/mods/SchemeBuffer/50008-1.htm
 game/data/html/mods/SchemeBuffer/50008-3.htm
+# Public PRs 280 to 282: module teleport lists add their places to a loaded list of the same name (jar only), buy lists
+# take an optional bots="false" (new attribute in the xsd), a learned recipe the server no longer has is skipped (jar only).
+game/data/xsd/buylist.xsd
+# CTF, Deathmatch and TvT announcements use the plain top screen message, so they don't show inside the achievement panel.
+game/data/scripts/custom/events/CaptureTheFlag/CtF.java
+game/data/scripts/custom/events/Deathmatch/Deathmatch.java
+game/data/scripts/custom/events/TeamVsTeam/TvT.java
+# My Clan board (FPC-753 to FPC-758): a Community Board tab for a player's clan with living bots (roster, parties, recruiting,
+# warehouse gear, clan goals, raid loot to the clan warehouse). Code is in the jar. clans.ini (new PlayerClan* keys),
+# LivingPopulationModule.java (the tab), MODULE.md and tools/l2admin/index.html are already listed above. New file at
+# runtime: game/log/LivingPopulation-player-clans.txt.
+# Clan recruiting in chat (FPC-760) and clan chat answers (FPC-761): a clan's recruiting line in shout or trade chat gets
+# whispered offers from fitting clanless bots, a whispered "join my clan" asks a bot, and clan bots answer the player in
+# clan chat. Warehouse Give now works on a bot in the world. Code is in the jar. clans.ini (new PlayerClanChatRecruit,
+# PlayerClanRecruitOffers, PlayerClanRecruitAdMinutes), module.ini (new ClanChatReplies, ClanChatMaxAnswers),
+# LivingPopulationModule.java, MODULE.md, tools/l2admin/index.html and the brain_service folder (CLANCHAT lines) are
+# already listed. The prewritten clan chat lines are new:
+game/data/living/lines/clan.reply.bye.txt
+game/data/living/lines/clan.reply.hello.txt
+game/data/living/lines/clan.reply.help.no.txt
+game/data/living/lines/clan.reply.help.yes.txt
+game/data/living/lines/clan.reply.news.txt
+game/data/living/lines/clan.reply.party.no.txt
+game/data/living/lines/clan.reply.party.yes.txt
+game/data/living/lines/clan.reply.question.txt
+game/data/living/lines/clan.reply.talk.txt
+game/data/living/lines/clan.reply.thanks.txt
+# Clan mates talk among themselves in clan chat (FPC-762): code is in the jar; module.ini (new ClanChatTalk keys),
+# LivingPopulationModule.java, MODULE.md, tools/l2admin/index.html, brain_service and the talk.*.txt lines are already listed.
+# Bots answer players looking for a group or for members (FPC-774 to 776): new module.ini keys PlayerRoomAnswers,
+# ShoutPartySeekAnswers, PartySeatOffers and the FakePlayers.ini key FakePlayerShoutRecruit. FakePlayers.ini, module.ini
+# and LivingPopulationModule.java are already listed above.
+# My Clan board: the clan leader picks the share of hunting adena the clan's bots pay into the clan warehouse (FPC-777).
+# Code is in the jar; clans.ini (comment only), MODULE.md and tools/l2admin/index.html are already listed.
+# Market, Work Orders, Custom Bots and Raid Bosses boards in the My Clan look (FPC-798): code is in the jar;
+# LivingPopulationModule.java is already listed above.
+game/data/scripts/handlers/bypass/communityboard/RaidBossBoard.java
+# Trello round (FPC-839 to 845): monsters wake from sleep when hit, Hot Springs Lure, Overlord melee (jar only). Castle teleporter
+# tickets place a defenders' teleporter: the ticket handler and the new teleporter script with its 18 pages ship below. Valakas
+# party entry: ValakasTeleporters.java is already listed above. New module.ini keys ClassChangeFee1/2/3 (class change fee at
+# the master, 0 by default); module.ini, LivingPopulationModule.java, tools/l2admin/index.html and PhantomPlaystyles.xml
+# (Arcane Power on raids) are already listed above.
+game/data/scripts/handlers/items/MercTicket.java
+game/data/scripts/ai/others/CastleDefendTeleporter/CastleDefendTeleporter.java
+game/data/scripts/ai/others/CastleDefendTeleporter/first_group_1.html
+game/data/scripts/ai/others/CastleDefendTeleporter/first_group_1_no.html
+game/data/scripts/ai/others/CastleDefendTeleporter/first_group_2.html
+game/data/scripts/ai/others/CastleDefendTeleporter/first_group_2_no.html
+game/data/scripts/ai/others/CastleDefendTeleporter/first_group_3.html
+game/data/scripts/ai/others/CastleDefendTeleporter/first_group_3_no.html
+game/data/scripts/ai/others/CastleDefendTeleporter/second_group_1.html
+game/data/scripts/ai/others/CastleDefendTeleporter/second_group_2.html
+game/data/scripts/ai/others/CastleDefendTeleporter/second_group_3.html
+game/data/scripts/ai/others/CastleDefendTeleporter/second_group_4.html
+game/data/scripts/ai/others/CastleDefendTeleporter/second_group_5.html
+game/data/scripts/ai/others/CastleDefendTeleporter/second_group_no.html
+game/data/scripts/ai/others/CastleDefendTeleporter/third_group_1.html
+game/data/scripts/ai/others/CastleDefendTeleporter/third_group_2.html
+game/data/scripts/ai/others/CastleDefendTeleporter/third_group_3.html
+game/data/scripts/ai/others/CastleDefendTeleporter/third_group_4.html
+game/data/scripts/ai/others/CastleDefendTeleporter/third_group_5.html
+game/data/scripts/ai/others/CastleDefendTeleporter/third_group_no.html
+# Combat recorder 0.1.7 (FPC-863): no more "Seal of Ruler cannot be used" on every hit. module.json and CombatRecorderModule.java are already listed above.

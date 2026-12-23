@@ -692,6 +692,8 @@ public class PhantomPartyManager
 		long pendingSince; // spawn time; despawn if never invited within RECRUIT_TIMEOUT
 		boolean olympiadHeld; // waiting while the owner is in an Olympiad match; rejoins the owner's party after it
 		long graceUntil;
+		boolean lowHpWait; // FPC-773: letting its HP fall into a limit skill's gate (no potions, healers hold off)
+		int potionPercentBefore; // its auto potion percent before that, put back after
 		List<Skill> buffs; // lazy
 		List<Skill> knownBuffs; // every buff it knows, before module buff filters: an explicit "give me X" request may use any of them
 		List<Skill> fastHealKit; // lazy (known 2s-cast heals, best first); emergencyHeal() picks the strongest affordable
@@ -908,6 +910,12 @@ public class PhantomPartyManager
 		{
 			return number;
 		}
+
+		/** @return whether its members are living bots (else phantoms) */
+		public boolean living()
+		{
+			return living;
+		}
 	}
 	/** Loot handover queues, one per owner: one owner's "return loot" never touches another's. */
 	final LootHandoverRules.Queues<Member> _lootQueues = new LootHandoverRules.Queues<>();
@@ -1096,6 +1104,43 @@ public class PhantomPartyManager
 	public List<String> alliedStatus(Player owner)
 	{
 		return phantomPartyMembership().alliedStatus(owner);
+	}
+
+	/** @return the player's allied parties, numbered from 1 (the clan desk, FPC-755) */
+	public List<AlliedGroup> alliedGroups(Player owner)
+	{
+		return List.copyOf(alliedOf(owner));
+	}
+
+	/**
+	 * @param owner the player
+	 * @param group one of its allied parties
+	 * @return the characters of that allied party's members (on their way ones too)
+	 */
+	public List<Player> alliedMembers(Player owner, AlliedGroup group)
+	{
+		final List<Player> members = new ArrayList<>();
+		for (Member member : _members.values())
+		{
+			if ((member.allied == group) && (member.owner == owner))
+			{
+				members.add(member.npc);
+			}
+		}
+		return members;
+	}
+
+	/**
+	 * A party order from the clan desk (FPC-755) for one of the player's parties: the same words the player would type in party chat,
+	 * given only to that party's members.
+	 * @param owner the player
+	 * @param number 0 for the player's own party, an allied party's number, or -1 for all of them
+	 * @param phrase the order ("hold", "follow", "assist")
+	 * @return how many members took it
+	 */
+	public int orderGroup(Player owner, int number, String phrase)
+	{
+		return phantomPartyCommands().orderGroup(owner, number, phrase);
 	}
 
 	/** See {@link PhantomPartyMembership#homeParty}. */
@@ -1908,6 +1953,7 @@ public class PhantomPartyManager
 	{
 		final Player npc = state.npc;
 		final Player owner = state.owner;
+		lowHpSkillHold(state);
 		if (PhantomClassRecovery.tick(npc, state.play,
 			FakePlayersConfig.PHANTOM_COMBAT_CONTROLLER && !partyUnderAttack(state) && !raidEngaged(state) && !npc.isInCombat() && !owner.isInCombat()
 			&& (npc.calculateDistance2D(owner) <= SUPPORT_RANGE) && (System.currentTimeMillis() >= state.noSitUntil)
@@ -3735,6 +3781,42 @@ public class PhantomPartyManager
 		phantomPartySupport().supportTick(state, now);
 	}
 
+	/**
+	 * FPC-773: a party bot with a ready healer, in a fight that needs it, lets its HP fall into its Frenzy, Guts or Zealot gate: its auto
+	 * potion is off until the skill is up or the wait ends, and the party's healers leave it ({@link #lowHpWaiting}).
+	 */
+	private void lowHpSkillHold(Member state)
+	{
+		final Player npc = state.npc;
+		final boolean waiting = state.partied && !npc.isDead() && (npc.getTarget() instanceof Monster focus) && healerReady(state) && (PhantomPlaystyleEngine.lowHpSkillToWaitFor(npc, focus, state.play, state.role.name()) != null);
+		if (waiting)
+		{
+			if (!state.lowHpWait)
+			{
+				state.lowHpWait = true;
+				state.potionPercentBefore = npc.getAutoPlaySettings().getAutoPotionPercent();
+				dbg("LOW HP SKILL '" + npc.getName() + "' lets its HP fall for its limit skill at " + Math.round(npc.getCurrentHpPercent()) + "%");
+			}
+			npc.getAutoPlaySettings().setAutoPotionPercent(0); // every tick: a potion switch elsewhere must not put it back mid-wait
+		}
+		else if (state.lowHpWait)
+		{
+			state.lowHpWait = false;
+			npc.getAutoPlaySettings().setAutoPotionPercent(state.potionPercentBefore);
+		}
+	}
+
+	/**
+	 * FPC-773: whether this party bot is letting its HP fall into a limit skill's gate, so healers leave it.
+	 * @param member the party member
+	 * @return whether it is waiting
+	 */
+	public boolean lowHpWaiting(Player member)
+	{
+		final Member state = (member == null) ? null : _members.get(member.getObjectId());
+		return (state != null) && state.lowHpWait && !member.isDead();
+	}
+
 	/** See {@link PhantomPartySupport#healCovered}. */
 	public boolean healCovered(Creature target)
 	{
@@ -3768,11 +3850,73 @@ public class PhantomPartyManager
 	Player findTank(Member state)
 	{
 		final Member tank = findTankState(state);
-		return (tank == null) ? null : tank.npc;
+		if (tank != null)
+		{
+			return tank.npc;
+		}
+		// FPC-826: the leader of a live raid party is a living bot the party AI does not drive, so the lookup above never found it: a tank class
+		// leading the raid is the party's tank for its healers (anchor, tank-first heal priority).
+		final Player owner = state.owner;
+		return ((owner != null) && !owner.isDead() && (PhantomManager.roleForClass(owner.getPlayerClass()) == PartyRole.TANK) && PhantomManager.getInstance().isLivingRaidLeader(owner)) ? owner : null;
+	}
+
+	/**
+	 * FPC-831: how many members of this live raid leader's party can heal it now: alive, driven by the party AI, knowing a heal it can cast on
+	 * another (a heal effect with a cast range) with the MP for it, and, when a range is given, within that range of the leader with a line of sight.
+	 * A buffer with no heal does not count, and neither does a dead or lost healer (the FPC-825 check counted both).
+	 * @param range the most distance to the leader, 0 for anywhere
+	 */
+	public int livingRaidHealers(Player leader, int range)
+	{
+		if (leader == null)
+		{
+			return 0;
+		}
+		// FPC-851: only a support (healer, buffer) counts. A Dark Wizard or Wizard keeps the Heal and Battle Heal it learned as a base mystic, so two
+		// nukers counted as healers ("3 healers in reach" with one Cleric healing at Ragraman 2026-12-22), though a nuker never heals in a fight.
+		final PartyRole leaderRole = PhantomManager.roleForClass(leader.getPlayerClass());
+		int count = (!leader.isDead() && (leaderRole != null) && leaderRole.isSupport() && knowsHeal(leader)) ? 1 : 0; // a healer leading counts for itself
+		for (Member state : _members.values())
+		{
+			final Player npc = state.npc;
+			if (!state.livingParty || (state.owner != leader) || npc.isDead() || !state.isSupport())
+			{
+				continue;
+			}
+			if ((range > 0) && ((npc.calculateDistance2D(leader) > range) || !org.l2jmobius.gameserver.geoengine.GeoEngine.getInstance().canSeeTarget(npc, leader)))
+			{
+				continue;
+			}
+			if (knowsHeal(npc))
+			{
+				count++;
+			}
+		}
+		return count;
+	}
+
+	/** @return whether the character knows a heal it can cast on another (a heal effect with a cast range) and has the MP for it */
+	private static boolean knowsHeal(Player npc)
+	{
+		for (org.l2jmobius.gameserver.model.skill.Skill skill : npc.getAllSkills())
+		{
+			if (!skill.isPassive() && (skill.getCastRange() > 0) && skill.hasEffectType(org.l2jmobius.gameserver.model.effects.EffectType.HEAL) && (npc.getCurrentMp() >= skill.getMpConsume()))
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	Member findTankState(Member state)
 	{
+		// FPC-830: a tank class leading a live raid is the raid's one main tank: a tank among the members it drives is then an ordinary fighter (no
+		// pull order, no boss taunts) instead of a second main tank the healers would follow. It takes over only if the leader dies.
+		final Player owner = state.owner;
+		if ((owner != null) && !owner.isDead() && (PhantomManager.roleForClass(owner.getPlayerClass()) == PartyRole.TANK) && PhantomManager.getInstance().isLivingRaidLeader(owner))
+		{
+			return null;
+		}
 		// One main tank for the owner's whole command channel (FPC-475): its own party's tank first, then the allied
 		// parties' in their order; the next one in line takes over when it dies.
 		Member best = null;
@@ -3796,6 +3940,155 @@ public class PhantomPartyManager
 	 * @return whether this member tanks: a tank that is its owner's main tank. With allied parties the channel has
 	 *         several tanks; only the main one pulls and holds the boss, the others fight as melee until it falls.
 	 */
+	/**
+	 * Hot raid parties (HotRaids): the leader of a party of living bots takes no orders in chat, so the raid runtime gives its "engage" here. The
+	 * party's raid release is cleared (tank first) and its acting tank is ordered to pull the leader's target, as a player's "engage" does.
+	 * @param leader the living leader (the party's owner)
+	 * @return whether a member tank was ordered to pull
+	 */
+	public boolean livingRaidPull(Player leader)
+	{
+		if (leader == null)
+		{
+			return false;
+		}
+		clearRaidRelease(leader);
+		boolean tank = false;
+		for (Member state : _members.values())
+		{
+			if (!state.livingParty || (state.owner != leader) || state.npc.isDead())
+			{
+				continue;
+			}
+			state.rescueHold.clear();
+			state.holding = false;
+			if (actsAsTank(state))
+			{
+				state.pullOrdered = true;
+				state.pullSince = System.currentTimeMillis();
+				tank = true;
+			}
+		}
+		return tank;
+	}
+
+	/**
+	 * A live raid's pull to a quiet spot (FPC-803): while the leader drags the boss there, the members of its living party hold where they stand (they
+	 * only fight what hits them); released, they follow and fight with the leader again.
+	 * @param leader the living leader (the party's owner)
+	 * @param hold whether they hold
+	 */
+	public void livingRaidHold(Player leader, boolean hold)
+	{
+		if (leader == null)
+		{
+			return;
+		}
+		for (Member state : _members.values())
+		{
+			if (!state.livingParty || (state.owner != leader) || state.npc.isDead())
+			{
+				continue;
+			}
+			// FPC-825: healers and buffers walk out with the leader on the drag (they heal only within SUPPORT_RANGE and only move up when following,
+			// so held they left the leader unhealed 1400 to 2300 away); they never attack. The damage dealers wait at the quiet spot.
+			final boolean escort = hold && state.isSupport();
+			state.holding = hold && !escort;
+			state.following = !hold || escort;
+			if (escort)
+			{
+				continue;
+			}
+			if (hold && (state.npc.isAttackingNow() || state.npc.isMoving()))
+			{
+				state.npc.abortAttack();
+				state.npc.getAI().setIntention(Intention.IDLE);
+			}
+		}
+	}
+
+	/**
+	 * Before a live raid's pull (HotRaids): every support member (healer, buffer) of the living party led by {@code leader} is given the "rebuff" order,
+	 * so each one casts its full kit on the whole party (supports first, then the leader, then the rest), as a player's "rebuff" does.
+	 * @return how many members were ordered
+	 */
+	public int livingRaidRebuff(Player leader)
+	{
+		int ordered = 0;
+		if (leader == null)
+		{
+			return 0;
+		}
+		for (Member state : _members.values())
+		{
+			// Only a support member (healer, buffer) works a rebuff order: a fighter's tick never serves it, so its order stayed open and the pull
+			// waited the whole preparation time with "buffs not all cast" (FPC-793, Tiger Hornet 2026-12-22).
+			if (!state.livingParty || (state.owner != leader) || state.npc.isDead() || !state.isSupport())
+			{
+				continue;
+			}
+			startRebuff(state, partyTargets(state));
+			ordered++;
+		}
+		return ordered;
+	}
+
+	/**
+	 * Before a live raid's pull (HotRaids, FPC-838): every member of the living party led by {@code leader} that is under the ready line sits down
+	 * and rests until the pull, as a player party rests together before a boss. Members only sat when under 30% (or with the leader sitting), so a
+	 * buffer at 50% MP after its rebuff stood regenerating and the raid timed out. With {@code on} false every rest order of the party ends and the
+	 * members stand.
+	 * @return how many members are sitting on the order
+	 */
+	public int livingRaidTopUp(Player leader, double hp, double mp, boolean on)
+	{
+		int sitting = 0;
+		if (leader == null)
+		{
+			return 0;
+		}
+		for (Member state : _members.values())
+		{
+			if (!state.livingParty || (state.owner != leader) || state.npc.isDead())
+			{
+				continue;
+			}
+			final Player npc = state.npc;
+			if (!on)
+			{
+				if (state.sitOrdered)
+				{
+					state.sitOrdered = false;
+					state.restToFull = false;
+					standIfSitting(npc);
+				}
+				continue;
+			}
+			if (!state.sitOrdered && !state.rebuffing && !underAttack(npc) && ((npc.getCurrentHpPercent() < hp) || ((npc.getMaxMp() > 0) && (npc.getCurrentMpPercent() < mp))))
+			{
+				state.sitOrdered = true; // restForMp sits it on its next tick and keeps it down until the order ends or something hits it
+			}
+			if (state.sitOrdered && npc.isSitting())
+			{
+				sitting++;
+			}
+		}
+		return sitting;
+	}
+
+	/** @return whether a member of the living party led by {@code leader} is still casting a "rebuff" order */
+	public boolean livingRaidBuffing(Player leader)
+	{
+		for (Member state : _members.values())
+		{
+			if (state.livingParty && (state.owner == leader) && !state.npc.isDead() && state.isSupport() && state.rebuffing)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
 	boolean actsAsTank(Member state)
 	{
 		return (state.role == PartyRole.TANK) && (findTankState(state) == state);

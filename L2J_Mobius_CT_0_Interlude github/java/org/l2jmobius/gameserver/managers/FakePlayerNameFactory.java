@@ -45,7 +45,7 @@ public final class FakePlayerNameFactory
 	{
 		"Ael", "Bro", "Cad", "Dra", "Eil", "Fen", "Gor", "Hal", "Ith", "Jor",
 		"Kel", "Lyr", "Mor", "Nyx", "Orin", "Pyr", "Quor", "Rha", "Syl", "Tor",
-		"Ul", "Vae", "Wyn", "Xan", "Yor", "Zeph", "Ash", "Bel", "Cor", "Dûn"
+		"Ul", "Vae", "Wyn", "Xan", "Yor", "Zeph", "Ash", "Bel", "Cor", "Dun"
 	};
 	private static final String[] NAME_MID =
 	{

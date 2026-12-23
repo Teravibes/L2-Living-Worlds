@@ -19,7 +19,14 @@
 package org.l2jmobius.gameserver.livingpop;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.l2jmobius.gameserver.geoengine.GeoEngine;
 import org.l2jmobius.gameserver.managers.ZoneManager;
@@ -29,8 +36,13 @@ import org.l2jmobius.gameserver.model.zone.type.FishingZone;
 import org.l2jmobius.gameserver.model.zone.type.WaterZone;
 
 /**
- * Where a bot stands to fish: just outside a corner of each fishing zone, facing its middle, with the bobber on the
+ * Where a bot stands to fish: on dry ground at a shore inside a fishing zone, facing the water, with the bobber on real
  * water. Worked out once from the zones and the geodata.
+ * <p>
+ * Most Interlude fishing zones are not lakes but whole regions (the one around Innadril is about 65,000 by 108,000), so a
+ * spot by a zone's corner can be a hillside far from any water (FPC-799: hot bots stood on a hill by the Catacomb of the
+ * Heretic, or in Heine, "fishing" with no rod). The water is found instead: points of the zone where the geodata ground
+ * lies under the surface of a water zone, and next to each the first dry ground a cast away.
  */
 public final class FishingSpots
 {
@@ -38,8 +50,71 @@ public final class FishingSpots
 	public record Spot(int x, int y, int z, int baitX, int baitY, int baitZ)
 	{
 	}
-	
+
+	/** A fishing zone to search: its bounds and its shape. */
+	public interface Area
+	{
+		int minX();
+
+		int maxX();
+
+		int minY();
+
+		int maxY();
+
+		boolean inside(int x, int y);
+	}
+
+	/** The ground and the water. */
+	public interface Ground
+	{
+		/** @return whether there is terrain data at the point */
+		boolean known(int x, int y);
+
+		/** @return the ground height nearest under the height given */
+		int height(int x, int y, int z);
+
+		/** @return the surface height of the water zone over the point, or {@link Integer#MIN_VALUE} where there is none */
+		int waterTop(int x, int y);
+	}
+
+	/** The grid the water is searched on. */
+	static final int STEP = 300;
+	/** At most one spot in a square this wide, so a long shore gives a spot every so often and not one every step. */
+	static final int SPACING = 1500;
+	/** How deep the water must be under the bobber. */
+	static final int MIN_DEPTH = 30;
+	/** How far above the water a place to stand may be: a bank, not a cliff. */
+	static final int MAX_BANK = 150;
+	/** The casts tried from the water point to the bank, nearest first. */
+	private static final int[] CASTS =
+	{
+		90,
+		130,
+		170,
+		210,
+		250
+	};
+	/** The eight headings tried from a water point. */
+	private static final double[][] HEADINGS =
+	{
+		{1, 0},
+		{-1, 0},
+		{0, 1},
+		{0, -1},
+		{0.7071, 0.7071},
+		{0.7071, -0.7071},
+		{-0.7071, 0.7071},
+		{-0.7071, -0.7071}
+	};
+
+	/** The spots tried around one town, nearest first, before it counts as having none. */
+	private static final int MAX_TRIED = 60;
+	/** The plans one walk to a spot may take: a long way is walked in partial plans. */
+	private static final int MAX_PLANS = 8;
+
 	private static volatile List<Spot> _spots;
+	private static final Map<ZoneCatalog.Point, Optional<Spot>> _byTown = new ConcurrentHashMap<>(); // a town's arrival point -> its spot, worked out on first use
 	
 	private FishingSpots()
 	{
@@ -70,77 +145,221 @@ public final class FishingSpots
 		return best;
 	}
 	
+	/**
+	 * The spot a bot leaving a town goes to: the nearest one it can walk to. The nearest by distance can lie under a cliff (Dion, Rune, the Orc and
+	 * Dwarven villages), where a live bot stopped some hundred units short and stood with no rod (FPC-861). Worked out once per town.
+	 * @param town the town's arrival point
+	 * @param range how far from it to look
+	 * @return the spot, or null when the town has none it can walk to
+	 */
+	public static Spot forTown(ZoneCatalog.Point town, int range)
+	{
+		final List<Spot> spots = spots();
+		if (spots.isEmpty())
+		{
+			return null;
+		}
+		return _byTown.computeIfAbsent(town, from -> Optional.ofNullable(walkable(spots, new HotColdHandoff.GeoTerrain(0), from, range))).orElse(null);
+	}
+
+	/** @return the nearest of the spots within the range that a walk from the point gets to, or null when there is none */
+	static Spot walkable(List<Spot> spots, LivingRoute.Terrain terrain, ZoneCatalog.Point from, int range)
+	{
+		return spots.stream().filter(spot -> distance(from, spot) <= range).sorted(Comparator.comparingDouble(spot -> distance(from, spot))).limit(MAX_TRIED).filter(spot -> walks(terrain, from, spot)).findFirst().orElse(null);
+	}
+
+	/** @return whether a bot walking as a live one does (plan by plan, on from the end of a partial one) gets to the spot */
+	private static boolean walks(LivingRoute.Terrain terrain, ZoneCatalog.Point from, Spot spot)
+	{
+		final ZoneCatalog.Point to = new ZoneCatalog.Point(spot.x(), spot.y(), spot.z());
+		ZoneCatalog.Point here = from;
+		for (int i = 0; i < MAX_PLANS; i++)
+		{
+			final double left = distance(here, spot);
+			if (left <= HotColdHandoff.ARRIVE_RANGE)
+			{
+				return true;
+			}
+			final List<ZoneCatalog.Point> route = LivingRoute.plan(terrain, here, to);
+			if ((route == null) || route.isEmpty() || (distance(route.getLast(), spot) >= left))
+			{
+				return false; // no nearer from here
+			}
+			here = route.getLast();
+		}
+		return distance(here, spot) <= HotColdHandoff.ARRIVE_RANGE;
+	}
+
+	private static double distance(ZoneCatalog.Point from, Spot spot)
+	{
+		return HandoffPolicy.planarDistance(from.x(), from.y(), spot.x(), spot.y());
+	}
+
 	private static List<Spot> spots()
 	{
 		List<Spot> spots = _spots;
 		if (spots == null)
 		{
-			spots = new ArrayList<>();
-			for (FishingZone zone : ZoneManager.getInstance().getAllZones(FishingZone.class))
+			synchronized (FishingSpots.class)
 			{
-				if (zone.getZone() instanceof ZoneNPoly poly)
+				spots = _spots;
+				if (spots == null)
 				{
-					final int[] xs = poly.getX();
-					final int[] ys = poly.getY();
-					final int cx = poly.getCenterPoint().getX();
-					final int cy = poly.getCenterPoint().getY();
-					for (int i = 0; i < xs.length; i++)
+					final Ground ground = new LiveGround();
+					spots = new ArrayList<>();
+					for (FishingZone zone : ZoneManager.getInstance().getAllZones(FishingZone.class))
 					{
-						final Spot spot = spotAt(zone, xs[i], ys[i], cx, cy);
-						if (spot != null)
+						if (zone.getZone() instanceof ZoneNPoly poly)
 						{
-							spots.add(spot);
+							spots.addAll(scan(new ZoneArea(zone, poly), ground));
 						}
 					}
+					spots = List.copyOf(spots);
+					_spots = spots;
 				}
 			}
-			_spots = spots;
 		}
 		return spots;
 	}
-	
-	/** Walks out from a corner of the zone until dry ground, then casts back toward the middle. */
-	private static Spot spotAt(FishingZone zone, int nx, int ny, int cx, int cy)
+
+	/**
+	 * Finds the places to fish in one zone: each point of the grid inside it with water deep enough under it, and next to it
+	 * the first dry bank a cast away. At most one spot per {@link #SPACING} square.
+	 * @param area the fishing zone
+	 * @param ground the terrain and the water
+	 * @return the spots, in no particular order
+	 */
+	static List<Spot> scan(Area area, Ground ground)
 	{
-		final double len = Math.hypot(nx - cx, ny - cy);
-		if (len < 1)
+		final List<Spot> found = new ArrayList<>();
+		final Set<Long> taken = new HashSet<>();
+		final int maxX = area.maxX();
+		final int minY = area.minY();
+		final int maxY = area.maxY();
+		for (int x = area.minX(); x <= maxX; x += STEP)
 		{
-			return null;
-		}
-		final double dx = (nx - cx) / len;
-		final double dy = (ny - cy) / len;
-		final int waterZ = zone.getWaterZ();
-		for (int out = 40; out <= 400; out += 40)
-		{
-			final int x = (int) (nx + (dx * out));
-			final int y = (int) (ny + (dy * out));
-			if (zone.isInsideZone(x, y) || inWater(x, y))
+			for (int y = minY; y <= maxY; y += STEP)
 			{
-				continue;
-			}
-			for (int cast = 250; cast >= 90; cast -= 40)
-			{
-				final int bx = (int) (x - (dx * cast));
-				final int by = (int) (y - (dy * cast));
-				if (zone.isInsideZone(bx, by))
+				final long square = (((long) Math.floorDiv(x, SPACING)) << 32) ^ (Math.floorDiv(y, SPACING) & 0xFFFFFFFFL);
+				if (taken.contains(square) || !area.inside(x, y))
 				{
-					return new Spot(x, y, GeoEngine.getInstance().getHeight(x, y, waterZ + 200), bx, by, waterZ);
+					continue;
+				}
+				final int top = water(ground, x, y);
+				if (top == Integer.MIN_VALUE)
+				{
+					continue;
+				}
+				final Spot spot = bank(area, ground, x, y, top);
+				if (spot != null)
+				{
+					taken.add(square);
+					found.add(spot);
 				}
 			}
-			return null;
+		}
+		return found;
+	}
+
+	/** @return the water surface over the point when the water there is deep enough to fish, else {@link Integer#MIN_VALUE} */
+	private static int water(Ground ground, int x, int y)
+	{
+		if (!ground.known(x, y))
+		{
+			return Integer.MIN_VALUE;
+		}
+		final int top = ground.waterTop(x, y);
+		if (top == Integer.MIN_VALUE)
+		{
+			return Integer.MIN_VALUE;
+		}
+		return (ground.height(x, y, top) <= (top - MIN_DEPTH)) ? top : Integer.MIN_VALUE;
+	}
+
+	/** @return a place on dry ground a cast away from the water point, facing it, or null when the water point has no bank near */
+	private static Spot bank(Area area, Ground ground, int waterX, int waterY, int top)
+	{
+		for (int cast : CASTS)
+		{
+			for (double[] heading : HEADINGS)
+			{
+				final int x = (int) Math.round(waterX + (heading[0] * cast));
+				final int y = (int) Math.round(waterY + (heading[1] * cast));
+				if (!area.inside(x, y) || !ground.known(x, y))
+				{
+					continue; // the cast must land in the fishing zone, and the bank needs terrain data
+				}
+				final int z = ground.height(x, y, top + MAX_BANK);
+				if ((z >= top) && (z <= (top + MAX_BANK)) && (water(ground, x, y) == Integer.MIN_VALUE))
+				{
+					return new Spot(x, y, z, waterX, waterY, top);
+				}
+			}
 		}
 		return null;
 	}
-	
-	private static boolean inWater(int x, int y)
+
+	/** A fishing zone of the server. */
+	private record ZoneArea(FishingZone zone, ZoneNPoly poly) implements Area
 	{
-		for (ZoneType zone : ZoneManager.getInstance().getZones(x, y))
+		@Override
+		public int minX()
 		{
-			if (zone instanceof WaterZone)
-			{
-				return true;
-			}
+			return Arrays.stream(poly.getX()).min().orElse(0);
 		}
-		return false;
+
+		@Override
+		public int maxX()
+		{
+			return Arrays.stream(poly.getX()).max().orElse(-1);
+		}
+
+		@Override
+		public int minY()
+		{
+			return Arrays.stream(poly.getY()).min().orElse(0);
+		}
+
+		@Override
+		public int maxY()
+		{
+			return Arrays.stream(poly.getY()).max().orElse(-1);
+		}
+
+		@Override
+		public boolean inside(int x, int y)
+		{
+			return zone.isInsideZone(x, y);
+		}
+	}
+
+	/** The server's geodata and water zones. */
+	private static final class LiveGround implements Ground
+	{
+		@Override
+		public boolean known(int x, int y)
+		{
+			return GeoEngine.getInstance().hasGeo(x, y);
+		}
+
+		@Override
+		public int height(int x, int y, int z)
+		{
+			return GeoEngine.getInstance().getHeight(x, y, z);
+		}
+
+		@Override
+		public int waterTop(int x, int y)
+		{
+			int top = Integer.MIN_VALUE;
+			for (ZoneType zone : ZoneManager.getInstance().getZones(x, y))
+			{
+				if (zone instanceof WaterZone)
+				{
+					top = Math.max(top, zone.getZone().getHighZ());
+				}
+			}
+			return top;
+		}
 	}
 }

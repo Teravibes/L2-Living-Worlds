@@ -18,7 +18,7 @@ public static class Bridge
     public const string FromBridgeArg = "--from-bridge";
 
     public static bool ShouldRun(LauncherPaths paths) =>
-        !paths.IsSourceCheckout && LauncherSelfUpdate.SamePath(Environment.ProcessPath, paths.RootExe);
+        Platform.IsWindows && !paths.IsSourceCheckout && LauncherSelfUpdate.SamePath(Environment.ProcessPath, paths.RootExe);
 
     // Returns true when the folder launcher was started and this process should exit.
     public static async Task<bool> RunAsync(LauncherPaths paths, Action<string> stage, IProgress<double> progress)

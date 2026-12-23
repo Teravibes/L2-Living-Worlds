@@ -1,0 +1,21 @@
+# lines/clan.reply.party.yes.txt (a clan mate can join the player's party; blanks: {player} {level} {zone})
+warm | me! im {level}, inv me {player}
+warm | ooh yes, inv me :)
+warm | sure! im in {zone}, inv me
+warm | count me in {player}, lvl {level}
+warm | yes pls, been hunting alone all day
+quiet | me
+quiet | inv
+quiet | sure, inv me
+quiet | i can come, inv
+quiet | {level}, inv me
+blunt | inv me
+blunt | im free, send it
+blunt | yeah, inv. im {level}
+blunt | sure, beats soloing in {zone}
+blunt | me, hurry up
+polite | i can join if you like, im {level}
+polite | happy to come {player}, send an invite
+polite | i'm free, invite me when ready
+polite | i can come from {zone}, just invite me
+polite | yes please, i'd like that

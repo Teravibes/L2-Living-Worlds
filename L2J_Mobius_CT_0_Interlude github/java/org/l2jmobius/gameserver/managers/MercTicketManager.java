@@ -107,6 +107,51 @@ public class MercTicketManager
 	
 	public static final int GUARDIAN_TYPES_COUNT = 52;
 	
+	/**
+	 * Living World (FPC-840): the defenders' teleporter tickets the mercenary managers sell were in no table, so the server refused every one of
+	 * them. Ticket, teleporter NPC and castle per row, one of each per castle (aCis castles.xml, type TELEPORTER, maxAmount 1).
+	 */
+	// @formatter:off
+	private static final int[][] TELEPORTERS =
+	{
+		{3970, 35092, 1}, {3971, 35093, 1}, {3972, 35094, 1}, // Gludio
+		{3983, 35134, 2}, {3984, 35135, 2}, {3985, 35136, 2}, // Dion
+		{3996, 35176, 3}, {3997, 35177, 3}, {3998, 35178, 3}, // Giran
+		{4009, 35218, 4}, {4010, 35219, 4}, {4011, 35220, 4}, // Oren
+		{4022, 35261, 5}, {4023, 35262, 5}, {4024, 35263, 5}, {4025, 35264, 5}, {4026, 35265, 5}, // Aden
+		{5215, 35308, 6}, {5218, 35309, 6}, {5219, 35310, 6}, // Innadril
+		{6789, 35352, 7}, {6790, 35353, 7}, {6791, 35354, 7}, // Goddard
+		{7983, 35497, 8}, {7984, 35498, 8}, {7985, 35499, 8}, {7986, 35500, 8}, {7987, 35501, 8}, // Rune
+		{7928, 35544, 9}, {7929, 35545, 9}, {7930, 35546, 9}, // Schuttgart
+	};
+	// @formatter:on
+	
+	/**
+	 * @param itemId a ticket
+	 * @return its row in {@link #TELEPORTERS}, or null when it is no teleporter ticket
+	 */
+	private static int[] teleporterByItem(int itemId)
+	{
+		for (int[] row : TELEPORTERS)
+		{
+			if (row[0] == itemId)
+			{
+				return row;
+			}
+		}
+		
+		return null;
+	}
+	
+	/**
+	 * @param itemId a ticket
+	 * @return whether it places a defenders' teleporter (allowed whoever holds the Seal of Strife)
+	 */
+	public boolean isTeleporterTicket(int itemId)
+	{
+		return teleporterByItem(itemId) != null;
+	}
+	
 	protected MercTicketManager()
 	{
 		load();
@@ -115,6 +160,12 @@ public class MercTicketManager
 	// returns the castleId for the passed ticket item id
 	public int getTicketCastleId(int itemId)
 	{
+		final int[] teleporter = teleporterByItem(itemId);
+		if (teleporter != null)
+		{
+			return teleporter[2];
+		}
+		
 		for (int i = 0; i < 9; i++) // CastleID`s from 1 to 9 minus;
 		{
 			for (int i2 = 0; i2 < 50; i2 += 10)
@@ -182,6 +233,31 @@ public class MercTicketManager
 					mercPlaced[castle.getResidenceId() - 1] += 1;
 				}
 				
+				// Living World: a hired teleporter comes back as its own ticket (FPC-840).
+				boolean teleporterFound = false;
+				for (int[] row : TELEPORTERS)
+				{
+					if ((row[1] == npcId) && (castle != null) && (row[2] == castle.getResidenceId()))
+					{
+						teleporterFound = true;
+						if (!castle.getSiege().isInProgress())
+						{
+							final Item dropticket = new Item(IdManager.getInstance().getNextId(), row[0]);
+							dropticket.setItemLocation(ItemLocation.VOID);
+							dropticket.dropMe(null, x, y, z);
+							dropticket.setDropTime(0); // avoids it from being removed by the auto item destroyer
+							World.getInstance().addObject(dropticket);
+							DROPPED_TICKETS.add(dropticket);
+						}
+						break;
+					}
+				}
+				
+				if (teleporterFound)
+				{
+					continue;
+				}
+				
 				// find the FIRST ticket itemId with spawns the saved NPC in the saved location
 				for (int i = startindex; i < (startindex + GUARDIAN_TYPES_COUNT); i++)
 				{
@@ -223,7 +299,7 @@ public class MercTicketManager
 	 */
 	public boolean isAtTypeLimit(int itemId)
 	{
-		int limit = -1;
+		int limit = isTeleporterTicket(itemId) ? 1 : -1;
 		
 		// find the max value for this item
 		for (int i = 0; i < ITEM_IDS.length; i++)
@@ -333,6 +409,20 @@ public class MercTicketManager
 			return -1;
 		}
 		
+		// Living World: a defenders' teleporter is hired like a guard and spawns at the siege as itself (FPC-840).
+		final int[] teleporter = teleporterByItem(itemId);
+		if (teleporter != null)
+		{
+			castle.getSiege().getSiegeGuardManager().hireMerc(x, y, z, heading, teleporter[1]);
+			final Item dropticket = new Item(IdManager.getInstance().getNextId(), itemId);
+			dropticket.setItemLocation(ItemLocation.VOID);
+			dropticket.dropMe(null, x, y, z);
+			dropticket.setDropTime(0); // avoids it from beeing removed by the auto item destroyer
+			World.getInstance().addObject(dropticket);
+			DROPPED_TICKETS.add(dropticket);
+			return teleporter[1];
+		}
+		
 		for (int i = 0; i < ITEM_IDS.length; i++)
 		{
 			if (ITEM_IDS[i] == itemId) // Find the index of the item used
@@ -401,7 +491,8 @@ public class MercTicketManager
 	public void removeTicket(Item item)
 	{
 		final int itemId = item.getId();
-		int npcId = -1;
+		final int[] teleporter = teleporterByItem(itemId);
+		int npcId = (teleporter != null) ? teleporter[1] : -1;
 		
 		// find the FIRST ticket itemId with spawns the saved NPC in the saved location
 		for (int i = 0; i < ITEM_IDS.length; i++)

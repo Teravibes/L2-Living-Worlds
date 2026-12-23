@@ -79,7 +79,18 @@ public class FakePlayerChatManager implements IXmlReader
 	private static final int FRIEND_THINK_MAX = 2600;
 	
 	// LLM bridge
-	private static final HttpClient BRAIN_HTTP = HttpClient.newHttpClient();
+	// A connect timeout: with the brain off, a refused connection to 127.0.0.1 still takes about 2 s on Windows (it retries), and a dead
+	// host could hold a worker much longer (FPC-784).
+	private static final HttpClient BRAIN_HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
+	/**
+	 * While the brain cannot be reached, bots skip asking it until this time and use their prewritten lines at once (FPC-784: with the brain
+	 * off every line first waited on a refused connection, and with hundreds of bots those waits queued up, so a clan mate answered
+	 * "hi" after 5 to 10 seconds). The next call after it passes tries the brain again, so a brain started later is picked up.
+	 */
+	private static volatile long _brainDownUntil;
+	private static final long BRAIN_DOWN_RETRY_MS = 30_000L;
+	/** The longest a clan mate waits for the brain before it says its prewritten answer (FPC-785). */
+	private static final long CLAN_CHAT_BRAIN_WAIT_MS = 10_000L;
 	private static final String BRAIN_URL = "http://127.0.0.1:5000/chat";
 	// Per-request timeout waiting for the brain's reply. A local Ollama model can take ~30s per generation, and
 	// the old 20s cap silently dropped every reply (Java gave up, then the brain returned 200 to nobody), which
@@ -727,6 +738,11 @@ public class FakePlayerChatManager implements IXmlReader
 	{
 		if (SOCIAL_ENABLED && (speaker != null) && !speaker.isBotIgnored() && (text != null) && !text.isEmpty())
 		{
+			final LivingShoutReplies living = _livingShoutReplies;
+			if ((living != null) && living.takesClanRecruit(speaker, text))
+			{
+				return; // a clan recruiting line (FPC-760): clanless living bots whisper the player
+			}
 			// A WTS/WTB ad may make one relevant bot PM the player to set up a real trade. The responder
 			// calls the LLM (to read slang) so it runs off-thread; plain banter handles everything else.
 			final boolean isAd = FakePlayersConfig.TRADE_AD_PARSER_V2 ? (FakePlayerChatParsing.parseTradeAd(text) != null) : TRADE_AD.matcher(text).find();
@@ -1704,6 +1720,24 @@ public class FakePlayerChatManager implements IXmlReader
 		{
 			return;
 		}
+		// A player recruiting for their clan ("Dawn is recruiting", "lfp to join my clan", FPC-760): clanless living bots whisper them, so the
+		// line is not read as a party call or as a player looking for a clan.
+		if ((offers != null) && offers.takesClanRecruit(speaker, text))
+		{
+			return;
+		}
+
+		// A player looking for a party to join ("lfp", "lfg", "lf pt", "lfp spellsinger 40": the class named is their own),
+		// not for members: living bots with a seat free or near their level whisper them (FPC-775). It never hires phantoms.
+		final LivingShoutReplies seekers = _livingShoutReplies;
+		if ((seekers != null) && FakePlayerChatParsing.isPartySeek(text))
+		{
+			if (!seekers.seeksParty(speaker, text))
+			{
+				reactToPlayerShout(speaker, text); // nobody fits: plain banter, as before
+			}
+			return;
+		}
 
 		// LFM/LFP: a real player looking for party members. Parse the wanted roles and recruit a party that walks
 		// over (works brain-off via keywords; with the brain online a free-form call is classified for its roles).
@@ -1714,6 +1748,15 @@ public class FakePlayerChatManager implements IXmlReader
 		final int wantedLevel = parseLfpLevel(text); // optional "lvl 57"; 0 = match the recruiter's level
 		if (!roles.isEmpty())
 		{
+			if (!FakePlayersConfig.FAKE_PLAYER_SHOUT_RECRUIT)
+			{
+				// Phantoms are not hired from shout (FPC-775): living bots of the wanted classes near the level ask to join.
+				if ((seekers == null) || !seekers.recruits(speaker, roles, wantedLevel))
+				{
+					reactToPlayerShout(speaker, text);
+				}
+				return;
+			}
 			PhantomPartyManager.getInstance().recruitFromShout(speaker, roles, wantedLevel);
 			if (!unresolved.isEmpty())
 			{
@@ -1744,6 +1787,7 @@ public class FakePlayerChatManager implements IXmlReader
 		if ((living != null) && living.takes(text))
 		{
 			reactToPlayerShout(speaker, text);
+			living.groupAskWhispers(speaker, text); // a level ask ("any lvl 40 for pt?") also gets a couple of whispers to join (FPC-775)
 			return;
 		}
 		if (looksLikeLfp(text))
@@ -1752,7 +1796,15 @@ public class FakePlayerChatManager implements IXmlReader
 			runBrainWork(() ->
 			{
 				final List<Recruit> aiRoles = askBrainLfp(text);
-				if (!aiRoles.isEmpty())
+				if (!aiRoles.isEmpty() && !FakePlayersConfig.FAKE_PLAYER_SHOUT_RECRUIT)
+				{
+					final LivingShoutReplies bots = _livingShoutReplies;
+					if ((bots == null) || !bots.recruits(who, aiRoles, wantedLevel))
+					{
+						reactToPlayerShout(who, text);
+					}
+				}
+				else if (!aiRoles.isEmpty())
 				{
 					PhantomPartyManager.getInstance().recruitFromShout(who, aiRoles, wantedLevel);
 				}
@@ -2690,6 +2742,10 @@ public class FakePlayerChatManager implements IXmlReader
 
 	private String callBridge(String fpcName, String mode, String playerName, String speakerName, String body, String location, String deal, boolean human, BrainDealContext dealContext, BotIdentity identity, String meetState, String meetSpot, String activity, String livingMemory)
 	{
+		if (System.currentTimeMillis() < _brainDownUntil)
+		{
+			return null; // the brain was unreachable moments ago: the caller says its prewritten line now
+		}
 		try
 		{
 			final HttpRequest.Builder builder = HttpRequest.newBuilder() //
@@ -2758,6 +2814,16 @@ public class FakePlayerChatManager implements IXmlReader
 				{
 					return reply;
 				}
+			}
+		}
+		catch (java.net.ConnectException | java.net.http.HttpTimeoutException e)
+		{
+			// Nothing listens (the brain is off), the host does not answer, or a reply took past the timeout: stop asking for a while, and say so once per outage.
+			final boolean wasUp = System.currentTimeMillis() >= (_brainDownUntil + BRAIN_DOWN_RETRY_MS);
+			_brainDownUntil = System.currentTimeMillis() + BRAIN_DOWN_RETRY_MS;
+			if (wasUp)
+			{
+				LOGGER.info(getClass().getSimpleName() + ": Brain bridge not reachable at " + BRAIN_URL + "; bots use their prewritten lines and try again every " + (BRAIN_DOWN_RETRY_MS / 1000) + " s.");
 			}
 		}
 		catch (Exception e)
@@ -2991,7 +3057,7 @@ public class FakePlayerChatManager implements IXmlReader
 			{
 				notePartyAgreed(playerName, botName);
 			}
-			String said = (clanYes && (refusal == null)) ? (Rnd.nextBoolean() ? "sure, lets go" : "k, on it") : !clean.isEmpty() ? clean : offerYes ? (Rnd.nextBoolean() ? "cool, sending inv" : "k, inv sent") : offerNo ? (Rnd.nextBoolean() ? "np, gl" : "ok np") : agreed ? (Rnd.nextBoolean() ? "sure, lets go" : "k, lets do it") : customOr(botName, message, ((talk != null) && (talk.fallback() != null)) ? talk.fallback() : (Rnd.nextBoolean() ? "sec, busy" : "?"));
+			String said = (clanYes && (refusal == null)) ? (Rnd.nextBoolean() ? "sure, lets go" : "k, on it") : (offerYes && (offer.yesLine() != null)) ? offer.yesLine() : !clean.isEmpty() ? clean : offerYes ? (Rnd.nextBoolean() ? "cool, sending inv" : "k, inv sent") : offerNo ? (Rnd.nextBoolean() ? "np, gl" : "ok np") : agreed ? (Rnd.nextBoolean() ? "sure, lets go" : "k, lets do it") : customOr(botName, message, ((talk != null) && (talk.fallback() != null)) ? talk.fallback() : (Rnd.nextBoolean() ? "sec, busy" : "?"));
 			if ((refusal != null) && !refusal.isEmpty())
 			{
 				said = refusal;
@@ -3209,10 +3275,16 @@ public class FakePlayerChatManager implements IXmlReader
 
 	/**
 	 * A living bot's waiting party offer to one player: what it does when the player says yes (sends the invite; told
-	 * whether the player said they come to the bot, FPC-436) and no (forgets the offer).
+	 * whether the player said they come to the bot, FPC-436) and no (forgets the offer). {@code yesLine}, when set, is
+	 * what the bot whispers to the yes instead of its usual "sending inv" (an offer to join the player's party, or a seat
+	 * its party leader fills, FPC-774/776).
 	 */
-	public record PartyOffer(java.util.function.Consumer<Boolean> onYes, Runnable onNo)
+	public record PartyOffer(java.util.function.Consumer<Boolean> onYes, Runnable onNo, String yesLine)
 	{
+		public PartyOffer(java.util.function.Consumer<Boolean> onYes, Runnable onNo)
+		{
+			this(onYes, onNo, null);
+		}
 	}
 
 	/**
@@ -3307,6 +3379,51 @@ public class FakePlayerChatManager implements IXmlReader
 		}, Rnd.get(500, 1500));
 	}
 
+	/**
+	 * A living clan mate answers a real player in clan chat (FPC-761). The brain words the line from the facts; onLine gets null when the brain is
+	 * off or passed, and the caller says a prewritten line instead.
+	 * @param kind what the player's line was (HELLO, PARTY, PARTY_NO, ...)
+	 * @param playerName the player who spoke
+	 * @param facts what the bot knows, one a line
+	 * @param activity what the bot is doing, in words
+	 */
+	public void askLivingClanChat(String botName, int level, String className, String race, String location, String kind, String playerName, String facts, String activity, String livingMemory, java.util.function.Consumer<String> onLine)
+	{
+		if ((botName == null) || (onLine == null))
+		{
+			return;
+		}
+		final BotIdentity identity = new BotIdentity(Integer.toString(level), className == null ? "" : className, race == null ? "" : race, "");
+		// A player waits for this line: it goes ahead of other brain work, and when it is shed or goes stale the prewritten line is said (FPC-782).
+		final java.util.concurrent.atomic.AtomicBoolean handled = new java.util.concurrent.atomic.AtomicBoolean();
+		final java.util.function.Consumer<String> once = line ->
+		{
+			if (handled.compareAndSet(false, true))
+			{
+				onLine.accept(line);
+			}
+		};
+		// The player waits: when the brain has not answered in time (busy, slow, or a brain address that takes connections but never answers),
+		// the prewritten line is said and a late brain line is dropped (FPC-785).
+		ThreadPool.schedule(() -> once.accept(null), CLAN_CHAT_BRAIN_WAIT_MS);
+		ThreadPool.schedule(() -> BrainExecutor.runPriorityBrainWork(() ->
+		{
+			final String line = callBridge(botName, "CLANCHAT", playerName == null ? "" : playerName, playerName == null ? "" : playerName, facts == null ? "" : facts, location, kind, true, null, identity, "", "", activity == null ? "" : activity, livingMemory);
+			final String clean = (line == null) ? "" : ANY_TAG.matcher(line).replaceAll("").trim();
+			if (!clean.isEmpty() && !"pass".equalsIgnoreCase(clean))
+			{
+				if (handled.compareAndSet(false, true))
+				{
+					ThreadPool.schedule(() -> onLine.accept(clean), typingDelayMillis(clean));
+				}
+			}
+			else
+			{
+				once.accept(null);
+			}
+		}, () -> once.accept(null)), Rnd.get(200, 800));
+	}
+
 	/** Living bots answering players' WTS/WTB ads in trade chat (FPC-634), registered by the living population. */
 	public interface LivingTradeAnswers
 	{
@@ -3355,6 +3472,46 @@ public class FakePlayerChatManager implements IXmlReader
 		 * @return whether it says yes to a living bot's group offer, which that bot now acts on (FPC-436)
 		 */
 		default boolean takesOfferYes(String speakerName, String text)
+		{
+			return false;
+		}
+
+		/**
+		 * @param speaker a real player who shouted or spoke in trade chat
+		 * @param text what they said
+		 * @return whether it recruits for their own clan, which clanless living bots answer by whisper (FPC-760), so it is not read as anything else
+		 */
+		default boolean takesClanRecruit(Player speaker, String text)
+		{
+			return false;
+		}
+
+		/**
+		 * @param speaker a real player who shouted that they look for a party ("lfp", "lfg spellsinger 40")
+		 * @param text what they shouted
+		 * @return whether living bots answer it (bots with a seat free, solo bots near their level, FPC-775)
+		 */
+		default boolean seeksParty(Player speaker, String text)
+		{
+			return false;
+		}
+
+		/**
+		 * A level ask in shout ("any lvl 40 for pt?") got its shout answer: a couple more bots whisper to join (FPC-775).
+		 * @param speaker who shouted
+		 * @param text what they shouted
+		 */
+		default void groupAskWhispers(Player speaker, String text)
+		{
+		}
+
+		/**
+		 * @param speaker a real player who shouted for members while phantoms are not hired from shout
+		 * @param recruits the classes or roles asked for
+		 * @param level the level asked, 0 for the speaker's own
+		 * @return whether living bots of those classes answer (FPC-775)
+		 */
+		default boolean recruits(Player speaker, List<PhantomManager.Recruit> recruits, int level)
 		{
 			return false;
 		}

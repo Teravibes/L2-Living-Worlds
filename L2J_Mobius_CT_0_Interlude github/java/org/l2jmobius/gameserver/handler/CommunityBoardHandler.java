@@ -114,7 +114,7 @@ public class CommunityBoardHandler implements IHandler<IParseBoardHandler, Strin
 	 */
 	public boolean isCommunityBoardCommand(String cmd)
 	{
-		return getHandler(cmd) != null;
+		return getHandler(CommunityBoardOverrides.classicTab(cmd)) != null;
 	}
 	
 	/**
@@ -144,12 +144,13 @@ public class CommunityBoardHandler implements IHandler<IParseBoardHandler, Strin
 			return;
 		}
 		
-		if (CommunityBoardOverrides.refuses(command))
+		final String tab = CommunityBoardOverrides.classicTab(command); // a Classic client tab with no page of its own (FPC-770)
+		if (CommunityBoardOverrides.refuses(tab))
 		{
 			return; // a module replaced this stock page
 		}
 		
-		final String routed = CommunityBoardOverrides.reroute(command, GeneralConfig.BBS_DEFAULT);
+		final String routed = CommunityBoardOverrides.reroute(tab, GeneralConfig.BBS_DEFAULT);
 		final IParseBoardHandler cb = getHandler(routed);
 		if (cb == null)
 		{
@@ -317,7 +318,8 @@ public class CommunityBoardHandler implements IHandler<IParseBoardHandler, Strin
 	 */
 	public static void separateAndSend(String html, Player player)
 	{
-		HtmlUtil.sendCBHtml(player, (html == null) ? null : CommunityBoardButtons.filter(html.replace("%moduleTabs%", getInstance().buildExtraTabs())));
+		// Project hook (FPC-798): a page built with the board kit gets the Interlude client's buttons and width when that client looks.
+		HtmlUtil.sendCBHtml(player, (html == null) ? null : CommunityBoardButtons.filter(org.l2jmobius.gameserver.communitybbs.BoardKit.forPlayer(html, player).replace("%moduleTabs%", getInstance().buildExtraTabs())));
 	}
 	
 	public static CommunityBoardHandler getInstance()

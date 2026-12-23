@@ -87,7 +87,7 @@ public class LivingPopulationWorldActivitiesTest
 		ZoneCatalog.Point at = new ZoneCatalog.Point(0, 0, 0); active.setActivity(ColdLife.CLAN_QUEST); active.setLeg(TravelLeg.stay(at, LivingClock.now(), 1000)); orphan.setActivity(ColdLife.CLAN_QUEST); orphan.setLeg(TravelLeg.stay(at, LivingClock.now(), 1000));
 		bots(manager).addAll(java.util.List.of(ordinary, active, orphan));
 		check((Integer) managerCall(manager, "castleOf", new Class<?>[] {ColdBot.class}, ordinary) == SevenSignsRules.NO_CASTLE, "clanless castle lookup avoids clan service");
-		LivingClans clans = new LivingClans(new Random(1), new ColdBotDao());
+		LivingClans clans = new LivingClans(new Random(1), new ColdBotDao(), null);
 		Class<?> runType = Class.forName(LivingClans.class.getName() + "$QuestRun"); Object run = allocate(runType); set(run, "members", java.util.List.of(active));
 		((Map<Integer, Object>) get(clans, "_runs")).put(1, run);
 		managerCall(manager, "releaseClanQuests", new Class<?>[] {LivingClans.class}, clans);
@@ -174,11 +174,16 @@ public class LivingPopulationWorldActivitiesTest
 		ZoneCatalog.Point at = new ZoneCatalog.Point(0, 0, 0);
 		ZoneCatalog catalog = new ZoneCatalog(java.util.List.of(new ZoneCatalog.Town("Town", at, at, at, Map.of(), Map.of())), java.util.List.of());
 		set(manager, "_catalog", catalog); set(manager, "_townStockShops", true); set(manager, "_random", new Random(23));
-		field(FishingSpots.class, "_spots").set(null, java.util.List.of(new FishingSpots.Spot(25, 25, 0, 30, 30, 0)));
 		ColdLife.Context life = new ColdLife.Context(catalog, null, null, null, Map.of(), new Random(2));
 		ColdBot bot = bot(1); bot.setTown("Town"); bot.setActivity(ColdLife.TO_ZONE); bot.setWalkedFrom("Town"); bot.setLeg(TravelLeg.walk(at, new ZoneCatalog.Point(100, 100, 0), now, 40)); bots(manager).add(bot);
 		final int[] saves = {0}; set(manager, "_dao", new ColdBotDao() { @Override public boolean update(ColdBot value) { check(Thread.holdsLock(value), "fishing saves under original bot monitor"); saves[0]++; return true; } });
-		Class<?>[] tickTypes = {long.class, ColdLife.Context.class}; managerCall(manager, "fishingTick", tickTypes, now, life);
+		Class<?>[] tickTypes = {long.class, ColdLife.Context.class};
+		field(FishingSpots.class, "_spots").set(null, java.util.List.of());
+		managerCall(manager, "fishingTick", tickTypes, now, life);
+		check(bot.getActivity().equals(ColdLife.TO_ZONE) && saves[0] == 0, "no water near the town: no fishing trip (FPC-799)");
+		((Map<Long, Long>) get(manager, "_fishRolled")).clear();
+		field(FishingSpots.class, "_spots").set(null, java.util.List.of(new FishingSpots.Spot(25, 25, 0, 30, 30, 0)));
+		managerCall(manager, "fishingTick", tickTypes, now, life);
 		check(bot.getActivity().equals(ColdLife.FISHING) && bot.getX() == 25 && bot.getY() == 25 && bot.getLeg().endAt() == now + 60_000L, "departure becomes timed trip at nearest spot");
 		check(((Map<Long, Long>) get(manager, "_fishRolled")).get(1L) == now && saves[0] == 1, "departure roll and initial save occur once");
 		managerCall(manager, "fishingTick", tickTypes, now + 59_999, life); check(saves[0] == 1 && bot.getActivity().equals(ColdLife.FISHING), "fishing does not finish early");
@@ -195,7 +200,60 @@ public class LivingPopulationWorldActivitiesTest
 		managerCall(manager, "fishingTick", tickTypes, now, life); check(bot.getAdena() == balance && org.l2jmobius.gameserver.managers.FishingChampionshipManager.rewards.size() == 1, "hot winner defers claim");
 		bot.setHotLock(false); managerCall(manager, "fishingTick", tickTypes, now, life); check(bot.getAdena() == balance + 77 && org.l2jmobius.gameserver.managers.FishingChampionshipManager.rewards.isEmpty(), "cold winner claims once");
 		managerCall(manager, "fishingTick", tickTypes, now, life); check(bot.getAdena() == balance + 77, "claim replay cannot duplicate reward");
+		fishingScan();
 		System.out.println("OBS:fishing:" + catches + ":" + bot.getAdena() + ":" + saves[0] + ":" + entered);
+	}
+	private static void fishingScan()
+	{
+		// FPC-799: a zone the size of a region, water (surface 0, floor -100) only where x >= 3000, land at 20 west of it and a 400 high hill at x < 1000.
+		FishingSpots.Area area = new FishingSpots.Area()
+		{
+			@Override public int minX() { return 0; }
+			@Override public int maxX() { return 6000; }
+			@Override public int minY() { return 0; }
+			@Override public int maxY() { return 6000; }
+			@Override public boolean inside(int x, int y) { return (x >= 0) && (x <= 6000) && (y >= 0) && (y <= 6000); }
+		};
+		FishingSpots.Ground ground = new FishingSpots.Ground()
+		{
+			@Override public boolean known(int x, int y) { return true; }
+			@Override public int height(int x, int y, int z) { return (x >= 3000) ? -100 : ((x < 1000) ? 400 : 20); }
+			@Override public int waterTop(int x, int y) { return 0; }
+		};
+		java.util.List<FishingSpots.Spot> spots = FishingSpots.scan(area, ground);
+		check(!spots.isEmpty(), "a region-sized zone still finds its shore");
+		for (FishingSpots.Spot spot : spots)
+		{
+			check((spot.x() < 3000) && (spot.x() >= 2750) && (spot.z() == 20), "spot stands on the bank a cast from the water, not on the hill: " + spot);
+			check((spot.baitX() >= 3000) && (spot.baitZ() == 0), "bobber lands on the water: " + spot);
+		}
+		java.util.Set<Long> squares = new java.util.HashSet<>();
+		for (FishingSpots.Spot spot : spots)
+		{
+			check(squares.add(((long) Math.floorDiv(spot.baitX(), 1500) << 32) ^ (Math.floorDiv(spot.baitY(), 1500) & 0xFFFFFFFFL)), "one spot per square");
+		}
+		FishingSpots.Ground dry = new FishingSpots.Ground()
+		{
+			@Override public boolean known(int x, int y) { return true; }
+			@Override public int height(int x, int y, int z) { return 50; }
+			@Override public int waterTop(int x, int y) { return 0; }
+		};
+		// FPC-861: the nearest spot lies under a cliff no way leads down (x >= 3000 and y < 3500): the next one it can walk to is taken.
+		LivingRoute.Terrain cliff = new LivingRoute.Terrain()
+		{
+			private boolean under(int x, int y) { return (x >= 3000) && (y < 3500); }
+			@Override public boolean known(int x, int y) { return (x >= 0) && (x <= 8000) && (y >= 0) && (y <= 8000); }
+			@Override public int height(int x, int y, int z) { return 0; }
+			@Override public boolean water(int x, int y, int z) { return false; }
+			@Override public boolean canWalk(int x, int y, int z, int tx, int ty, int tz) { return under(x, y) == under(tx, ty); }
+		};
+		FishingSpots.Spot under = new FishingSpots.Spot(3400, 1000, 0, 3500, 1000, 0);
+		FishingSpots.Spot open = new FishingSpots.Spot(5000, 6000, 0, 5100, 6000, 0);
+		ZoneCatalog.Point townAt = new ZoneCatalog.Point(2000, 1000, 0);
+		check(FishingSpots.walkable(java.util.List.of(under, open), cliff, townAt, 20_000) == open, "a spot under a cliff is passed over for one the bot can walk to");
+		check(FishingSpots.walkable(java.util.List.of(under), cliff, townAt, 20_000) == null, "no spot it can walk to: none");
+		check(FishingSpots.walkable(java.util.List.of(open), cliff, townAt, 1000) == null, "a spot out of range is not taken");
+		check(FishingSpots.scan(area, dry).isEmpty(), "a zone with no water under its surface has no spots (the old corner spots were hillsides)");
 	}
 	private static void festivals(Path root) throws Exception
 	{

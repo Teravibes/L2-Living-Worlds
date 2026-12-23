@@ -1594,7 +1594,7 @@ final class ColdLifeShopping
 				continue;
 			}
 			final LivingGear.Piece pick = WeaponRules.couponPick(shop.exchange(town, coupon), bot.getClassId(), mageOf(bot), bot.getPkKills(), bot.getLevel(), goal);
-			if ((pick != null) && !owns(bot, gear, pick.itemId()) && WeaponRules.beatsStrictly(pick, bestOwned(bot, shop, gear, withEnchants(bot, shop.items()))))
+			if ((pick != null) && !owns(bot, gear, pick.itemId()) && WeaponRules.beatsFor(pathOf(bot), pick, bestOwned(bot, shop, gear, withEnchants(bot, shop.items())), true))
 			{
 				return new CouponSwap(pick, coupon); // a coupon is spent only on a weapon stronger than the best it owns and may wear: none wasted on an equal one
 			}
@@ -2226,7 +2226,7 @@ final class ColdLifeShopping
 		final LivingGear.Piece worn = items.worn(gear, LivingGear.Slot.WEAPON);
 		final LivingGear.Piece standing = ((worn != null) && WeaponRules.wearable(bot.getClassId(), pathOf(bot), mageOf(bot), bot.getPkKills(), bot.getLevel(), worn)) ? worn : null;
 		final LivingGear.Piece pick = WeaponRules.best(weapons, bot.getClassId(), pathOf(bot), mageOf(bot), bot.getPkKills(), bot.getLevel());
-		if ((pick == null) || !WeaponRules.beats(pick, standing) || ((standing != null) && items.ability(standing.itemId()) && (pick.grade() <= standing.grade())))
+		if ((pick == null) || !WeaponRules.beatsFor(pathOf(bot), pick, standing, false) || ((standing != null) && items.ability(standing.itemId()) && (pick.grade() <= standing.grade())))
 		{
 			return null; // (a weapon with a special ability is kept until a higher grade one replaces it: its fee would be lost)
 		}

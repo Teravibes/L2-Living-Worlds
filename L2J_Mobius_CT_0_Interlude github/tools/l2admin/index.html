@@ -950,6 +950,67 @@ input:focus,select:focus{box-shadow:0 0 0 3px #d6b86e22}
 :root:not([data-theme="light"]) .toggle input:checked ~ .thumb{background:var(--good)}
 :root:not([data-theme="light"]) .savebar{background:#0d1a1bf2;border-color:#d8b96d40;border-radius:11px;box-shadow:0 10px 30px #0008}
 .state-pill.on{box-shadow:0 0 10px #7fc79b33}
+
+/* first time setup wizard (wizard.js) */
+.wz-scrim{z-index:80;background:#050a0bcc;padding:4vh 16px}
+.dialog.wz{width:min(860px,100%);max-height:92vh;display:flex;flex-direction:column}
+.wz-top{display:flex;align-items:center;gap:12px;padding:20px 26px 12px}
+.wz-brand{font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--gold);font-weight:600}
+.wz-step{margin-left:auto;font-size:12px;color:var(--stone)}
+.wz-dots{display:flex;gap:6px;padding:0 26px 14px;border-bottom:1px solid var(--line)}
+.wz-dots i{flex:1;height:4px;border-radius:2px;background:var(--panel-3)}
+.wz-dots i.on{background:var(--gold)}
+.wz-body{padding:22px 26px;overflow-y:auto;display:flex;flex-direction:column;gap:14px;min-height:300px}
+.wz-body h1{font-size:28px}
+.wz-body h2{font-size:21px}
+.wz-lead{margin:-6px 0 0;color:var(--ink-soft);font-size:14px}
+.wz-note{margin:0;color:var(--stone);font-size:12.5px}
+.wz-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.wz-cards div{background:var(--panel-2);border-radius:10px;padding:14px;font-size:13px;color:var(--ink-soft)}
+.wz-cards b{display:block;color:var(--ink);margin-bottom:4px}
+.wz-check{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--stone)}
+.wz-check input{width:18px;height:18px;accent-color:var(--gold)}
+.wz-grid{display:grid;gap:8px}
+.wz-opt{font:inherit;text-align:left;background:var(--panel-2);border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:10px 12px;min-height:44px;display:flex;flex-direction:column;gap:3px}
+.wz-opt:hover{border-color:var(--line-solid)}
+.wz-opt.on{background:var(--accent-soft);border-color:var(--gold)}
+.wz-opt b{font-size:14px}
+.wz-opt span{font-size:12px;color:var(--stone);line-height:1.45}
+.wz-opt.wz-c{text-align:center;align-items:center}
+.wz-preset{padding:16px;gap:8px}
+.wz-preset .wz-ph{display:flex;align-items:center;gap:8px;width:100%}
+.wz-preset .wz-ph b{font-size:16px;color:var(--ink)}
+.wz-preset .wz-ph .wz-cost{margin-left:auto}
+.wz-preset .wz-pl{border-top:1px solid var(--line);padding-top:8px;width:100%;line-height:1.7}
+.wz-cost{font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.wz-opt .wz-cost{line-height:1.5}
+.wz-cost.good{color:var(--good);background:color-mix(in srgb,var(--good) 14%,transparent)}
+.wz-cost.warn{color:var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent)}
+.wz-cost.bad{color:var(--ember);background:color-mix(in srgb,var(--ember) 14%,transparent)}
+.wz-q{display:flex;flex-direction:column;gap:8px}
+.wz-qt{font-size:13px;font-weight:600}
+.wz-key{color:var(--stone);font-weight:400;font-size:12px}
+.wz-row{display:flex;align-items:center;gap:14px;padding:11px 14px;background:var(--panel-2);border-radius:10px}
+.wz-rt{flex:1;font-size:14px}
+.wz-rt p{margin:2px 0 0;font-size:12.5px;color:var(--ink-soft);line-height:1.5}
+.wz-tg{flex:none;position:relative;width:44px;height:24px;border-radius:999px;background:var(--field);border:1px solid var(--line-solid);padding:0}
+.wz-tg span{position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:var(--stone);transition:left .15s}
+.wz-tg.on{background:var(--gold);border-color:var(--gold)}
+.wz-tg.on span{left:23px;background:#fff}
+.wz-table{background:var(--field);border:1px solid var(--line);border-radius:10px;padding:4px 16px}
+.wz-table div{display:flex;gap:12px;align-items:baseline;padding:7px 0;border-bottom:1px solid var(--line);font-size:13px}
+.wz-table div:last-child{border-bottom:none}
+.wz-table span{flex:1;color:var(--ink-soft)}
+.wz-table code{color:var(--stone);font-family:var(--mono);font-size:11.5px}
+.wz-table b{min-width:60px;text-align:right;color:var(--gold-bright)}
+.wz-sum s{color:var(--stone);min-width:60px;text-align:right}
+.wz-sum b{text-align:left}
+.wz-table p{margin:10px 0;font-size:13px;color:var(--ink-soft)}
+.wz-warn{padding:11px 14px;border-radius:10px;font-size:13px;background:color-mix(in srgb,var(--warn) 9%,transparent);border:1px solid color-mix(in srgb,var(--warn) 30%,transparent)}
+.wz-foot{display:flex;align-items:center;gap:10px;padding:14px 26px;border-top:1px solid var(--line)}
+.wz-sp{flex:1}
+.wz-skip{color:var(--stone)}
+@media (max-width:700px){.wz-grid{grid-template-columns:repeat(2,minmax(0,1fr)) !important}.wz-cards{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -1162,6 +1223,8 @@ const PANELS = [
        help:"Allied parties (say raid party or raid party living in party chat) join your command channel. OFF (default): the server forms that channel for you. ON: the retail rule applies, so you need a level 5 clan you lead, a Strategy Guide, or Baron rank with Clan Imperium."},
       {key:"FakePlayerRecruitTownOnly", label:"Recruit phantoms only in towns", type:"bool", default:"False", short:"ON: gather your party in town, then walk out.",
        help:"ON: phantoms answer a party call (a shout for party members, or raid party in party chat) only while you stand in a town or village. Out in the field nobody answers. Support buddies, friends, town bots you invite and Living Population bots are not affected. OFF (default): phantoms answer a party call anywhere."},
+      {key:"FakePlayerShoutRecruit", label:"Shouts for members hire phantoms", type:"bool", default:"True", short:"OFF: lfm shouts go to living bots instead.",
+       help:"ON (default): a shout for party members (lfm healer, need tank) hires phantoms. OFF: no phantoms are hired from shouts; living bots of the asked role or class nearby whisper to join instead. A shout looking for a party (lfp) always goes to living bots, whatever this says."},
       {heading:"Healers"},
       {key:"PhantomHealerPartyHp", label:"Heal a party member below", type:"int", default:"60", unit:"%", short:"When a recruited healer heals someone.",
        help:"A recruited party healer heals a party member (you included) whose HP drops below this percent."},
@@ -1225,6 +1288,8 @@ const PANELS = [
        help:"A phantom also helps a clan or alliance member under attack, within the defend radius below."},
       {key:"PhantomPvpBetweenPhantoms", label:"Phantoms fight each other", type:"bool", default:"True", short:"Not only you.",
        help:"Phantoms may also fight other phantoms, not only you."},
+      {key:"PhantomPvpOpenWorldGank", label:"Phantoms start fights (ganking)", type:"bool", default:"False", short:"Aggressive phantoms only, rare.",
+       help:"An aggressive field phantom may, rarely, attack an unflagged player (or an idle phantom) near its level in the open field. Never in town or a no-PvP zone, never a newbie, a duel, an event or a clanmate. A kill turns it red like any player. Living bots follow their own player-killer settings instead."},
       {key:"PhantomArcherKiting", label:"Archers keep their distance", type:"bool", default:"True", short:"In PvP, duels and Olympiad. Never in town.",
        help:"An archer phantom steps back to shooting range when a melee player closes in during PvP, a duel or an Olympiad match. Never in town."},
       {heading:"Fine tuning", collapsed:true},
@@ -1242,6 +1307,16 @@ const PANELS = [
        help:"Chance an idle phantom issues a duel when the situation allows one."},
       {key:"PhantomPvpFleeHpPercent", label:"Flee at HP", type:"int", default:"30", unit:"%", short:"Each phantom's bravery shifts it.",
        help:"HP percent at which a phantom breaks off and flees. Each phantom's bravery shifts this up or down."},
+      {key:"PhantomPvpGankChancePercent", label:"Gank chance", type:"int", default:"10", unit:"%", short:"Each time it looks.",
+       help:"Chance an aggressive phantom attacks the fair target it found when ganking is on. 0 = never, 100 = always."},
+      {key:"PhantomPvpGankCooldownMinutes", label:"Gank wait", type:"int", default:"30", unit:"min", short:"Per phantom.",
+       help:"Minutes a phantom waits after it looked at a gank target, whether it attacked or not."},
+      {key:"PhantomPvpGankTargetCooldownMinutes", label:"Gank target rest", type:"int", default:"60", unit:"min", short:"So you are not hounded.",
+       help:"Minutes before any phantom may gank the same target again."},
+      {key:"PhantomPvpGankMinTargetLevel", label:"Gank protection level", type:"int", default:"20", unit:"lv", short:"Lower targets are safe.",
+       help:"Players and phantoms below this level are never ganked."},
+      {key:"PhantomPvpGankMaxLevelsBelowTarget", label:"Gank max levels below", type:"int", default:"5", unit:"levels", short:"A fight it can lose.",
+       help:"The most levels a ganking phantom may be under its target. The max level gap above caps how far over it may be."},
     ]},
   { id:"olympiad", title:"Phantom Olympiad", nav:"Olympiad", group:"Phantoms", icon:"olymp", file:"PhantomOlympiad.ini",
     blurb:"Phantom nobles that take part in the Olympiad. Needs OlympiadEnabled = True in Olympiad.ini as well.",
@@ -1282,8 +1357,9 @@ const PANELS = [
     blurb:"How living bot clans choose leaders, take and lose members, and answer players who ask to join. Read at server start.",
     fields:[
       {heading:"How many clans, and their leaders"},
-      {key:"ClanCount", label:"Living clans", type:"int", default:"15", short:"How many clans the bots keep. 0 = one per Bots per clan.", help:"When there are fewer living clans, a bot founds one on the next clan pass; raising the number founds the extra ones over the next passes. Lowering it founds no new clans but dissolves none. 0: one clan per Bots per clan bots instead. Restart required."},
+      {key:"ClanCount", label:"Living clans", type:"int", default:"15", short:"How many clans the bots keep. 0 = one per Bots per clan.", help:"When there are fewer living clans, bots found the missing ones at random times (Founding wait); raising the number founds the extra ones the same way. Lowering it founds no new clans but dissolves none. 0: one clan per Bots per clan bots instead. Restart required."},
       {key:"BotsPerClan", label:"Bots per clan", type:"int", default:"100", short:"Used only when Living clans is 0.", help:"With Living clans at 0, the server keeps one clan for this many bots (at least one)."},
+      {key:"FoundingMeanHours", label:"Founding wait", type:"float", default:"12", unit:"h", short:"Mean game hours before a missing clan is founded. 0 = at once.", help:"Missing clans are not all founded at once. On each clan pass every missing clan is founded by chance, so the wait for one is random with this mean, counted from when a bot may found it. With 15 clans missing and 12 hours, the first clan comes after about 50 minutes and the last ones after a day or more. 0: every missing clan is founded on the next clan pass. Restart required."},
       {key:"LeaderWeightAmbition", label:"Ambition weight", type:"float", default:"50", short:"How much ambition counts when a new clan's leader is chosen.", help:"Weight of the ambition trait in the leader score. The leader of each new clan is the bot with the best score among those that can lead its class. Existing clans keep their leader."},
       {key:"LeaderWeightSociability", label:"Sociability weight", type:"float", default:"30", short:"How much sociability counts.", help:"Weight of the sociability trait in the leader score."},
       {key:"LeaderWeightPartners", label:"Party partners weight", type:"float", default:"20", short:"How much having partied with many bots counts.", help:"Weight of the number of different party partners (20 count fully) in the leader score."},
@@ -1295,6 +1371,7 @@ const PANELS = [
       {key:"FitWeightZone", label:"Zone weight", type:"float", default:"15", short:"Hunting where the leader hunts.", help:"Weight of hunting in the leader's zone."},
       {key:"FitWeightLevel", label:"Level weight", type:"float", default:"15", short:"Being close to the leader's level.", help:"Weight of a level close to the leader's (20 levels apart counts nothing)."},
       {key:"JoinMinFit", label:"Lowest fit to join", type:"float", default:"20", unit:"%", short:"A bot joins no clan that fits it worse.", help:"The lowest fit, 0 to 100, at which a bot joins a clan."},
+      {key:"ClanJoinMeanHours", label:"Join wait", type:"float", default:"2", unit:"h", short:"Mean game hours between two bots joining one clan. 0 = no wait.", help:"A clan takes members one by one at random times, not all in the pass it has room. With 2, a new clan's first 10 places fill over about 20 game hours, and each clan level's new places fill the same way. The bots it takes are still the best fitting ones. 0: every place can fill at once. Restart required."},
       {heading:"Leaving"},
       {key:"LeavePercentPerDay", label:"Leave chance", type:"float", default:"5", unit:"%/day", short:"For a fully unhappy bot with no loyalty.", help:"Daily chance that a fully unhappy member with loyalty 0 leaves. It scales down with happiness and loyalty, so a loyal bot almost never leaves. Leaders never leave."},
       {key:"RejoinWaitHours", label:"Rejoin wait", type:"int", default:"24", unit:"hours", short:"A bot stays away from the clan it left this long.", help:"How long a bot that left a clan stays away from that clan. The server's own join penalty (DaysBeforeJoinAClan) applies too."},
@@ -1306,7 +1383,7 @@ const PANELS = [
       {key:"PlayerClanLeaveFactor", label:"Leave rate in player clans", type:"float", default:"0.5", short:"Share of the leave chance in a real player's clan.", help:"A bot in a real player's clan leaves at this share of the normal chance (0.5 = half)."},
       {key:"PlayerClanKeepWhileLeaderOnline", label:"Stay while the leader is online", type:"bool", default:"True", short:"Bots never leave a player's clan while its leader plays.", help:"ON: bots never leave a real player's clan while that clan's leader is online."},
       {heading:"Players asking to join"},
-      {key:"PlayerJoinMinLevel", label:"Lowest player level", type:"int", default:"20", unit:"lv", short:"A bot clan turns down players below this.", help:"Players ask with .clanjoin <clan> or by whispering a member about joining the clan. Below this level the leader says no."},
+      {key:"PlayerJoinMinLevel", label:"Lowest player level", type:"int", default:"1", unit:"lv", short:"A bot clan turns down players below this. 1 = any level.", help:"Players ask with .clanjoin <clan> or by whispering a member about joining the clan. Below this level the leader says no. 1 lets players join at any level, as bots do and as retail allows."},
       {key:"PlayerJoinBasePercent", label:"Yes chance", type:"float", default:"60", unit:"%", short:"The leader's chance to say yes.", help:"The chance the leader says yes to a player who meets the rules (room, no penalty, level)."},
       {key:"PlayerJoinRoleBonusPercent", label:"Missing role bonus", type:"float", default:"20", unit:"%", short:"Added when the player fills a role the clan lacks.", help:"Added to the yes chance when nobody in the clan plays the player's role."},
       {key:"PlayerJoinSociabilitySwingPercent", label:"Leader mood swing", type:"float", default:"20", unit:"%", short:"The leader's sociability moves the chance up or down this much.", help:"A leader with sociability 100 adds this much, one with 0 takes it away, 50 changes nothing."},
@@ -1327,6 +1404,16 @@ const PANELS = [
       {key:"ShareGear", label:"Share gear in the clan", type:"bool", default:"True", short:"Outgrown gear goes to the warehouse for clanmates.", help:"ON: a member puts a piece it outgrew in the clan warehouse when a clanmate would wear it, and the leader hands warehouse pieces to the members they suit best, the weakest first. Free to members. Real players are never handed gear. OFF: members sell their old gear as before."},
       {key:"HandOutsPerPass", parent:"ShareGear", label:"Hand-outs per pass", type:"int", default:"5", short:"Most pieces one clan hands out in a pass.", help:"The most pieces of gear one clan hands to its members in one pass."},
       {key:"CraftBuyAfterHours", label:"Buy missing materials after", type:"int", default:"24", unit:"h", short:"A clan craft gathers materials this long first.", help:"A clan craft gathers materials from the members' hunting for this long; then the treasury buys what is still missing."},
+      {heading:"My Clan board (player clans)"},
+      {key:"PlayerClanDesk", label:"My Clan board", type:"bool", default:"True", short:"A Community Board tab for a player's clan with living bots.", help:"ON: the My Clan tab lists a real player's clan bots with Party, Raid and Dismiss buttons, recruits clanless bots by class, hands warehouse gear to the clan's bots, runs clan goals and the raid loot rule. OFF: the tab only says it is off. Leaders' choices are kept in game/log/LivingPopulation-player-clans.txt."},
+      {key:"PlayerClanShareGear", parent:"PlayerClanDesk", label:"Share gear by default", type:"bool", default:"False", short:"A clan's warehouse gear sharing until its leader sets it.", help:"ON: a player's clan bots take warehouse gear they gain from (a player's deposits too) and put outgrown gear back in for a clanmate, until the leader turns it off on the tab. OFF: only the Give button hands gear out."},
+      {key:"PlayerClanRaidLoot", parent:"PlayerClanDesk", label:"Raid loot by default", type:"enum", options:["Retail","Warehouse","Shared"], default:"Retail", short:"Where a raid boss's drops go until the leader sets it.", help:"Retail: as the game does it. Warehouse: a raid boss's drops go to the clan warehouse. Shared: to the warehouse, and a clan bot that gains from a piece takes it. The warehouse rules apply only when the raid's leader is in the clan and most raiders near the boss are its members."},
+      {key:"PlayerClanRaidLootRange", parent:"PlayerClanDesk", label:"Raider range for the loot rule", type:"int", default:"3000", short:"How near the boss a raider counts (game units).", help:"Only raiders this near the boss count when the loot rule checks that most of them are clan members."},
+      {key:"PlayerClanGoalTreasuryPercent", parent:"PlayerClanDesk", label:"Treasury per goal per pass", type:"float", default:"20", unit:"%", short:"Most of the treasury one goal spends in one clan pass.", help:"A player clan goal that buys spends at most this share of the clan treasury in one clan pass, within its price per piece."},
+      {key:"PlayerClanRecruitWaitHours", parent:"PlayerClanDesk", label:"Ask a bot again after", type:"float", default:"24", unit:"h", short:"A bot that said no is not asked again for this long.", help:"After a clan asks a bot to join from the Recruit page, that bot is not asked again for this many hours."},
+      {key:"PlayerClanChatRecruit", parent:"PlayerClanDesk", label:"Recruiting in chat", type:"bool", default:"True", short:"Bots answer your clan's recruiting shouts and invites by whisper.", help:"ON: when a clan member who may invite says in shout or trade chat that the clan recruits (for example \"we recruit healers 40+\" or \"lfp to join my clan\"), clanless bots that fit the classes and levels named and would say yes whisper an offer. A yes whispered back takes the bot in. Whispering \"join my clan\" to a clanless bot asks it the same way."},
+      {key:"PlayerClanRecruitOffers", parent:"PlayerClanChatRecruit", label:"Offers per recruiting line", type:"int", default:"3", short:"The most bots that whisper an offer to one line.", help:"The most clanless bots that whisper an offer to one recruiting line (0 to 10)."},
+      {key:"PlayerClanRecruitAdMinutes", parent:"PlayerClanChatRecruit", label:"Gap between answered lines", type:"int", default:"10", unit:"min", short:"A clan's lines right after an answered one get no new answers.", help:"After bots answered one of a clan's recruiting lines, the clan's next recruiting lines in this many minutes get no new answers."},
       {heading:"Temperament, wars and alliances"},
       {key:"ClanWars", label:"Clan wars", type:"bool", default:"True", short:"Living clans declare and stop real clan wars.", help:"ON: a living clan declares war when its grudge passes its temperament's mark, answers a war declared on it, and stops its side when the grudge fades. Both clans need clan level 3 and the members Player.ini asks for. Wars show in the clan window."},
       {key:"ClanWarOnPlayerClans", parent:"ClanWars", label:"War on player clans", type:"bool", default:"True", short:"A bloodthirsty clan may declare on a real player's clan.", help:"ON: a bloodthirsty living clan may declare war on a real player's clan, only once that clan's members killed or attacked its own. Other temperaments never declare on a real player's clan."},
@@ -1369,7 +1456,7 @@ const PANELS = [
       {key:"BloodthirstyTakesStrongHurter", label:"Takes a strong hurter", type:"bool", default:"True", short:"Takes in a strong player who hurt its members.", help:"ON: the clan takes in a player who hurt its members when the player is at or above the clan's average level."},
       {heading:"Real player clans"},
       {key:"ClanInviteAcceptPercent", label:"Bots accept invites", type:"float", default:"60", unit:"%", short:"Chance a bot accepts a real clan's invite.", help:"The chance a living bot says yes when a real player's clan invites it."},
-      {key:"PlayerClanTithePercent", label:"Bot tithe to player clans", type:"float", default:"4", unit:"%", short:"What a bot pays a real player's clan from its hunting.", help:"The share of its hunting income a bot pays into a real player's clan warehouse, 0 to 50. A high share fills the warehouse faster, but the bot keeps less for its own gear and supplies and gears up more slowly. Real players are never tithed."},
+      {key:"PlayerClanTithePercent", label:"Bot tithe to player clans", type:"float", default:"4", unit:"%", short:"What a bot pays a real player's clan from its hunting.", help:"The share of its hunting income a bot pays into a real player's clan warehouse, 0 to 50. A high share fills the warehouse faster, but the bot keeps less for its own gear and supplies and gears up more slowly. Real players are never tithed. A clan leader can pick another share for their own clan on the My Clan board."},
     ]},
   { id:"gameplay", title:"Gameplay", group:"World", icon:"fall", file:"General.ini", restart:true,
     blurb:"General gameplay rules. Read at server start.",
@@ -1460,6 +1547,10 @@ const PANELS = [
       {key:"HotRunRisk", parent:"HotHunting", label:"Run risk", type:"float", default:"25", unit:"%", short:"V2: past this death chance in a fight it heals, drinks or runs.", help:"V2 only. In a fight going badly, past this death chance a bot runs when a safe way out exists (first a heal or potion that brings it back under). Never below the pick risk."},
       {key:"HotSearchSeconds", parent:"HotHunting", label:"Search after", type:"int", default:"20", unit:"s", short:"V2: wait at its spot this long before searching.", help:"V2 only. With nothing to fight a bot holds its spot and waits for respawns; after this long it searches once inside its zone. A spot where it keeps running or finds only fights it would lose is left for an hour."},
       {key:"HotSkillValue", parent:"HotHunting", label:"Skill value order", type:"bool", default:"True", short:"V2: among allowed skills, cast the best damage for the time and MP.", help:"V2 only. Among the skills its playstyle allows at that moment, a bot casts the one with the best damage for the time it takes, counting MP as the rest time it costs. The playstyle still decides what may be cast; this only orders the allowed ones."},
+      {key:"HotRaids", label:"Live raid parties", type:"bool", default:"False", short:"Experimental: bot raids near you are fought for real.", help:"ON (experimental): a raid of one bot party near a real player is fought live: the party walks to the boss, the tank pulls and the party plays the real fight with real drops, experience and deaths. It gives up when two thirds are dead, when the boss stops losing HP for 4 minutes, or after the time below. Only at sim speed 1x, with RaidWorldSync on and room under the hot bot cap. A live raid is not saved: a restart puts its bots back to hunting. OFF (default): raids stay paper fights."},
+      {key:"HotRaidMaxMinutes", parent:"HotRaids", label:"Longest live raid", type:"int", default:"20", unit:"min", short:"The party gives up after this long.", help:"The longest a live raid fight may last before the party gives up, in minutes."},
+      {key:"HotRaidMaxParties", parent:"HotRaids", label:"Live raids at once", type:"int", default:"1", short:"How many live raids may run at once.", help:"How many live raids may run at once."},
+      {key:"HotRaidAreaLevelGap", parent:"HotRaids", label:"Area level limit", type:"int", default:"5", unit:"levels", short:"No live raid when monsters around the boss are this far above the party.", help:"Before a live raid the party kills the aggressive monsters around the boss. When one of them is more than this many levels above the party's average level, the raid is not fought live and the paper fight decides it. 0 turns the check off."},
       {heading:"Town talk"},
       {key:"TownTalk", label:"Town conversations", type:"bool", default:"False", short:"Idle bots near each other in town chat a few lines.",
        help:"Two living bots idle in town near each other, with a real player near, now and then talk three lines in normal chat (an opener, an answer and a goodbye) about a level up, a good drop, a death, their clan, their hunting ground or small talk. The brain writes the lines when it is up, otherwise the prewritten talk lines are used. Works with both hunting systems."},
@@ -1467,11 +1558,19 @@ const PANELS = [
       {key:"TownTalkPairCooldownSeconds", parent:"TownTalk", label:"Same two bots again after", type:"int", default:"90", unit:"s", short:"Least time before the same pair talks again.", help:"The least time before the same two bots talk again."},
       {key:"TownTalkBotCooldownSeconds", parent:"TownTalk", label:"Same bot again after", type:"int", default:"180", unit:"s", short:"Least time before one bot talks again.", help:"The least time before a bot takes part in another talk."},
       {key:"TownTalkTownGapSeconds", parent:"TownTalk", label:"Gap between talks in a town", type:"int", default:"30", unit:"s", short:"One talk at a time per town, then this gap.", help:"One talk runs at a time in a town; this is the least time between two talks starting there, so a busy town is not a wall of chat."},
+      {key:"ClanChatReplies", label:"Clan chat answers", type:"bool", default:"True", short:"Bots in your clan answer you in clan chat.", help:"ON: living bots in a real player's clan answer what the player says in clan chat: hellos, goodbyes, news, where they are, questions, and calls for a party or for help (the mates who can come say yes, and an ok or inv from the player invites them). The brain words the answers when it is up; otherwise prewritten lines are said."},
+      {key:"ClanChatMaxAnswers", parent:"ClanChatReplies", label:"Most answers per line", type:"int", default:"3", short:"The most clan mates that answer one line.", help:"The most clan mates that answer one line in clan chat (1 to 5). Naming a mate gets only that mate's answer."},
+      {key:"ClanChatTalk", label:"Clan mates talk", type:"bool", default:"True", short:"Bots in a clan chat with each other while you are online.", help:"ON: while a real member of the clan is online, two living clan mates now and then trade three lines in clan chat about a level up, a drop, a death, the ground they hunt, the clan, or small talk. The brain words them when it is up; otherwise prewritten lines are said."},
+      {key:"ClanChatTalkChancePercent", parent:"ClanChatTalk", label:"Talk chance a minute", type:"float", default:"30", unit:"%", short:"Chance a minute that a clan starts a talk.", help:"The chance each minute that a clan with a real member online starts a talk between two mates (0 to 100)."},
+      {key:"ClanChatTalkGapMinutes", parent:"ClanChatTalk", label:"Gap between talks", type:"int", default:"5", unit:"min", short:"Least time between two talks of one clan.", help:"The least time between two talks of the same clan, so clan chat is not a wall of bot talk."},
       {heading:"Daily life"},
       {key:"TravelEnabled", label:"Travel and towns", type:"bool", default:"True", short:"Hunting grounds by level, shopping in town.", help:"Bots pick hunting grounds for their level, go to town to shop and sell, and walk or teleport between them."},
       {key:"AfkChancePercent", label:"AFK chance in town", type:"int", default:"15", unit:"%", short:"A break after town errands.", help:"Chance a bot takes a break after its town errands."},
       {key:"ClassChanges", label:"Class changes", type:"bool", default:"True", short:"Quests at 20, 40 and 76.", help:"Bots do their class change quests at 20, 40 and 76."},
       {key:"ClassChangeAtMaster", parent:"ClassChanges", label:"Change class at the class master", type:"bool", default:"False", short:"No class change quests.", help:"On: at 20, 40 and 76 bots walk to their class master and change class on the visit, with no class change quest. The master's shadow weapon coupons are still given, the quests' own rewards are not. Bots already on their class quests stop them. Off: bots do the class change quests."},
+      {key:"ClassChangeFee1", parent:"ClassChangeAtMaster", label:"Class master fee, first class", type:"int", default:"0", unit:"adena", short:"0 means free.", help:"Adena a bot pays the class master for its first class change when Change class at the class master is on. A bot short of the fee keeps hunting until it has it. 0 (the default) is free."},
+      {key:"ClassChangeFee2", parent:"ClassChangeAtMaster", label:"Class master fee, second class", type:"int", default:"0", unit:"adena", short:"0 means free.", help:"Adena a bot pays the class master for its second class change when Change class at the class master is on. A bot short of the fee keeps hunting until it has it. 0 (the default) is free."},
+      {key:"ClassChangeFee3", parent:"ClassChangeAtMaster", label:"Class master fee, third class", type:"int", default:"0", unit:"adena", short:"0 means free.", help:"Adena a bot pays the class master for its third class change when Change class at the class master is on. A bot short of the fee keeps hunting until it has it. 0 (the default) is free."},
       {key:"SkillTraining", label:"Skill training", type:"bool", default:"True", short:"Learn from trainers with SP and adena.", help:"Bots learn skills from their trainer with SP and adena instead of knowing every skill of their level."},
       {key:"GearSlots", label:"Gear per slot", type:"bool", default:"True", short:"Buy and wear gear piece by piece.", help:"Bots buy and wear gear piece by piece and wear better drops."},
       {key:"GearTrade", label:"Buy gear shops do not sell", type:"bool", default:"True", short:"At reference price, as if from a player.", help:"Gear no town shop sells is bought at its reference price as if from another player."},
@@ -1505,6 +1604,11 @@ const PANELS = [
       {key:"BotsAcceptTrades", label:"Bots accept trades", type:"bool", default:"True", short:"A living bot takes your trade and confirms after you.", help:"ON: a living bot near you accepts your trade request (not while dead or fighting), stands still while trading and confirms after you confirm. It puts nothing in. Armor and jewelry you hand over count as gifts."},
       {key:"GiftWearOnRequest", label:"Wear gifts on request", type:"bool", default:"True", short:"Whisper wear it and the bot puts on your gift.", help:"ON: whisper a living bot near you wear it (or wear, equip, put on with the item name) and it puts on armor or jewelry you gave it, even if it likes other gear better. Only gifts, only armor and jewelry, only gear its level and grade allow."},
       {key:"HotQuestSpawns", label:"Quest monsters for live bots", type:"bool", default:"True", short:"Off: those quest steps are done while unseen.", help:"ON: a live bot on a quest step that spawns its monster (or needs a quest teleport) gets the monster spawned like a player does. OFF: the bot does those steps only while unseen."},
+      {key:"RealPartyMinLevel", label:"Lowest level for bot parties", type:"int", default:"15", unit:"lv", short:"Bots below it do not party with each other. 1 means any level.", help:"Below this level a bot does not form or join a party with other bots, live or cold, and gets no imagined party either, since a party that young levels no faster than hunting alone. A real player can still invite such a bot, and it still answers your party room or whisper. Bot parties below it break up at the next party pass. 1 lets bots of any level party with each other."},
+      {key:"PartyRooms", label:"Bots in the party matching window", type:"bool", default:"True", short:"Live bots list themselves and keep party rooms.", help:"ON: live (hot) bots that want a group stand in the waiting list, and a live bot that leads a party with seats open keeps a real party room that players can join. Bots far from you are not characters in the world, so they are not listed. OFF: every bot leaves the window and their rooms close."},
+      {key:"PlayerRoomAnswers", label:"Bots answer party rooms", type:"bool", default:"True", short:"Bots join your party room or ask to join.", help:"ON: bots answer real players in the party matching window. For a room a player keeps, a free bot within the room's levels answers now and then (the first after 20 s to 3 min, at most 3 per room): near the owner it enters the room and asks for an invite in room chat, further away it whispers to ask to join. A player in the waiting list gets a free seat offered by a party of live bots, or a solo bot that wants a group asks to duo. OFF: bots never answer them."},
+      {key:"ShoutPartySeekAnswers", label:"Bots answer lfp shouts", type:"bool", default:"True", short:"Bots whisper you when you shout lfp.", help:"ON: a shout that looks for a party (lfp, lfg spellsinger 40, looking for party) gets up to 3 whispers, spaced out, from parties of live bots with a free seat and solo bots within 5 levels. A level ask (any lvl 40 for pt?) gets up to 2 whispers on top. OFF: such a shout only gets the usual chat answer."},
+      {key:"PartySeatOffers", label:"Bot parties offer a seat", type:"bool", default:"True", short:"A partied bot offers you its free seat.", help:"ON: a bot in a party led by a bot, with a seat free, offers that seat to a player who whispers it to group; a yes and its party leader sends the invite. OFF: it says it is already in a party, as before."},
       {heading:"Monitor"},
       {key:"SnapshotIntervalSeconds", label:"Monitor update", type:"int", default:"5", unit:"sec", short:"Lower is fresher.", help:"How often the server writes what the Living Population monitor shows. Lower is fresher."},
       {key:"AnalysisExport", label:"Analysis export", type:"bool", default:"True", short:"Decision log and samples for log reviews.", help:"ON: the server writes the bots' decisions and regular samples to game/log (LivingPopulation-decisions.jsonl, LivingPopulation-samples.csv), the files a log review reads. OFF: nothing is written."},
@@ -1794,6 +1898,7 @@ const state = {
 "FakePlayerRecruitEnchantMax":"3",
 "FakePlayerRecruitEnchantMin":"0",
 "FakePlayerRecruitTownOnly":"False",
+"FakePlayerShoutRecruit":"True",
 "FakePlayerTownCrowd":"False",
 "FakePlayerTownFollowsLivingPopulation":"True",
 "FakePlayerTownPvp":"False",
@@ -1826,6 +1931,11 @@ const state = {
 "PhantomPvpEnabled":"True",
 "PhantomPvpEngageCooldownSeconds":"300",
 "PhantomPvpFleeHpPercent":"30",
+"PhantomPvpGankChancePercent":"10",
+"PhantomPvpGankCooldownMinutes":"30",
+"PhantomPvpGankMaxLevelsBelowTarget":"5",
+"PhantomPvpGankMinTargetLevel":"20",
+"PhantomPvpGankTargetCooldownMinutes":"60",
 "PhantomPvpMaxLevelGapAbovePlayer":"6",
 "PhantomPvpOpenWorldGank":"False",
 "PhantomPvpPartyDefense":"True",
@@ -3119,6 +3229,7 @@ const state = {
 "ClanDeedDays":"3",
 "ClanHurterRefuseAt":"30",
 "ClanInviteAcceptPercent":"60",
+"ClanJoinMeanHours":"2",
 "ClanLiarAt":"2",
 "ClanLieDays":"7",
 "ClanPeaceDays":"3",
@@ -3131,6 +3242,7 @@ const state = {
 "FitWeightPartners":"30",
 "FitWeightRole":"40",
 "FitWeightZone":"15",
+"FoundingMeanHours":"12",
 "GoalBudgetRaisePercent":"100",
 "GoalRetryHours":"48",
 "GoalStaleDays":"3",
@@ -3159,11 +3271,20 @@ const state = {
 "PeacefulRivalPercentPerDay":"0",
 "PeacefulTakesStrongHurter":"False",
 "PeacefulWarAt":"0",
+"PlayerClanChatRecruit":"True",
+"PlayerClanDesk":"True",
+"PlayerClanGoalTreasuryPercent":"20",
 "PlayerClanKeepWhileLeaderOnline":"True",
 "PlayerClanLeaveFactor":"0.5",
+"PlayerClanRaidLoot":"Retail",
+"PlayerClanRaidLootRange":"3000",
+"PlayerClanRecruitAdMinutes":"10",
+"PlayerClanRecruitOffers":"3",
+"PlayerClanRecruitWaitHours":"24",
+"PlayerClanShareGear":"False",
 "PlayerClanTithePercent":"4",
 "PlayerJoinBasePercent":"60",
-"PlayerJoinMinLevel":"20",
+"PlayerJoinMinLevel":"1",
 "PlayerJoinRetryMinutes":"60",
 "PlayerJoinRoleBonusPercent":"20",
 "PlayerJoinSociabilitySwingPercent":"20",
@@ -3271,11 +3392,19 @@ const state = {
 "CastSeconds":"2.2",
 "CastleMercenaries":"True",
 "ClanCastleOps":"True",
+"ClanChatMaxAnswers":"3",
+"ClanChatReplies":"True",
+"ClanChatTalk":"True",
+"ClanChatTalkChancePercent":"30",
+"ClanChatTalkGapMinutes":"5",
 "ClanHalls":"True",
 "ClanJoinsPerPass":"50",
 "ClanPassMinutes":"5",
 "ClanSkills":"True",
 "ClassChangeAtMaster":"False",
+"ClassChangeFee1":"0",
+"ClassChangeFee2":"0",
+"ClassChangeFee3":"0",
 "ClassChanges":"True",
 "ClassQuestMinutes1":"60",
 "ClassQuestMinutes2":"180",
@@ -3366,6 +3495,10 @@ const state = {
 "HotPartyPulls":"True",
 "HotPickRisk":"2",
 "HotQuestSpawns":"True",
+"HotRaidAreaLevelGap":"5",
+"HotRaidMaxMinutes":"20",
+"HotRaidMaxParties":"1",
+"HotRaids":"False",
 "HotRunRisk":"25",
 "HotSearchSeconds":"20",
 "HotSkillValue":"True",
@@ -3452,11 +3585,13 @@ const state = {
 "PartyHealers":"True",
 "PartyResetSeconds":"45",
 "PartyRooms":"True",
+"PartySeatOffers":"True",
 "PetQuestChance":"7",
 "PhaseFile":"",
 "PlayerBuyOrderHours":"48",
 "PlayerBuyOrderMax":"5",
 "PlayerBuyOrders":"True",
+"PlayerRoomAnswers":"True",
 "PopulationSize":"500",
 "PotionCost":"60",
 "PotionRestockBatch":"500",
@@ -3513,6 +3648,7 @@ const state = {
 "RealPartyLevelRange":"5",
 "RealPartyMaxDeaths":"2",
 "RealPartyMaxSize":"9",
+"RealPartyMinLevel":"15",
 "RealPartyStayMaxMinutes":"180",
 "RealPartyStayMinMinutes":"60",
 "RecipeGoalLeadLevels":"5",
@@ -3535,6 +3671,7 @@ const state = {
 "ShotShops":"True",
 "ShotsFromHits":"True",
 "ShotsMatter":"True",
+"ShoutPartySeekAnswers":"True",
 "SideQuestChance":"10",
 "SimSeed":"0",
 "SimSpeed":"1",
@@ -3931,6 +4068,7 @@ function afterLoad(name){
   buildTabs();
   refreshDirtyUI();
   if (window.__bnavPendingZone) openTab("__fpc"); // a #navzone= link from the zone review page
+  else wzMaybeAutoOpen();                          // first time setup guide, fresh installs only
 }
 
 /* ============================================================
@@ -4210,16 +4348,24 @@ function lpRenderFilters(root){
   const shown = bar.querySelector(".lp-shown");
   if (shown) shown.textContent = lpNum(lpFiltered().length) + " of " + lpNum(lpBots().length) + " shown";
 }
+// A name as the search compares it: lower case, accents taken off (Dûnan reads dunan).
+function lpFoldName(s){ return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); }
+// Whether a bot's name holds what was typed, with or without its accents, or with an accented letter left out
+// the way the Interlude client shows it (Dûnan is "Dnan" in game).
+function lpNameMatches(botName, typed){
+  const raw = String(botName || "").toLowerCase();
+  return lpFoldName(raw).indexOf(typed) >= 0 || raw.replace(/[^\x00-\x7f]/g, "").indexOf(typed) >= 0;
+}
 function lpFiltered(){
   const f = lpState.f;
-  const min = parseInt(f.min, 10), max = parseInt(f.max, 10), name = String(f.name || "").trim().toLowerCase();
+  const min = parseInt(f.min, 10), max = parseInt(f.max, 10), name = lpFoldName(String(f.name || "").trim());
   return lpBots().filter(b => {
     if (f.state !== "all" && lpCat(b) !== f.state) return false;
     if (!isNaN(min) && Number(b.level) < min) return false;
     if (!isNaN(max) && Number(b.level) > max) return false;
     if (f.race !== "all" && String(b.race) !== f.race) return false;
     if (f.cls !== "all" && String(b.classId) !== f.cls) return false;
-    if (name && String(b.name || "").toLowerCase().indexOf(name) < 0) return false;
+    if (name && !lpNameMatches(b.name, name)) return false;
     return true;
   });
 }
@@ -7744,10 +7890,12 @@ function navFooter(){
   f.className = "side-foot";
   f.innerHTML =
     '<label class="keys-toggle">Show ini key names <span class="toggle sm"><input type="checkbox" id="keysToggle"><span class="track"></span><span class="thumb"></span></span></label>' +
+    '<button type="button" class="btn btn-ghost" id="setupGuide">Setup guide</button>' +
     '<button type="button" class="btn btn-ghost" id="resetAll">Reset all settings to defaults</button>' +
     '<p>Changes apply in game with <code class="inl">//reload config</code>. Settings on pages marked restart need a server restart.</p>' +
     '<a class="old-link" href="index_old.html" title="The previous layout, with the same files and settings">Open the old editor</a>';
   f.querySelector("#resetAll").onclick = resetAll;
+  f.querySelector("#setupGuide").onclick = wzOpen;
   const cb = f.querySelector("input");
   cb.checked = document.body.classList.contains("show-keys");
   cb.onchange = () => {
@@ -8255,11 +8403,12 @@ function refreshDirtyUI(){
   }
 }
 
+// Returns true when everything pending was written (or nothing was pending), false when the save failed.
 async function saveAll(){
   const dirty = dirtyFiles();
   const psd = psDirty();
   const bcd = bcDirty();
-  if (!dirty.length && !psd && !bcd) return;
+  if (!dirty.length && !psd && !bcd) return true;
   const btn = document.getElementById("saveBtn");
   btn.disabled = true;
   try{
@@ -8297,9 +8446,11 @@ async function saveAll(){
       (state.mode === "fs" ? "." : " - copy them back over your server files."));
     refreshDirtyUI();
     ovRender();
+    return true;
   }catch(err){
     console.error(err);
     toast("Save failed: " + (err && err.message || err), true);
+    return false;
   }finally{
     btn.disabled = false;
   }
@@ -8349,8 +8500,14 @@ const PS_CONDS = {
   ALWAYS:null, TARGET_HP_BELOW:"hpBelow", TARGET_HP_ABOVE:"hpAbove", SELF_HP_BELOW:"selfHpBelow",
   MP_ABOVE:"mpAbove", MOBS_NEAR:"mobsAtLeast", MOBS_UNSPOILED:"mobsAtLeast", REAR:null, CHARGES:"chargesAtLeast",
   CHARGES_BELOW:"chargesBelow", DEBUFF_MISSING:null, SELF_ABNORMAL_FREE:null, NOT_SPOILED:null,
-  DURABLE_TARGET:null, HEALER_READY:null, ONCE_PER_TARGET:null, UNDER_ATTACK:null, PVP:null, FOCUS_ON_ME:null, TARGET_FIGHTER:null, SHIELD:null
+  DURABLE_TARGET:null, HEALER_READY:null, ONCE_PER_TARGET:null, UNDER_ATTACK:null, PVP:null, FOCUS_ON_ME:null, TARGET_FIGHTER:null, SHIELD:null,
+  SELF_HP_ABOVE:"selfHpAbove", RANGE_MIN:"minRange", RANGE_MAX:"maxRange", ENEMIES_NEAR:"mobsAtLeast", SAFE_CONTROL_PACK:"mobsAtLeast",
+  TARGET_CASTING:null, NOT_RAID:null, SELF_ROOTED:null, TARGET_HAS_CP:null, TARGET_SERVITOR:null, TARGET_BLUFFED:null, NOT_BEHIND:null,
+  TARGET_BUFFED:null, DISPELLABLE_BUFF:null, PARTY_UNDER_ATTACK:null, TARGET_MAGE:null, SERVITOR_READY:null, TARGET_UNDEAD:null,
+  FRENZY_OR_GUTS:null, NO_FRENZY_OR_GUTS:null, BISON_BONUS:null
 };
+// Which fights an entry is for (the skill's mode attribute; empty = both).
+const PS_MODES = ["BOTH","PVE","PVP"];
 const PS_COND_TEXT = {
   ALWAYS:"always", TARGET_HP_BELOW:"target below {v}% HP", TARGET_HP_ABOVE:"target above {v}% HP",
   SELF_HP_BELOW:"below {v}% own HP", MP_ABOVE:"above {v}% own MP", MOBS_NEAR:"{v}+ mobs near",
@@ -8358,7 +8515,14 @@ const PS_COND_TEXT = {
   DEBUFF_MISSING:"its slot is free", SELF_ABNORMAL_FREE:"own slot is free", NOT_SPOILED:"target not spoiled",
   DURABLE_TARGET:"target is durable", HEALER_READY:"a healer is ready",
   ONCE_PER_TARGET:"once per target", UNDER_ATTACK:"while under attack",
-  PVP:"against a player", FOCUS_ON_ME:"target has us selected", TARGET_FIGHTER:"target is a fighter class", SHIELD:"a shield is equipped"
+  PVP:"against a player", FOCUS_ON_ME:"target has us selected", TARGET_FIGHTER:"target is a fighter class", SHIELD:"a shield is equipped",
+  SELF_HP_ABOVE:"above {v}% own HP", RANGE_MIN:"at least {v} away", RANGE_MAX:"at most {v} away", ENEMIES_NEAR:"{v}+ enemies in the area",
+  SAFE_CONTROL_PACK:"{v}+ enemies, no bystanders", TARGET_CASTING:"target is casting", NOT_RAID:"target is not a raid",
+  SELF_ROOTED:"while rooted", TARGET_HAS_CP:"target has CP", TARGET_SERVITOR:"target is a servitor", TARGET_BLUFFED:"target is bluffed",
+  NOT_BEHIND:"not from behind", TARGET_BUFFED:"target has a buff to cancel", DISPELLABLE_BUFF:"target has a buff this skill removes",
+  PARTY_UNDER_ATTACK:"target attacks a party mate", TARGET_MAGE:"target is a mage class", SERVITOR_READY:"own servitor is out",
+  TARGET_UNDEAD:"target is undead", FRENZY_OR_GUTS:"Frenzy or Guts is up", NO_FRENZY_OR_GUTS:"knows no Frenzy or Guts",
+  BISON_BONUS:"Spirit of Bison at 60% HP or less"
 };
 
 // Skills the party manager casts with its own threat/survival/CC/support logic. Listing one here
@@ -8370,8 +8534,8 @@ const PS_MANAGER_OWNED = {
 };
 
 // House attribute order, matching the hand-written file.
-const PS_ATTR_ORDER = ["id","name","use","when","hpBelow","hpAbove","selfHpBelow","mpAbove",
-  "mobsAtLeast","chargesAtLeast","chargesBelow","minLevel","maxLevel","paceMs","attackAfterMs"];
+const PS_ATTR_ORDER = ["id","name","use","when","hpBelow","hpAbove","selfHpBelow","selfHpAbove","mpAbove",
+  "mobsAtLeast","chargesAtLeast","chargesBelow","minRange","maxRange","minLevel","maxLevel","paceMs","attackAfterMs","mode"];
 // Auto Attack window bounds (attackAfterMs), matching PhantomPlaystyleData and the XSD.
 const PS_AA_MIN = 250, PS_AA_MAX = 10000, PS_AA_DEFAULT = 2000;
 // Roles the engine never gives an Auto Attack window (casters would stand idle or walk into melee).
@@ -8747,6 +8911,7 @@ function psValidate(ps){
     if (def && ids.length && psEarliest(ps, id) == null)
       add(label + "no class in this lineage ever learns it.", true, i);
     if (PS_USES.indexOf(e.attrs.use) < 0) add(label + "unknown use '" + (e.attrs.use || "") + "'.", true, i);
+    if (e.attrs.mode && PS_MODES.indexOf(String(e.attrs.mode).toUpperCase()) < 0) add(label + "unknown mode '" + e.attrs.mode + "' (BOTH, PVE or PVP).", true, i);
     (e.attrs.when || "ALWAYS").split(",").forEach(tok => {
       const t = tok.trim().toUpperCase();
       if (t && !(t in PS_CONDS)) add(label + "unknown condition '" + tok.trim() + "'.", true, i);
@@ -8768,7 +8933,7 @@ function psValidate(ps){
   // Otherwise parking empties AutoUse and the member fights with nothing (the engine's fail-safe
   // catches it at runtime, but the data is still wrong).
   ids.forEach(cid => {
-    if (!psState.idx.trees[cid]) return;
+    if (!psState.idx.trees[cid] || PS_SUPPORT_CLASSES.has(cid)) return;
     PS_COVERAGE_LEVELS.forEach(lv => {
       if (psDepth(cid) !== psTierForLevel(lv)) return;
       const learn = psLearnLevels(cid);
@@ -8981,7 +9146,7 @@ function psWhenText(attrs){
     const tpl = PS_COND_TEXT[t] || t;
     const param = PS_CONDS[t];
     return tpl.replace("{v}", param ? (attrs[param] != null ? attrs[param] : "?") : "");
-  }).join(", ");
+  }).join(", ") + ({PVE:" (monsters only)", PVP:" (players only)"}[String(attrs.mode || "").toUpperCase()] || "");
 }
 
 function psRenderRows(){
@@ -9102,7 +9267,10 @@ function psRowEditor(ps, e, i){
   const num = (key, label, ph) => '<div class="ps-f"><label>' + label + '</label>' +
     '<input type="number" data-k="' + key + '" value="' + escapeHtml(e.attrs[key] || "") + '" placeholder="' + (ph||"") + '"></div>';
 
-  wrap.innerHTML = '<div class="ps-grid">' + useSel + num("minLevel","Min level","1") +
+  const modeSel = '<div class="ps-f"><label>Fights</label><select id="psMode">' +
+    PS_MODES.map(m => '<option' + (m === ((e.attrs.mode || "BOTH").toUpperCase()) ? " selected" : "") + '>' + m + '</option>').join("") +
+    '</select></div>';
+  wrap.innerHTML = '<div class="ps-grid">' + useSel + modeSel + num("minLevel","Min level","1") +
     num("maxLevel","Max level","80") + num("paceMs","Skill repeat floor (ms)","default") +
     ((e.attrs.use || "ROTATION") === "ROTATION"
       ? '<div class="ps-f"><label>Auto Attack after (seconds)</label><input type="number" id="psAA" min="' + (PS_AA_MIN/1000) +
@@ -9144,6 +9312,7 @@ function psRowEditor(ps, e, i){
     if (ev.target.value !== "ROTATION") delete e.attrs.attackAfterMs; // the window only exists after ROTATION skills
     psSetAttr(ps, i, "use", ev.target.value);
   };
+  wrap.querySelector("#psMode").onchange = (ev) => psSetAttr(ps, i, "mode", ev.target.value === "BOTH" ? "" : ev.target.value);
   const aaIn = wrap.querySelector("#psAA");
   if (aaIn) aaIn.onchange = () => {
     const v = aaIn.value.trim();
@@ -13463,6 +13632,394 @@ FPCGID('showMarks').addEventListener('change', draw);
   window.__fpcResize = (typeof resize === 'function') ? resize : null;
   window.fpcRemoveFriend = (typeof removeFriend === 'function') ? removeFriend : undefined;
 }
+/* ============================================================
+ * First time setup wizard
+ * ------------------------------------------------------------
+ * A short guide over the most important settings for a new player: a preset for the PC, the rates, who fills the
+ * world, PvP, and the living world features, then a summary of every setting that will change. Nothing is written
+ * until Save on the last page: Save puts the choices into the editor (the same setVal the pages use) and runs the
+ * normal saveAll, so the files keep their comments and the save bar, review and discard work as usual.
+ *
+ * It opens by itself once, the first time the editor opens a game folder that has never run a world (no
+ * log/LivingPopulation.json) and has no setup marker. Existing players, whose world already ran, never get it after
+ * an update. The marker is config/setup-wizard-done.txt, written on Save, on Skip and on "Not now" with "Don't show
+ * this again" ticked; the Setup guide button at the bottom of the sidebar opens the wizard again at any time.
+ * ============================================================ */
+const WZ_MARKER = "setup-wizard-done.txt";
+const WZ_LP = LP_MODULE_FILE;            // living-population/module.ini
+const WZ_CLANS = LP_CLANS_FILE;          // living-population/clans.ini
+
+// Every single setting the wizard can change: id -> where it lives and how it is written.
+const WZ_FIELDS = {
+  PopulationSize:          { file:WZ_LP, key:"PopulationSize", type:"int", label:"Number of living bots" },
+  HandoffMaxHotBots:       { file:WZ_LP, key:"HandoffMaxHotBots", type:"int", label:"Live bots near you", show:v => v === 0 ? "No limit" : String(v) },
+  ArrivalMode:             { file:WZ_LP, key:"ArrivalMode", type:"enum", label:"How new bots arrive" },
+  HandoffAllHot:           { file:WZ_LP, key:"HandoffAllHot", type:"bool", label:"Every bot live" },
+  Enabled:                 { file:WZ_LP, key:"Enabled", type:"bool", label:"Living bots" },
+  FakePlayerShoutRecruit:  { file:"FakePlayers.ini", key:"FakePlayerShoutRecruit", type:"bool", label:"Party shouts hire phantoms" },
+  PhantomOlympiadEnabled:  { file:"PhantomOlympiad.ini", key:"PhantomOlympiadEnabled", type:"bool", label:"Phantom Olympiad nobles" },
+  FakePlayerPartyExpShare: { file:"FakePlayers.ini", key:"FakePlayerPartyExpShare", type:"bool", label:"Phantoms take a share of party XP" },
+  FakePlayerTownCrowd:     { file:"FakePlayers.ini", key:"FakePlayerTownCrowd", type:"bool", label:"Old town crowd" },
+  PhantomFieldHunters:     { file:"FakePlayers.ini", key:"PhantomFieldHunters", type:"bool", label:"Field phantoms" },
+  BotPkChancePercent:      { file:WZ_LP, key:"BotPkChancePercent", type:"int", label:"Living player killers", show:v => v + "%" },
+  BotPkPlayers:            { file:WZ_LP, key:"BotPkPlayers", type:"bool", label:"Player killers may attack you" },
+  PhantomPvpEnabled:       { file:"FakePlayers.ini", key:"PhantomPvpEnabled", type:"bool", label:"Phantom and live bot PvP" },
+  PhantomPvpOpenWorldGank: { file:"FakePlayers.ini", key:"PhantomPvpOpenWorldGank", type:"bool", label:"Phantoms start fights" },
+  BotDuels:                { file:WZ_LP, key:"BotDuels", type:"bool", label:"Bots duel each other" },
+  ClanCount:               { file:WZ_CLANS, key:"ClanCount", type:"int", label:"Living clans", show:v => v === 0 ? "Auto" : String(v) },
+  TownTalk:                { file:WZ_LP, key:"TownTalk", type:"bool", label:"Town conversations" },
+  BotStalls:               { file:WZ_LP, key:"BotStalls", type:"bool", label:"Bot stalls" },
+  BuyOrders:               { file:WZ_LP, key:"BuyOrders", type:"bool", label:"Buy orders" },
+  CommunityEnableBuffs:    { file:"CommunityBoard.ini", key:"CommunityEnableBuffs", type:"bool", label:"Board buffer" },
+  CommunityEnableMultisells:{ file:"CommunityBoard.ini", key:"CommunityEnableMultisells", type:"bool", label:"Board shops" },
+  CommunityEnableTeleports:{ file:"CommunityBoard.ini", key:"CommunityEnableTeleports", type:"bool", label:"Board teleports" },
+  EnableAutoPlay:          { file:"AutoPlay.ini", key:"EnableAutoPlay", type:"bool", label:"Auto play" },
+};
+
+// The rates page: one pick writes all of these together. The x10 row is the Drops & Spoil page's own example.
+const WZ_RATE_KEYS = [
+  { key:"RateXp", label:"XP rate", col:"xp" }, { key:"RateSp", label:"SP rate", col:"xp" },
+  { key:"DeathDropChanceMultiplier", label:"Drop chance", col:"dc" }, { key:"DeathDropAmountMultiplier", label:"Drop amount", col:"da" },
+  { key:"DropAmountMultiplierByItemId:57", label:"Adena amount", col:"ad" },
+  { key:"SpoilDropChanceMultiplier", label:"Spoil chance", col:"sc" }, { key:"SpoilDropAmountMultiplier", label:"Spoil amount", col:"sa" },
+  { key:"RateQuestRewardXP", label:"Quest XP", col:"q" }, { key:"RateQuestRewardSP", label:"Quest SP", col:"q" },
+  { key:"RateQuestRewardAdena", label:"Quest adena", col:"q" }, { key:"QuestItemDropAmountMultiplier", label:"Quest item drops", col:"qi" },
+  { key:"BossRateXp", label:"Boss XP rate", col:"boss" }, { key:"BossRateSp", label:"Boss SP rate", col:"boss" },
+];
+const WZ_RATES = [
+  { id:1,  label:"x1",  sub:"Retail",    xp:1,  dc:1, da:1, ad:1,  sc:1, sa:1, q:1,  qi:1, boss:-1 },
+  { id:3,  label:"x3",  sub:"Relaxed",   xp:3,  dc:2, da:1, ad:3,  sc:2, sa:1, q:3,  qi:2, boss:-1 },
+  { id:5,  label:"x5",  sub:"Mid",       xp:5,  dc:2, da:2, ad:5,  sc:2, sa:2, q:5,  qi:2, boss:-1 },
+  { id:10, label:"x10", sub:"Fast",      xp:10, dc:3, da:2, ad:10, sc:3, sa:2, q:10, qi:3, boss:2 },
+  { id:25, label:"x25", sub:"Very fast", xp:25, dc:4, da:3, ad:25, sc:4, sa:3, q:25, qi:5, boss:5 },
+  { id:50, label:"x50", sub:"Rush",      xp:50, dc:5, da:5, ad:50, sc:5, sa:5, q:50, qi:5, boss:10 },
+];
+
+const WZ_PRESETS = [
+  { id:"light", name:"Light PC", cost:"light", desc:"A laptop or an older PC, or you want the server to stay quiet in the background.",
+    lines:["150 living bots", "Up to 25 live near you", "5 living clans", "Town conversations off"],
+    set:{ PopulationSize:150, HandoffMaxHotBots:25, ArrivalMode:"Fixed", HandoffAllHot:false, ClanCount:5, TownTalk:false } },
+  { id:"balanced", name:"Balanced", cost:"some", desc:"A normal gaming PC. The world feels busy without loading it much. This is what the server ships with.",
+    lines:["500 living bots", "Every bot near you is live", "15 living clans", "Town conversations off"],
+    set:{ PopulationSize:500, HandoffMaxHotBots:0, ArrivalMode:"Fixed", HandoffAllHot:false, ClanCount:15, TownTalk:false } },
+  { id:"full", name:"Full living world", cost:"heavy", desc:"A strong PC with lots of memory. The biggest, busiest world.",
+    lines:["1500 living bots, natural arrivals", "Every bot near you is live", "25 living clans", "Town conversations on"],
+    set:{ PopulationSize:1500, HandoffMaxHotBots:0, ArrivalMode:"Natural", HandoffAllHot:false, ClanCount:25, TownTalk:true } },
+];
+const WZ_COST = { light:["Light","good"], some:["Some CPU","warn"], heavy:["Heavy","bad"] };
+
+const WZ_LAST = 7;
+const wz = { open:false, step:0, preset:null, v:{}, start:{}, rate:null, startRate:null, dontShow:false };
+
+/* ---------- reading the files ---------- */
+function wzRead(id){
+  const f = WZ_FIELDS[id];
+  const raw = getVal(f.file, f.key);
+  if (raw == null) return null;
+  if (f.type === "bool") return /^true$/i.test(raw);
+  if (f.type === "enum") return raw;
+  const n = Number(raw);
+  return isFinite(n) ? n : null;
+}
+function wzHas(id){ return getVal(WZ_FIELDS[id].file, WZ_FIELDS[id].key) != null; }
+// A key missing from Rates.ini (an older or hand-edited file) is no reason to skip the step: it just matches no preset row,
+// so the guide offers "Keep my rates" and a preset still writes every key. Only a missing file skips the step.
+function wzReadRate(){
+  const now = {};
+  for (const r of WZ_RATE_KEYS){
+    const raw = getVal("Rates.ini", r.key);
+    now[r.key] = (raw == null) ? null : Number(raw);
+  }
+  const hit = WZ_RATES.find(row => WZ_RATE_KEYS.every(r => now[r.key] === row[r.col]));
+  return hit ? hit.id : "keep";   // rates set by hand: offered as "Keep my rates"
+}
+
+/* ---------- open, close, first run ---------- */
+function wzOpen(){
+  wz.v = {}; wz.start = {}; wz.written = {}; wz.rateFrom = null;
+  for (const id of Object.keys(WZ_FIELDS)){
+    const val = wzRead(id);
+    if (val != null){ wz.v[id] = val; wz.start[id] = val; }
+  }
+  wz.rate = wz.startRate = state.files["Rates.ini"] ? wzReadRate() : null;
+  wz.preset = WZ_PRESETS.find(p => Object.keys(p.set).every(k => !(k in wz.v) || wz.v[k] === p.set[k]));
+  wz.preset = wz.preset ? wz.preset.id : null;
+  wz.step = 0; wz.dontShow = false; wz.open = true;
+  wzRender();
+}
+function wzClose(){
+  wz.open = false;
+  const el = document.getElementById("wizard");
+  if (el) el.remove();
+}
+async function wzMarkDone(){
+  try{ localStorage.setItem("l2admin-setup-done", "1"); }catch(_){}
+  if (state.mode !== "fs" || !state.dirHandle) return;
+  try{
+    const fh = await state.dirHandle.getFileHandle(WZ_MARKER, { create:true });
+    const w = await fh.createWritable();
+    await w.write("The first time setup guide of the config editor was finished or skipped here.\n" +
+      "Delete this file to have the guide open by itself again the next time the editor opens.\n");
+    await w.close();
+  }catch(err){ console.warn("setup marker not written", err); }
+}
+async function wzExists(dir, path){
+  try{
+    let d = dir;
+    for (let i = 0; i < path.length - 1; i++) d = await d.getDirectoryHandle(path[i]);
+    await d.getFileHandle(path[path.length - 1]);
+    return true;
+  }catch(_){ return false; }
+}
+// Called after a game folder is opened. Opens the wizard only on a fresh install: no marker, and no world has run.
+async function wzMaybeAutoOpen(){
+  if (state.mode !== "fs" || !state.dirHandle || !state.files[WZ_LP]) return;
+  if (await wzExists(state.dirHandle, [WZ_MARKER])) return;
+  if (rememberedDir){
+    for (const hop of [["log","LivingPopulation.json"], ["game","log","LivingPopulation.json"]]){
+      if (await wzExists(rememberedDir, hop)) return;   // this world already ran: an existing player
+    }
+  }
+  wzOpen();
+}
+
+/* ---------- actions ---------- */
+function wzSet(id, val){ if (id in wz.v) wz.v[id] = val; wzRender(); }
+function wzPickPreset(id){
+  const p = WZ_PRESETS.find(x => x.id === id);
+  wz.preset = id;
+  for (const k of Object.keys(p.set)) if (k in wz.v) wz.v[k] = p.set[k];
+  wzRender();
+}
+function wzWrite(val, type){
+  if (type === "bool") return val ? "True" : "False";
+  return String(val);
+}
+// A field the guide already wrote into the editor on a save that failed is written again on the next try, even when the choice went back to
+// its starting value: the editor still holds the failed choice, and leaving it out saved that one (FPC-824).
+function wzChanges(){
+  const out = [];
+  for (const id of Object.keys(WZ_FIELDS)){
+    if (!(id in wz.v) || (wz.v[id] === wz.start[id] && !wz.written[id])) continue;
+    const f = WZ_FIELDS[id];
+    const show = f.show || (x => typeof x === "boolean" ? (x ? "On" : "Off") : String(x));
+    if (wz.v[id] === wz.start[id] && getVal(f.file, f.key) === wzWrite(wz.v[id], f.type)) continue;
+    out.push({ label:f.label, file:f.file, key:f.key, from:show(wz.start[id]), to:show(wz.v[id]), write:() => { setVal(f.file, f.key, wzWrite(wz.v[id], f.type)); wz.written[id] = true; } });
+  }
+  const changedRate = wz.rate != null && wz.rate !== "keep" && wz.rate !== wz.startRate;
+  if (changedRate){
+    const row = WZ_RATES.find(r => r.id === wz.rate);
+    for (const r of WZ_RATE_KEYS){
+      const from = getVal("Rates.ini", r.key);
+      const to = String(row[r.col]);
+      if (from != null && Number(from) === row[r.col]) continue;
+      out.push({ label:r.label, file:"Rates.ini", key:r.key, from:from == null ? "-" : from, to, write:() => {
+        if (!wz.rateFrom) wz.rateFrom = {};
+        if (!(r.key in wz.rateFrom)) wz.rateFrom[r.key] = from;   // the value before the guide touched it, to put back if the choice is undone
+        setVal("Rates.ini", r.key, to);
+      } });
+    }
+  } else if (wz.rateFrom){
+    // The rate choice went back to keeping the rates after a failed save: the rates the guide wrote are put back.
+    for (const r of WZ_RATE_KEYS){
+      if (!(r.key in wz.rateFrom) || wz.rateFrom[r.key] == null) continue;
+      const now = getVal("Rates.ini", r.key);
+      const back = wz.rateFrom[r.key];
+      if (now === back) continue;
+      out.push({ label:r.label, file:"Rates.ini", key:r.key, from:now == null ? "-" : now, to:back, write:() => setVal("Rates.ini", r.key, back) });
+    }
+  }
+  return out;
+}
+// Writes the files first: only a save that worked closes the guide and marks setup as done. A failed save leaves the guide open
+// (the error shows) so Save can be pressed again. Edits made in the editor before the guide opened are saved with it.
+async function wzSave(){
+  const changes = wzChanges();
+  changes.forEach(c => c.write());
+  buildTabs();
+  refreshDirtyUI();
+  const pending = dirtyFiles().length || psDirty() || bcDirty();
+  if (pending && !(await saveAll())) return;
+  wzClose();
+  await wzMarkDone();
+  if (!pending) toast("Setup done. Every choice matched your current settings, so no file changed.");
+}
+async function wzSkip(){
+  wzClose();
+  await wzMarkDone();
+}
+async function wzNotNow(){
+  wzClose();
+  if (wz.dontShow) await wzMarkDone();
+}
+
+/* ---------- drawing ---------- */
+function wzCostTag(cost){
+  const c = WZ_COST[cost];
+  return c ? '<span class="wz-cost ' + c[1] + '">' + c[0] + '</span>' : "";
+}
+function wzOpts(id, list, cols){
+  if (!(id in wz.v)) return "";
+  return '<div class="wz-grid" style="grid-template-columns:repeat(' + cols + ',minmax(0,1fr))">' + list.map(o =>
+    '<button type="button" class="wz-opt' + (wz.v[id] === o.val ? " on" : "") + '" data-set="' + id + '" data-val="' + escapeHtml(JSON.stringify(o.val)) + '">' +
+    '<b>' + escapeHtml(o.label) + '</b>' + (o.sub ? '<span>' + escapeHtml(o.sub) + '</span>' : "") + '</button>').join("") + '</div>';
+}
+function wzQuestion(title, key, body){
+  return '<div class="wz-q"><div class="wz-qt">' + escapeHtml(title) + ' <span class="wz-key">(' + escapeHtml(key) + ')</span></div>' + body + '</div>';
+}
+function wzToggles(list){
+  return list.filter(t => t.id in wz.v).map(t => {
+    const on = !!wz.v[t.id];
+    return '<div class="wz-row"><div class="wz-rt"><b>' + escapeHtml(t.label) + '</b> <span class="wz-key">(' + escapeHtml(t.key || WZ_FIELDS[t.id].key) + ')</span>' +
+      '<p>' + escapeHtml(t.sub) + '</p></div>' + (t.cost ? wzCostTag(t.cost) : "") +
+      '<button type="button" class="wz-tg' + (on ? " on" : "") + '" role="switch" aria-checked="' + on + '" aria-label="' + escapeHtml(t.label) + '" data-toggle="' + t.id + '"><span></span></button></div>';
+  }).join("");
+}
+function wzHead(title, text){
+  return '<h2>' + escapeHtml(title) + '</h2><p class="wz-lead">' + escapeHtml(text) + '</p>';
+}
+function wzBody(){
+  const v = wz.v;
+  switch (wz.step){
+  case 0:
+    return '<h1>Welcome to your Living World</h1>' +
+      '<p class="wz-lead">This server has hundreds of settings. This guide walks you through the few that change your game the most: how many bots your PC can carry, your rates, who fills the world, PvP and the living world features.</p>' +
+      '<div class="wz-cards">' +
+      '<div><b>About 2 minutes</b>7 short pages. Every page starts with your current settings already picked.</div>' +
+      '<div><b>Nothing saved yet</b>Your files only change when you press Save on the last page.</div>' +
+      '<div><b>Open it again later</b>The Setup guide button at the bottom of the sidebar brings this back any time.</div></div>' +
+      '<label class="wz-check"><input type="checkbox" id="wzDontShow"' + (wz.dontShow ? " checked" : "") + '> Don\'t show this again when the editor opens</label>';
+  case 1:
+    return wzHead("Start from a preset", "Pick the one closest to your PC. It fills in the next pages, and you can still change each choice there.") +
+      '<div class="wz-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">' + WZ_PRESETS.map(p =>
+        '<button type="button" class="wz-opt wz-preset' + (wz.preset === p.id ? " on" : "") + '" data-preset="' + p.id + '">' +
+        '<span class="wz-ph"><b>' + escapeHtml(p.name) + '</b>' + wzCostTag(p.cost) + '</span>' +
+        '<span>' + escapeHtml(p.desc) + '</span><span class="wz-pl">' + p.lines.map(escapeHtml).join("<br>") + '</span></button>').join("") + '</div>' +
+      '<p class="wz-note">Rates are not part of a preset: they are a matter of taste, so they get their own page.</p>';
+  case 2:
+    return wzHead("Your PC and the living bots", "Living bots are player like characters that level, shop, party and form clans on their own. Most of them run as a light background simulation. Only the ones near you become real characters.") +
+      wzQuestion("Number of living bots", "PopulationSize", wzOpts("PopulationSize", [
+        { val:150, label:"150", sub:"Quiet" }, { val:300, label:"300" }, { val:500, label:"500", sub:"Shipped" },
+        { val:1000, label:"1000" }, { val:1500, label:"1500", sub:"Busy" }, { val:2000, label:"2000", sub:"Strong PC" }], 6)) +
+      wzQuestion("Live bots near you at once", "HandoffMaxHotBots", wzOpts("HandoffMaxHotBots", [
+        { val:25, label:"25", sub:"Lightest" }, { val:50, label:"50", sub:"Light" }, { val:100, label:"100", sub:"Busy hunting grounds" }, { val:0, label:"No limit", sub:"Every bot near you (shipped)" }], 4)) +
+      wzQuestion("How new bots arrive", "ArrivalMode", wzOpts("ArrivalMode", [
+        { val:"Fixed", label:"Steady waves", sub:"A small group is born every 20 minutes until the world is full. Shipped setting." },
+        { val:"Natural", label:"Like a real launch", sub:"A big wave on opening day, then a trickle that fades, busier evenings and weekends." }], 2)) +
+      wzToggles([{ id:"HandoffAllHot", cost:"heavy", label:"Every bot live, not only the ones near you", sub:"Every living bot is a real character in the world while you play. Looks best, costs the most by far. Leave off unless your PC is very strong." }]);
+  case 3: {
+    if (wz.rate == null) return wzHead("Rates", "Rates.ini was not found in this folder, so the rates are skipped.");
+    const list = WZ_RATES.map(r => ({ id:r.id, label:r.label, sub:r.sub }));
+    if (wz.startRate === "keep") list.unshift({ id:"keep", label:"Keep", sub:"My own rates" });
+    const row = WZ_RATES.find(r => r.id === wz.rate);
+    const table = row ? '<div class="wz-table">' + [
+      ["Experience and skill points", "RateXp, RateSp", "x" + row.xp], ["How often items drop", "DeathDropChanceMultiplier", "x" + row.dc],
+      ["How many of a stack drop", "DeathDropAmountMultiplier", "x" + row.da], ["Adena", "DropAmountMultiplierByItemId 57", "x" + row.ad],
+      ["Spoil chance", "SpoilDropChanceMultiplier", "x" + row.sc], ["Spoil amount", "SpoilDropAmountMultiplier", "x" + row.sa],
+      ["Quest XP, SP and adena", "RateQuestReward XP, SP, Adena", "x" + row.q], ["Quest items from monsters", "QuestItemDropAmountMultiplier", "x" + row.qi],
+      ["Raid boss XP and SP", "BossRateXp, BossRateSp", row.boss === -1 ? "same" : "x" + row.boss]].map(r =>
+        '<div><span>' + r[0] + '</span><code>' + r[1] + '</code><b>' + r[2] + '</b></div>').join("") + '</div>'
+      : '<p class="wz-note">Your rates stay exactly as they are.</p>';
+    return wzHead("Rates", "One pick sets experience, drops, adena, spoil and quest rewards together, so they stay in balance. The living bots level and earn by the same rates.") +
+      '<div class="wz-grid" style="grid-template-columns:repeat(' + list.length + ',minmax(0,1fr))">' + list.map(o =>
+        '<button type="button" class="wz-opt wz-c' + (wz.rate === o.id ? " on" : "") + '" data-rate="' + o.id + '"><b>' + o.label + '</b><span>' + o.sub + '</span></button>').join("") + '</div>' +
+      table + '<p class="wz-note">Raid boss XP is held lower on fast rates so one boss kill does not give a dozen levels. Herbs, raid drops and the manor keep their rates; set them on the Drops &amp; Spoil page.</p>';
+  }
+  case 4:
+    return wzHead("Who fills the world", "Living bots are the heart of the server. Phantoms are the older kind of bot: party recruits, support buddies and Olympiad nobles you call on.") +
+      wzToggles([
+        { id:"Enabled", key:"Enabled, module.ini", cost:"some", label:"Living bots", sub:"Player like bots that level, trade, party and found clans. Keep this on: it is what makes the world alive." },
+        { id:"FakePlayerShoutRecruit", label:"Party shouts hire phantoms", sub:"On: shouting \"lfm healer\" hires a phantom at once. Off: living bots of that class nearby answer you instead, more like real players." },
+        { id:"PhantomOlympiadEnabled", label:"Phantom Olympiad nobles", sub:"Nobles that log in when the Olympiad opens, so you always have opponents." },
+        { id:"FakePlayerPartyExpShare", label:"Phantoms take a share of party XP", sub:"Off: you keep all the party XP. On: phantoms count in the split, like a real group." },
+        { id:"FakePlayerTownCrowd", cost:"some", label:"Old town crowd", sub:"The older standing town bots and their stores. Off: towns are filled by the living bots alone. Most players leave this off." },
+        { id:"PhantomFieldHunters", cost:"some", label:"Field phantoms", sub:"Extra phantom hunters placed in the fields. Off: the living bots do the hunting." }]);
+  case 5:
+    return wzHead("Phantom and live bot PvP", "Towns and peace zones are always safe. Pick how dangerous the fields should feel. The first three settings are for living bots, the last two for phantoms.") +
+      wzQuestion("Living bots that kill other players", "BotPkChancePercent", wzOpts("BotPkChancePercent", [
+        { val:0, label:"Never", sub:"No bot kills another player." },
+        { val:5, label:"Rare", sub:"A few hot headed bots pick on weaker loners. Shipped." },
+        { val:15, label:"Often", sub:"The fields feel dangerous." }], 3)) +
+      wzToggles([
+        { id:"BotPkPlayers", label:"Player killers may attack you too", sub:"Off: bots never start a fight with you, they only fight back. On: a red bot can come after you." },
+        { id:"BotDuels", label:"Bots duel each other", sub:"Friendly duels in town, nothing lost or won." },
+        { id:"PhantomPvpEnabled", label:"Phantoms and live bots fight", sub:"Phantoms defend themselves and their party, react to flagged players and answer duels. A living bot near you also needs this on to really attack: off, player killers only fight in the background simulation." },
+        { id:"PhantomPvpOpenWorldGank", label:"Phantoms start fights", sub:"Rarely an aggressive phantom attacks a player near its level in the field. Never newbies." }]);
+  case 6: {
+    const cb = ["CommunityEnableBuffs", "CommunityEnableMultisells", "CommunityEnableTeleports"].filter(id => id in v);
+    const cbOn = cb.length && cb.every(id => v[id]);
+    return wzHead("Clans, market and comfort", "The living world features, and a few helpers that make solo play easier.") +
+      wzQuestion("Living clans", "ClanCount in clans.ini", wzOpts("ClanCount", [
+        { val:5, label:"5", sub:"A few" }, { val:15, label:"15", sub:"Shipped" }, { val:25, label:"25", sub:"Lots of rivals" }, { val:0, label:"Auto", sub:"One per 100 bots" }], 4)) +
+      wzToggles([
+        { id:"TownTalk", cost:"some", label:"Town conversations", sub:"Bots idling in town near you chat to each other in normal chat." },
+        { id:"BotStalls", label:"Bot stalls", sub:"Living bots sell their loot from private stores in town." },
+        { id:"BuyOrders", label:"Buy orders", sub:"Bots post what they want to buy, and you can sell to them." }]) +
+      (cb.length ? '<div class="wz-row"><div class="wz-rt"><b>Board buffer, shops and teleports</b> <span class="wz-key">(CommunityEnableBuffs, Multisells, Teleports)</span><p>Alt+B services that save solo players a lot of walking.</p></div>' +
+        '<button type="button" class="wz-tg' + (cbOn ? " on" : "") + '" role="switch" aria-checked="' + !!cbOn + '" aria-label="Board buffer, shops and teleports" data-cb="1"><span></span></button></div>' : "") +
+      wzToggles([{ id:"EnableAutoPlay", label:"Auto play", sub:"The built in auto hunt for your own character." }]);
+  }
+  default: {
+    const ch = wzChanges();
+    const other = dirtyFiles().length;
+    return wzHead("Ready to save", ch.length ? ch.length + (ch.length === 1 ? " setting changes." : " settings change.") + " Everything else keeps its current value." : "You kept every current setting.") +
+      '<div class="wz-table wz-sum">' + (ch.length ? ch.map(c =>
+        '<div><span>' + escapeHtml(c.label) + '</span><code>' + escapeHtml((state.files[c.file] && state.files[c.file].relPath) || c.file) + '</code><s>' + escapeHtml(c.from) + '</s><b>' + escapeHtml(c.to) + '</b></div>').join("")
+        : '<p>Nothing needs to be written. Save just marks the setup as done.</p>') + '</div>' +
+      (other ? '<p class="wz-note">You also have unsaved changes from the editor pages. Save writes those too.</p>' : "") +
+      '<div class="wz-warn">Most of these are read at server start. If the server is running, restart it after saving.</div>';
+  }
+  }
+}
+function wzRender(){
+  if (!wz.open) return;
+  let el = document.getElementById("wizard");
+  if (!el){
+    el = document.createElement("div");
+    el.id = "wizard"; el.className = "scrim wz-scrim";
+    el.addEventListener("click", wzClick);
+    el.addEventListener("change", e => { if (e.target.id === "wzDontShow") wz.dontShow = e.target.checked; });
+    document.body.appendChild(el);
+  }
+  const s = wz.step;
+  let dots = "";
+  for (let i = 1; i <= WZ_LAST; i++) dots += '<i class="' + (i <= s ? "on" : "") + '"></i>';
+  el.innerHTML = '<div class="dialog wz" role="dialog" aria-modal="true" aria-label="First time setup">' +
+    '<div class="wz-top"><div class="wz-brand">First time setup</div><div class="wz-step">' + (s === 0 ? "Welcome" : "Step " + s + " of " + WZ_LAST) + '</div></div>' +
+    '<div class="wz-dots">' + dots + '</div>' +
+    '<div class="wz-body">' + wzBody() + '</div>' +
+    '<div class="wz-foot">' +
+    (s === 0 ? '<button type="button" class="btn btn-ghost" data-act="notnow">Not now, I\'ll set it up myself</button>'
+             : '<button type="button" class="btn btn-ghost wz-skip" data-act="skip">Skip setup</button>') +
+    '<span class="wz-sp"></span>' +
+    (s > 0 ? '<button type="button" class="btn btn-ghost" data-act="back">Back</button>' : "") +
+    '<button type="button" class="btn btn-primary" data-act="next">' + (s === 0 ? "Start setup" : s === WZ_LAST ? "Save and finish" : "Next") + '</button>' +
+    '</div></div>';
+  const body = el.querySelector(".wz-body");
+  if (body) body.scrollTop = 0;
+}
+function wzClick(e){
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.dataset.set){ wzSet(b.dataset.set, JSON.parse(b.dataset.val)); return; }
+  if (b.dataset.toggle){ wzSet(b.dataset.toggle, !wz.v[b.dataset.toggle]); return; }
+  if (b.dataset.preset){ wzPickPreset(b.dataset.preset); return; }
+  if (b.dataset.rate){ wz.rate = b.dataset.rate === "keep" ? "keep" : Number(b.dataset.rate); wzRender(); return; }
+  if (b.dataset.cb){
+    const ids = ["CommunityEnableBuffs", "CommunityEnableMultisells", "CommunityEnableTeleports"].filter(id => id in wz.v);
+    const on = !ids.every(id => wz.v[id]);
+    ids.forEach(id => { wz.v[id] = on; });
+    wzRender(); return;
+  }
+  switch (b.dataset.act){
+  case "notnow": wzNotNow(); break;
+  case "skip": wzSkip(); break;
+  case "back": wz.step = Math.max(0, wz.step - 1); wzRender(); break;
+  case "next": if (wz.step === WZ_LAST) wzSave(); else { wz.step++; wzRender(); } break;
+  }
+}
+if (typeof document.addEventListener === "function")
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && wz.open) wzNotNow(); });
 // Open/refresh the Population tab: build its DOM once, hand it the shared
 // game/data handle, mount, then size the canvas now that it is visible.
 function fpcOpenTab(){

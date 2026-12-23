@@ -400,7 +400,9 @@ dependency is an id only. Use plain ids for now; version predicates are a later 
     `<item id price count restock_delay>` rows and `<npcs><npc>id</npc></npcs>`.
   - `teleporters`: files like `data/teleporters` (`<list><npc id><teleport type name><location .../>`), subfolders
     scanned. A `location` may carry `minLevel` and/or `maxLevel` (stock files too): a character outside the range
-    gets a message and is neither charged nor moved.
+    gets a message and is neither charged nor moved. A module list with the npc id and list name of a loaded list
+    adds its places to that list (`module-places-merge`): a place whose name the list already has is skipped and logged, the
+    one already there wins; a new list name is added whole.
   - `hennas`: `<henna dyeId ...>` rows like `data/stats/hennaList.xml`, any `.xml` name, subfolders scanned. Key: `dyeId`.
   - `pets`: pet files like `data/stats/pets` (`<pets><pet id itemId>`, key: the pet npc id), flat folder. The same folder
     may hold pet skill files like `data/PetSkillData.xml` (`<list><skill npcId skillId skillLevel>`; key: npc id, skill

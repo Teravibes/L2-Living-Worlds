@@ -401,6 +401,7 @@ public class LivingTravelTest extends LivingTestFixtures
 		testTownWalks();
 		testTownErrands();
 		testFreeTeleports();
+		testWalkFrom();
 		testStuckLadder();
 		testNearestSpot();
 		testPaidGatekeeperHop();
@@ -408,6 +409,19 @@ public class LivingTravelTest extends LivingTestFixtures
 		testOlympiadTrip();
 		System.out.println("LivingTravelTest: " + (_checks - _failures) + "/" + _checks + " checks passed.");
 		if (_failures > 0) { System.exit(1); }
+	}
+
+	static void testWalkFrom() throws Exception
+	{
+		// FPC-768: a zone with a walkFrom town is walked in from that town, never from its teleport's landing; another town's bot takes the gatekeeper to it.
+		final ZoneCatalog walk = ZoneCatalog.parse(XML.replace("<zone name=\"Far Hills\" minLevel=\"15\" maxLevel=\"25\">", "<zone name=\"Far Hills\" minLevel=\"15\" maxLevel=\"25\" walkFrom=\"Alpha\">"));
+		check("walkFrom is read", "Alpha".equals(walk.zone("Far Hills").walkFrom()) && (walk.zone("Near Woods").walkFrom() == null));
+		final ZoneChooser.Choice fromAlpha = ZoneChooser.route(walk.zone("Far Hills"), walk.town("Alpha"), walk, 30);
+		check("from its walkFrom town it walks, for nothing", (fromAlpha != null) && (fromAlpha.way() == ZoneChooser.Way.WALK) && (fromAlpha.fee() == 0L) && fromAlpha.arrival().equals(walk.town("Alpha").arrival()));
+		final ZoneChooser.Choice fromBeta = ZoneChooser.route(walk.zone("Far Hills"), walk.town("Beta"), walk, 30);
+		check("from another town the gatekeeper to its walkFrom town, then on foot", (fromBeta != null) && (fromBeta.way() == ZoneChooser.Way.GATEKEEPER) && (fromBeta.fee() == 1000L) && fromBeta.arrival().equals(walk.town("Alpha").arrival()));
+		final ZoneChooser.Choice usual = ZoneChooser.route(catalog().zone("Far Hills"), catalog().town("Alpha"), catalog(), 30);
+		check("without walkFrom its landing as before", (usual != null) && (usual.fee() == 2000L) && (usual.arrival().x() == 50000));
 	}
 
 	static void testFreeTeleports() throws Exception
@@ -2369,6 +2383,11 @@ public class LivingTravelTest extends LivingTestFixtures
 	{
 		// The stuck watchdog: a hop at the first threshold, the escape one threshold later, nothing before.
 		final long t = 180_000L;
+		check("a live fishing trip keeps the spot it walks to (FPC-859)", HandoffPolicy.keepsLegWhileLive(ColdLife.FISHING));
+		check("other legs still follow the live bot", !HandoffPolicy.keepsLegWhileLive(ColdLife.TO_ZONE) && !HandoffPolicy.keepsLegWhileLive(ColdLife.AFK) && !HandoffPolicy.keepsLegWhileLive(null));
+		check("a departure not rolled yet rolls for fishing", !HandoffPolicy.fishingRolled(null, 5_000L, true) && !HandoffPolicy.fishingRolled(null, 5_000L, false));
+		check("a live walker rolls once though its leg starts again every scan (FPC-860)", HandoffPolicy.fishingRolled(5_000L, 10_000L, true));
+		check("a cold bot rolls again only for a new departure", HandoffPolicy.fishingRolled(5_000L, 5_000L, false) && !HandoffPolicy.fishingRolled(5_000L, 10_000L, false));
 		check("not stuck long enough does nothing", HandoffPolicy.stuckAction(0, t - 1, t) == HandoffPolicy.StuckAction.NONE);
 		check("the first threshold hops", HandoffPolicy.stuckAction(0, t, t) == HandoffPolicy.StuckAction.HOP);
 		check("still stuck after the hop does nothing before a second threshold", HandoffPolicy.stuckAction(1, t - 1, t) == HandoffPolicy.StuckAction.NONE);

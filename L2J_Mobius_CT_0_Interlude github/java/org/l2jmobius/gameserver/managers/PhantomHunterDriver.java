@@ -669,7 +669,7 @@ final class PhantomHunterDriver
 				{
 					continue; // still stepping back
 				}
-				if (kiteBack(mage, focus, data, kiteNow))
+				if (PhantomHunterV2.on(data) ? mageSpacing(mage, focus, data, kiteNow) : kiteBack(mage, focus, data, kiteNow))
 				{
 					continue;
 				}
@@ -818,7 +818,38 @@ final class PhantomHunterDriver
 	 */
 	private boolean kiteBack(Player mage, Monster focus, PhantomData data, long now)
 	{
-		return kiteBack(mage, focus, data, now, KITE_STEP, false, KITE_TRIGGER_RANGE);
+		return kiteBack(mage, focus, data, now, KITE_STEP, false, KITE_TRIGGER_RANGE, KITE_MAX_STEPS);
+	}
+
+	/**
+	 * Hot hunting 2.0, a solo V2 caster (FPC-771): kites like a bow user. When a melee monster it outruns closes in, it steps back toward
+	 * its casting reach less {@link PhantomPartyManager#ARCHER_RANGE_MARGIN}, more steps against a clearly slower monster
+	 * ({@link HotFightRules#kiteSteps}), along a path geodata allows. A monster as fast as it, or one that shoots or casts, gets no steps.
+	 * @return {@code true} while it steps back (the caller casts nothing this tick: a cast would stop the move)
+	 */
+	private boolean mageSpacing(Player mage, Monster focus, PhantomData data, long now)
+	{
+		if (focus.getPhysicalAttackRange() > ARCHER_MELEE_REACH)
+		{
+			return false; // a monster that shoots or casts: no room to win by stepping back
+		}
+		final int steps = HotFightRules.kiteSteps(mage.getStat().getRunSpeed(), focus.getStat().getRunSpeed());
+		if (steps <= 0)
+		{
+			return false; // it would catch the mage while it steps: cast instead
+		}
+		final PhantomPlaystyleEngine.PlayState play = playStateFor(mage, data);
+		final int reach = PhantomCombatActions.casterReach(mage, play, playRole(mage, data), MAGE_CAST_RANGE);
+		final int step = HotFightRules.archerStep(mage.calculateDistance2D(focus), reach, PhantomPartyManager.ARCHER_RANGE_MARGIN, KITE_STEP);
+		if ((step <= 0) || !kiteBack(mage, focus, data, now, step, true, HotFightRules.archerTrigger(reach, PhantomPartyManager.ARCHER_RANGE_MARGIN), steps))
+		{
+			return false;
+		}
+		if (data.kiteSteps == 1)
+		{
+			HotDecisionLog.note(mage.getName(), mage.getLevel(), HotDecisionLog.Event.STEP_BACK, focus.getName() + " closed in, steps back " + step + " (up to " + steps + " steps)");
+		}
+		return true;
 	}
 
 	/**
@@ -846,9 +877,14 @@ final class PhantomHunterDriver
 		{
 			return false; // a shot or a cast under way is not thrown away for a step (FPC-714)
 		}
+		final int steps = HotFightRules.kiteSteps(archer.getStat().getRunSpeed(), focus.getStat().getRunSpeed());
+		if (steps <= 0)
+		{
+			return false; // FPC-771: a monster as fast as it catches it while it steps: it keeps shooting
+		}
 		final int reach = archer.getPhysicalAttackRange();
 		final int step = HotFightRules.archerStep(archer.calculateDistance2D(focus), reach, PhantomPartyManager.ARCHER_RANGE_MARGIN, KITE_STEP);
-		if ((step <= 0) || !kiteBack(archer, focus, data, now, step, true, HotFightRules.archerTrigger(reach, PhantomPartyManager.ARCHER_RANGE_MARGIN)))
+		if ((step <= 0) || !kiteBack(archer, focus, data, now, step, true, HotFightRules.archerTrigger(reach, PhantomPartyManager.ARCHER_RANGE_MARGIN), steps))
 		{
 			return false;
 		}
@@ -863,8 +899,9 @@ final class PhantomHunterDriver
 	 * One bounded step back from {@code focus}.
 	 * @param step how far
 	 * @param pathChecked whether the whole path must be clear in geodata (not only the end point valid)
+	 * @param maxSteps steps back allowed against this monster
 	 */
-	private boolean kiteBack(Player mage, Monster focus, PhantomData data, long now, int step, boolean pathChecked, int trigger)
+	private boolean kiteBack(Player mage, Monster focus, PhantomData data, long now, int step, boolean pathChecked, int trigger, int maxSteps)
 	{
 		if ((now < data.nextKiteAt) || (mage.calculateDistance2D(focus) > trigger) || (focus.getTarget() != mage))
 		{
@@ -875,7 +912,7 @@ final class PhantomHunterDriver
 			data.kiteOid = focus.getObjectId();
 			data.kiteSteps = 0;
 		}
-		if (data.kiteSteps >= KITE_MAX_STEPS)
+		if (data.kiteSteps >= maxSteps)
 		{
 			return false; // stand and cast: it has been given its room
 		}
@@ -1255,6 +1292,10 @@ final class PhantomHunterDriver
 				{
 					continue; // Olympiad nobles, buddies, recruited party members and traveling living bots are not part of the hunt/deconflict
 				}
+				if ((data.livingRaidPhase != 0) && raidLead(phantom, data, now))
+				{
+					continue; // the leader of a live raid party (HotRaids): it holds at the boss or fights it, never hunts the spot
+				}
 				if ((data.play != null) && PhantomClassRecovery.tick(phantom, data.play,
 					FakePlayersConfig.PHANTOM_COMBAT_CONTROLLER && (data.huntPauseUntil == 0) && (data.pvpTargetOid == 0) && !phantom.isInCombat() && !hasLiveMonsterTarget(phantom) && !isMonsterNear(phantom)))
 				{
@@ -1487,6 +1528,17 @@ final class PhantomHunterDriver
 				// FPC-731: a V2 caster out of MP takes no target here; the mage tick backs it off and, still hit after a few steps, fights back
 				// itself (FPC-710). A target handed here every second undid that retreat and walked it back into the fight.
 				final boolean dryCaster = PhantomHunterV2.on(data) && PhantomHunterV2.dry(phantom, data);
+				if (dryCaster && FakePlayersConfig.PHANTOM_HUNTER_RETALIATE)
+				{
+					// FPC-789: a V2 caster out of MP with a monster on it runs when it is faster (it refused that monster for MP and stood there
+					// until it died: 103 of 490 deaths in the 2026-12-22 log came right after a refusal); a slower one is left to the mage tick.
+					final Monster attacker = nearestAttacker(phantom, owner, null, false);
+					if ((attacker != null) && HotFightRules.outruns(phantom.getStat().getRunSpeed(), attacker.getStat().getRunSpeed()) && _mgr.livingRetreat(phantom, data, now))
+					{
+						HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.RUN, attacker.getName() + ", out of MP");
+						continue;
+					}
+				}
 				Monster mob = (FakePlayersConfig.PHANTOM_HUNTER_RETALIATE && !dryCaster) ? nearestAttacker(phantom, owner, null, false) : null;
 				if ((mob == null) && tryOpenChest(phantom, data))
 				{
@@ -1512,6 +1564,346 @@ final class PhantomHunterDriver
 			{
 				LOGGER.warning(_mgr.getClass().getSimpleName() + ": Assign(pass2) error for " + phantom.getName() + ": " + e.getMessage());
 			}
+		}
+	}
+
+	/** How long a non-tank raid leader waits for its party's tank to take the boss before it hits the boss itself (ms). */
+	private static final long RAID_TANK_WAIT_MS = 20_000L;
+
+	/**
+	 * The leader of a live raid party (HotRaids, {@link org.l2jmobius.gameserver.livingpop.HotRaidParties}). Holding: it stands at the staging point,
+	 * fights back only what attacks it, and rests when hurt or low on MP while nothing is on it. Fighting: the boss is its target (the party AI reads
+	 * the leader's target as the raid to fight); a tank class leader hits it at once, any other waits until a tank of its party has it (at most
+	 * {@link #RAID_TANK_WAIT_MS}) and then joins. A caster only takes the target here: the mage tick moves and casts. 1 s tick.
+	 * @return whether the raid took this tick (false when the boss is gone: the normal hunt takes over, which picks up the drops)
+	 */
+	private boolean raidLead(Player phantom, PhantomData data, long now)
+	{
+		final WorldObject found = World.getInstance().findObject(data.livingRaidBossOid);
+		final Monster boss = ((found instanceof Monster mob) && !mob.isDead()) ? mob : null;
+		if ((data.livingRaidPhase == org.l2jmobius.gameserver.livingpop.HotRaidParties.PHASE_FIGHT) && (boss == null))
+		{
+			return false;
+		}
+		if (data.livingRaidPhase == org.l2jmobius.gameserver.livingpop.HotRaidParties.PHASE_PULL)
+		{
+			return raidPull(phantom, data, boss);
+		}
+		// FPC-794: clearing the aggressive monsters around the boss before the pull. Its oid names the monster: the leader fights it and the party AI
+		// follows the leader's target as in any party fight; once it is dead the leader only fights back what attacks it until the next one is named.
+		final boolean clearing = data.livingRaidPhase == org.l2jmobius.gameserver.livingpop.HotRaidParties.PHASE_CLEAR;
+		setClaimedMob(data, 0);
+		data.huntPauseUntil = 0;
+		Monster onMe = null;
+		for (Monster mob : World.getInstance().getVisibleObjectsInRange(phantom, Monster.class, 900))
+		{
+			if (!mob.isDead() && (mob.getTarget() == phantom) && (mob != boss) && !(mob.isRaid() && !mob.isRaidMinion()) && !isPhantomForbiddenTarget(mob))
+			{
+				onMe = mob;
+				break;
+			}
+		}
+		Monster focus = null;
+		if (data.livingRaidPhase == org.l2jmobius.gameserver.livingpop.HotRaidParties.PHASE_FIGHT)
+		{
+			focus = boss;
+			if (!raidLeaderMayHit(phantom, data, boss, now))
+			{
+				phantom.setTarget(boss); // the party AI's raid target; its tank pulls it
+				if (phantom.isAttackingNow())
+				{
+					phantom.abortAttack();
+				}
+				return true;
+			}
+			if (raidTank(phantom, data, boss, now))
+			{
+				return true;
+			}
+		}
+		else if (clearing && (boss != null) && !boss.isRaid())
+		{
+			focus = boss; // the monster being cleared
+		}
+		else if (onMe != null)
+		{
+			focus = onMe;
+		}
+		if (data.resting)
+		{
+			if (focus == null)
+			{
+				return true; // the supervise tick stands it up once rested
+			}
+			endRest(phantom);
+			data.resting = false;
+		}
+		if (focus == null)
+		{
+			if ((phantom.getTarget() instanceof Monster) && !phantom.isCastingNow())
+			{
+				phantom.setTarget(null);
+			}
+			return true;
+		}
+		if (!phantom.isAutoPlaying())
+		{
+			enableAutoHunt(phantom, data.mage, data);
+		}
+		if (phantom.getTarget() != focus)
+		{
+			phantom.setTarget(focus);
+		}
+		if (!data.mage)
+		{
+			if (!phantom.isAttackingNow() && !phantom.isCastingNow())
+			{
+				phantom.getAI().setIntention(Intention.ATTACK, focus);
+			}
+			tryHunterPlaystyle(phantom, focus, data);
+		}
+		return true;
+	}
+
+	/**
+	 * FPC-826: a tank class leading a live raid keeps the fight as the party's tank does (the party AI's tank routine only runs for the members it
+	 * drives, never for the leader): Ultimate Defense when low with the boss on it, a minion on a party member taunted back, the boss taunted
+	 * whenever it is off the leader (else every 6 s), and its hate kept a margin above the next one (FakePlayerRaidTankHate).
+	 * @return whether it cast this tick (the caller does not swing over it)
+	 */
+	private boolean raidTank(Player phantom, PhantomData data, Monster boss, long now)
+	{
+		if ((boss == null) || (PhantomManager.roleForClass(phantom.getPlayerClass()) != PhantomManager.PartyRole.TANK))
+		{
+			return false;
+		}
+		if (phantom.isCastingNow())
+		{
+			return true;
+		}
+		if (FakePlayersConfig.FAKE_PLAYER_RAID_TANK_HATE && (phantom.calculateDistance2D(boss) <= PhantomPartyManager.RAID_TANK_HATE_RANGE))
+		{
+			final long own = boss.getHating(phantom);
+			if (own > 0)
+			{
+				long second = 0;
+				for (org.l2jmobius.gameserver.model.actor.holders.npc.AggroInfo info : boss.getAggroList().values())
+				{
+					if (info.getAttacker() != phantom)
+					{
+						second = Math.max(second, info.getHate());
+					}
+				}
+				final long wanted = (long) Math.ceil(second * FakePlayersConfig.FAKE_PLAYER_RAID_TANK_HATE_MARGIN);
+				if (wanted > own)
+				{
+					boss.addDamageHate(phantom, 0, wanted - own);
+				}
+			}
+		}
+		final org.l2jmobius.gameserver.model.skill.Skill defense = phantom.getKnownSkill(110); // Ultimate Defense
+		int onMe = 0;
+		for (Monster mob : World.getInstance().getVisibleObjectsInRange(phantom, Monster.class, 600))
+		{
+			if (!mob.isDead() && mob.isRaid() && (mob.getTarget() == phantom))
+			{
+				onMe++;
+			}
+		}
+		// FPC-835: under 30% with a raid mob on it, or under 50% with two or more on it (the party AI's own tank does the same).
+		if ((defense != null) && (onMe > 0) && ((phantom.getCurrentHpPercent() < 30) || ((onMe >= 2) && (phantom.getCurrentHpPercent() < 50))) && !phantom.isSkillDisabled(defense) && (phantom.getCurrentMp() >= defense.getMpConsume()) && !phantom.isAffectedBySkill(defense.getId()))
+		{
+			return phantom.useMagic(defense, false, false);
+		}
+		return raidTaunt(phantom, data, boss, now, true);
+	}
+
+	/**
+	 * The raid leader's taunt (FPC-826, FPC-835): the boss first when it is on someone else (it is the one that kills), else a minion on a party member
+	 * that a taunt reaches, else the boss again every 6 s. A minion out of reach no longer blocks the boss taunt.
+	 * @param minions whether minions may be taunted (not on the drag)
+	 * @return whether it cast
+	 */
+	private boolean raidTaunt(Player phantom, PhantomData data, Monster boss, long now, boolean minions)
+	{
+		if ((now - data.livingRaidTauntAt) < 1500L)
+		{
+			return false;
+		}
+		final org.l2jmobius.gameserver.model.skill.Skill aggression = usableTaunt(phantom, phantom.getKnownSkill(PhantomPartyManager.AGGRESSION_ID));
+		final org.l2jmobius.gameserver.model.skill.Skill aura = usableTaunt(phantom, phantom.getKnownSkill(PhantomPartyManager.AURA_OF_HATE_ID));
+		if ((aggression == null) && (aura == null))
+		{
+			return false;
+		}
+		Monster victim = null;
+		if ((boss.getMostHated() != phantom) && (boss.getTarget() != phantom) && reaches(phantom, boss, aggression, aura))
+		{
+			victim = boss;
+		}
+		if ((victim == null) && minions && phantom.isInParty())
+		{
+			for (Monster mob : World.getInstance().getVisibleObjectsInRange(phantom, Monster.class, 900))
+			{
+				if (!mob.isDead() && mob.isRaidMinion() && (mob.getTarget() instanceof Player hit) && (hit != phantom) && phantom.getParty().containsPlayer(hit) && reaches(phantom, mob, aggression, aura))
+				{
+					victim = mob;
+					break;
+				}
+			}
+		}
+		if ((victim == null) && ((now - data.livingRaidTauntAt) >= PhantomPartyManager.TAUNT_REFRESH_MS) && reaches(phantom, boss, aggression, aura))
+		{
+			victim = boss;
+		}
+		if (victim == null)
+		{
+			return false;
+		}
+		final org.l2jmobius.gameserver.model.skill.Skill taunt = ((aggression != null) && (phantom.calculateDistance2D(victim) <= aggression.getCastRange())) ? aggression : aura;
+		phantom.setTarget(victim);
+		if (phantom.useMagic(taunt, false, false))
+		{
+			data.livingRaidTauntAt = now;
+			return true;
+		}
+		return false;
+	}
+
+	private static org.l2jmobius.gameserver.model.skill.Skill usableTaunt(Player phantom, org.l2jmobius.gameserver.model.skill.Skill skill)
+	{
+		return ((skill != null) && !phantom.isSkillDisabled(skill) && (phantom.getCurrentMp() >= skill.getMpConsume())) ? skill : null;
+	}
+
+	private static boolean reaches(Player phantom, Monster mob, org.l2jmobius.gameserver.model.skill.Skill aggression, org.l2jmobius.gameserver.model.skill.Skill aura)
+	{
+		final double distance = phantom.calculateDistance2D(mob);
+		return ((aggression != null) && (distance <= aggression.getCastRange())) || ((aura != null) && (distance <= aura.getAffectRange()));
+	}
+
+	/**
+	 * FPC-803: the raid leader drags the boss to the party's quiet spot. It hits the boss until the boss is on it, then runs back to the spot and waits
+	 * there; the raid runtime starts the fight once the boss has followed it in.
+	 */
+	private boolean raidPull(Player phantom, PhantomData data, Monster boss)
+	{
+		if (boss == null)
+		{
+			return true; // the raid runtime ends the run
+		}
+		if (data.resting)
+		{
+			endRest(phantom);
+			data.resting = false;
+		}
+		if (phantom.isAutoPlaying())
+		{
+			AutoPlayTaskManager.getInstance().stopAutoPlay(phantom);
+		}
+		// FPC-814: never the first hit on a boss someone outside the party holds; the raid runtime calls the run off.
+		final org.l2jmobius.gameserver.model.actor.Creature hated = boss.getMostHated();
+		final Player holder = (hated == null) ? null : hated.asPlayer();
+		if ((hated != null) && (holder != phantom) && ((holder == null) || !phantom.isInParty() || !phantom.getParty().containsPlayer(holder)))
+		{
+			if (phantom.isAttackingNow())
+			{
+				phantom.abortAttack();
+			}
+			return true;
+		}
+		// FPC-832: the boss turned on a party member during the drag (a healer's heals draw it): taunt it back, no Ultimate Defense here (it roots).
+		if ((boss.getTarget() instanceof Player hit) && (hit != phantom) && phantom.isInParty() && phantom.getParty().containsPlayer(hit) && (PhantomManager.roleForClass(phantom.getPlayerClass()) == PhantomManager.PartyRole.TANK) && raidTaunt(phantom, data, boss, System.currentTimeMillis(), false))
+		{
+			return true;
+		}
+		final Location spot = data.livingRaidPullTo;
+		final boolean onMe = (boss.getMostHated() == phantom) || (boss.getTarget() == phantom);
+		if (!onMe || (spot == null))
+		{
+			if (phantom.getTarget() != boss)
+			{
+				phantom.setTarget(boss);
+			}
+			if (!phantom.isAttackingNow() && !phantom.isCastingNow())
+			{
+				phantom.getAI().setIntention(Intention.ATTACK, boss);
+			}
+			return true;
+		}
+		if (phantom.calculateDistance2D(spot) > RAID_PULL_ARRIVE)
+		{
+			if (phantom.isAttackingNow())
+			{
+				phantom.abortAttack();
+			}
+			phantom.setRunning();
+			if (!phantom.isMoving() || (phantom.getAI().getIntention() != Intention.MOVE_TO))
+			{
+				phantom.getAI().setIntention(Intention.MOVE_TO, spot);
+			}
+			return true;
+		}
+		if (phantom.getTarget() != boss)
+		{
+			phantom.setTarget(boss);
+		}
+		return true;
+	}
+
+	/** FPC-803: a raid leader dragging the boss stops running this close to the quiet spot. */
+	private static final int RAID_PULL_ARRIVE = 120;
+
+	/** @return whether the raid leader may hit the boss now: it is a tank, it has no living tank in its party, the boss is already on the party, or the wait is over */
+	private static boolean raidLeaderMayHit(Player phantom, PhantomData data, Monster boss, long now)
+	{
+		if (PhantomManager.roleForClass(phantom.getPlayerClass()) == PartyRole.TANK)
+		{
+			return true;
+		}
+		final Creature hated = boss.getMostHated();
+		if ((hated != null) && (hated.getParty() != null) && (hated.getParty() == phantom.getParty()))
+		{
+			return true;
+		}
+		if ((now - data.livingRaidSince) >= RAID_TANK_WAIT_MS)
+		{
+			return true;
+		}
+		if (phantom.getParty() != null)
+		{
+			for (Player member : phantom.getParty().getMembers())
+			{
+				if ((member != phantom) && !member.isDead() && (PhantomManager.roleForClass(member.getPlayerClass()) == PartyRole.TANK))
+				{
+					return false; // its tank pulls first
+				}
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * The raid leader's rest at the staging point (supervise, 5 s): sits while nothing is on it and it is hurt or low on MP, stands when full. Fighting
+	 * it never sits.
+	 */
+	void raidRest(Player phantom, PhantomData data)
+	{
+		final boolean holding = data.livingRaidPhase == org.l2jmobius.gameserver.livingpop.HotRaidParties.PHASE_HOLD;
+		final boolean danger = phantom.isInCombat() || isLivingUnderAttack(phantom);
+		if (data.resting)
+		{
+			if (!holding || danger || ((phantom.getCurrentHpPercent() >= 98) && (phantom.getCurrentMpPercent() >= 95)))
+			{
+				endRest(phantom);
+				data.resting = false;
+			}
+			return;
+		}
+		// FPC-838: it sits below the raid's ready line (it sat only under 85% HP or 70% MP, so a leader at 72% MP stood and held up the pull).
+		if (holding && !danger && !phantom.isMoving() && !phantom.isCastingNow() && ((phantom.getCurrentHpPercent() < org.l2jmobius.gameserver.livingpop.HotRaidParties.READY_HP) || (phantom.getCurrentMpPercent() < org.l2jmobius.gameserver.livingpop.HotRaidParties.READY_MP)))
+		{
+			startRest(phantom);
+			data.resting = true;
 		}
 	}
 
@@ -1799,7 +2191,7 @@ final class PhantomHunterDriver
 		for (int i = 0; (i < candidates.size()) && (i < AGGRO_CANDIDATES); i++)
 		{
 			final Monster candidate = candidates.get(i);
-			final List<Monster> pulledMobs = v2 ? joinPulled(candidate, nearby) : aggroPulled(candidate, nearby);
+			final List<Monster> pulledMobs = v2 ? pathPulled(phantom, candidate, nearby, joinPulled(candidate, nearby)) : aggroPulled(candidate, nearby); // FPC-790: and the aggro its walk passes
 			final PhantomHunterV2.Verdict verdict = !v2 ? null : (partyV2 ? PhantomHunterV2.judgeParty(phantom, data, candidate, pulledMobs) : PhantomHunterV2.judge(phantom, data, candidate, pulledMobs));
 			if (verdict != null)
 			{
@@ -1845,6 +2237,12 @@ final class PhantomHunterDriver
 		}
 		if (v2)
 		{
+			if ((bestV2 == null) && (best != null) && restHelps && !partyV2)
+			{
+				// FPC-766: a fight its book judged said "fine once rested": it rests, not a pick of a type the book does not know yet taken the
+				// Classic way (overnight 386 of 794 such refusals were followed by such a pick, and 142 by a death within a minute).
+				best = null;
+			}
 			// Phase 2: a scan that finds a fight restarts its held spot's wait; one that finds only fights it would lose even rested counts
 			// toward leaving the spot.
 			_mgr.phantomHunterV2().scanned(phantom, data, (bestV2 != null) || (best != null), refused && !restHelps, now);
@@ -1965,6 +2363,43 @@ final class PhantomHunterDriver
 			}
 		}
 		return pulled;
+	}
+
+	/** How much further than its aggro range an aggressive monster near a hunter's walk to its pick is counted as joining (FPC-790). */
+	static final int PATH_AGGRO_MARGIN = 100;
+
+	/**
+	 * Hot hunting 2.0 (FPC-790): the aggressive monsters a hunter's walk to {@code target} passes join the fight too. The pick counted only those
+	 * whose aggro covers the target, and in the 2026-12-22 log 64% of the killers were not the monster picked (245 deaths after picks priced 0%).
+	 * One busy with someone else is left out.
+	 * @param pulled the monsters already counted (added to)
+	 * @return {@code pulled}
+	 */
+	public static List<Monster> pathPulled(Player hunter, Monster target, List<Monster> nearby, List<Monster> pulled)
+	{
+		for (Monster other : nearby)
+		{
+			if ((other == target) || pulled.contains(other) || other.isDead() || !other.isAggressive() || (other.getAggroRange() <= 0) || (Math.abs(other.getZ() - hunter.getZ()) >= OTHER_FLOOR_Z))
+			{
+				continue;
+			}
+			if (busyElsewhere(other, hunter))
+			{
+				continue;
+			}
+			if (HotFightRules.segmentDistance(hunter.getX(), hunter.getY(), target.getX(), target.getY(), other.getX(), other.getY()) <= (other.getAggroRange() + PATH_AGGRO_MARGIN))
+			{
+				pulled.add(other);
+			}
+		}
+		return pulled;
+	}
+
+	/** @return whether the monster is fighting someone other than {@code hunter} (it will not turn on the hunter for now) */
+	static boolean busyElsewhere(Monster monster, Player hunter)
+	{
+		final WorldObject busy = monster.getTarget();
+		return monster.isInCombat() && (busy instanceof Creature) && (busy != hunter) && !((Creature) busy).isDead();
 	}
 
 	/** The height gap AttackableAI allows a clan helper (same as its faction call). */

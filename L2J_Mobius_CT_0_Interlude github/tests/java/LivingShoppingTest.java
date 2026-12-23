@@ -1323,6 +1323,28 @@ public class LivingShoppingTest extends LivingTestFixtures
 
 		final List<DropYield.Drop> spoil = List.of(new DropYield.Drop(1, 100, 50, 2, 2));
 		check("spoils count only for a spoiler", near(DropYield.perKill(List.of(), spoil, true, 20, 20, plain, ITEMS).loot(), 100) && near(DropYield.perKill(List.of(), spoil, false, 20, 20, plain, ITEMS).loot(), 0));
+		final DropYield.Items market = new DropYield.Items()
+		{
+			@Override
+			public long sellPrice(int itemId)
+			{
+				return ITEMS.sellPrice(itemId);
+			}
+
+			@Override
+			public long spoilPrice(int itemId)
+			{
+				return ITEMS.sellPrice(itemId) * 3L;
+			}
+
+			@Override
+			public boolean herb(int itemId)
+			{
+				return ITEMS.herb(itemId);
+			}
+		};
+		check("swept items are valued at their spoil price", near(DropYield.perKill(List.of(), spoil, true, 20, 20, plain, market).loot(), 300));
+		check("the same item dropped keeps the shop price", near(DropYield.perKill(List.of(new DropYield.Drop(1, 100, 100, 1, 1)), spoil, true, 20, 20, plain, market).loot(), 100 + 300));
 		check("spoiler classes", LivingSupplies.isSpoiler(53) && LivingSupplies.isSpoiler(54) && LivingSupplies.isSpoiler(55) && LivingSupplies.isSpoiler(117) && !LivingSupplies.isSpoiler(56));
 
 		final DropYield.Yield average = DropYield.average(List.of(new DropYield.Yield(100, 10), new DropYield.Yield(20, 50)), List.of(3, 1));

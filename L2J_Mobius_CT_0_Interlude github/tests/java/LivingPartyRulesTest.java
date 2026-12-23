@@ -132,6 +132,36 @@ public class LivingPartyRulesTest extends LivingTestFixtures
 		check("one free live slot and two joiners: only one is pulled", BotParties.capHotJoins(pick, Set.of(200L), Math.min(BotParties.HOT_PULLS_PER_PASS, 1)).size() == 1);
 		check("a bot that cannot go hot takes no seat in a live party", BotParties.form(liveLed, () -> next[0]++, params, Set.of(200L), id -> id != 42L).stream().map(BotParties.Join::id).toList().equals(List.of(43L)));
 		check("joins into cold parties are not capped", BotParties.capHotJoins(pick, Set.of(), 0).size() == 2);
+		// FPC-853: healers and buffers take their seats first, go where none of their kind sits yet, ask a damage dealer along, and live bots group too.
+		final List<BotParties.Member> seats = List.of(
+			new BotParties.Member(50, 30, "Woods", 300, false, false, true, 0L, true),
+			new BotParties.Member(51, 30, "Woods", 300, true, false, true, 0L, false),
+			new BotParties.Member(52, 31, "Woods", 301, false, false, true, 0L, true),
+			new BotParties.Member(53, 31, "Woods", 0, true, true, true, 0L, false));
+		check("a healer joins the party that has no healer, not the one that has", BotParties.form(seats, () -> next[0]++, params).equals(List.of(new BotParties.Join(53L, 301L))));
+		final List<BotParties.Member> oneSeat = List.of(
+			new BotParties.Member(60, 30, "Woods", 310, false, false, true, 0L, true),
+			new BotParties.Member(61, 30, "Woods", 0, false, true, true, 0L, true),
+			new BotParties.Member(62, 31, "Woods", 0, true, true, true, 0L, false));
+		final BotParties.Params three = new BotParties.Params(true, 5, 2, 3_600_000L, 3L * 3_600_000L, 2, 0.75, 3.0);
+		check("with one seat left the healer takes it before a damage dealer", BotParties.form(oneSeat, () -> next[0]++, three).get(0).equals(new BotParties.Join(62L, 310L)));
+		final long[] ids = { 400L };
+		final List<BotParties.Join> asked = BotParties.form(List.of(
+			new BotParties.Member(70, 30, "Woods", 0, true, true, true, 0L, false),
+			new BotParties.Member(71, 33, "Woods", 0, false, false, true, 0L, true),
+			new BotParties.Member(72, 31, "Woods", 0, false, false, false, 0L, true),
+			new BotParties.Member(73, 30, "Woods", 0, false, false, true, 0L, true, false, true)), () -> ids[0]++, params);
+		check("a lone healer asks a free cold damage dealer of its level along (not a busy or live one)", asked.equals(List.of(new BotParties.Join(70L, 400L), new BotParties.Join(71L, 400L))));
+		final List<BotParties.Join> liveJoins = BotParties.form(List.of(
+			new BotParties.Member(80, 30, "Woods", 0, true, true, true, 0L, false, false, true),
+			new BotParties.Member(81, 31, "Woods", 0, false, true, true, 0L, true, false, false),
+			new BotParties.Member(82, 32, "Woods", 0, false, false, true, 0L, true, false, true)), () -> ids[0]++, params);
+		check("a live healer groups with a live damage dealer, not a cold one", liveJoins.stream().map(BotParties.Join::id).sorted().toList().equals(List.of(80L, 82L)));
+		check("a live bot joins no cold party", BotParties.form(List.of(
+			new BotParties.Member(90, 30, "Woods", 320, false, false, true, 0L, true),
+			new BotParties.Member(91, 30, "Woods", 0, false, true, true, 0L, true, false, true)), () -> ids[0]++, params).isEmpty());
+		check("a live bot's join into a live party is not capped (no spawn)", BotParties.capHotJoins(List.of(new BotParties.Join(91L, 330L), new BotParties.Join(92L, 330L)), Set.of(330L), 0, Set.of(91L)).equals(List.of(new BotParties.Join(91L, 330L))));
+		check("a buffer is a support and goes first", new BotParties.Member(1, 1, "W", 0, false, true, true, 0L, false, true, false).support());
 		// FPC-551: a level 25 party holds 5. With 2 of its 5 resting and left off the ground, a seeker saw 3 and joined, and the size
 		// check put it out again about 35 seconds later, all night long. Resting members hold their seats.
 		final List<BotParties.Member> resting = new ArrayList<>();
@@ -265,6 +295,23 @@ public class LivingPartyRulesTest extends LivingTestFixtures
 			new BotParties.Member(72, 10, "Field", 800, false, false, true),
 			new BotParties.Member(73, 9, "Field", 0, false, true, true)), () -> next[0]++, nine9);
 		check("a seeker does not join a young party that is already full", noSeat.stream().noneMatch(j -> j.party() == 800L));
+
+		// FPC-855: below RealPartyMinLevel bots do not party with each other.
+		final BotParties.Params floor15 = new BotParties.Params(true, 5, 9, 1L, 2L, 2, 0.75, 3.0, 15);
+		check("FPC-855: nine level 9 seekers stay solo under a level 15 floor", BotParties.form(young, () -> next[0]++, floor15).isEmpty());
+		check("FPC-855: a level 14 healer asks no damage dealer along", BotParties.form(List.of(
+			new BotParties.Member(90, 14, "Field", 0, true, true, true),
+			new BotParties.Member(91, 14, "Field", 0, false, false, true)), () -> next[0]++, floor15).isEmpty());
+		check("FPC-855: a level 14 seeker joins no party of level 15 bots", BotParties.form(List.of(
+			new BotParties.Member(92, 15, "Field", 810, false, false, true),
+			new BotParties.Member(93, 16, "Field", 810, false, false, true),
+			new BotParties.Member(94, 14, "Field", 0, false, true, true)), () -> next[0]++, floor15).isEmpty());
+		final List<BotParties.Join> atFloor = BotParties.form(List.of(
+			new BotParties.Member(95, 15, "Field", 0, false, true, true),
+			new BotParties.Member(96, 16, "Field", 0, false, true, true),
+			new BotParties.Member(97, 14, "Field", 0, false, true, true)), () -> next[0]++, floor15);
+		check("FPC-855: level 15 and 16 seekers still pair up, the level 14 one stays out", (atFloor.size() == 2) && atFloor.stream().noneMatch(j -> j.id() == 97L));
+		check("FPC-855: the module default floor is 15", BotParties.Params.defaults().minLevel() == 15);
 
 		// FPC-487: the spill out of crowded newbie grounds is not held back by a party.
 		final ZoneChooser.Situation packed = new ZoneChooser.Situation(6, "Dwarf", home, alpha, 100_000L, Map.of("Home Field", 60), 40);

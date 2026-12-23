@@ -810,14 +810,20 @@ final class LivingPopulationWorldActivities
 			final TravelLeg leg = bot.getLeg();
 			if (ColdLife.FISHING.equals(bot.getActivity()))
 			{
+				_fishRolled.remove(bot.getId());
 				if (!hot && ((leg == null) || (now >= leg.endAt())))
 				{
 					endFishing(bot, now, life, lurePrice); // a hot bot's trip ends in the handoff, which plays it out on its live character
 				}
 				continue;
 			}
+			if (!ColdLife.TO_ZONE.equals(bot.getActivity()))
+			{
+				_fishRolled.remove(bot.getId()); // off the road: its next departure rolls again
+				continue;
+			}
 			// Only a trip that left a town on foot: one that paid a gatekeeper starts at the zone's arrival point, far from any town.
-			if ((_fishPercent <= 0) || !ColdLife.TO_ZONE.equals(bot.getActivity()) || (leg == null) || (bot.getWalkedFrom() == null) || Long.valueOf(leg.startAt()).equals(_fishRolled.get(bot.getId())))
+			if ((_fishPercent <= 0) || (leg == null) || (bot.getWalkedFrom() == null) || HandoffPolicy.fishingRolled(_fishRolled.get(bot.getId()), leg.startAt(), hot))
 			{
 				continue;
 			}
@@ -828,8 +834,12 @@ final class LivingPopulationWorldActivities
 			{
 				continue; // (a trip that would be mostly game night catches little with the bots' ordinary lure: it hunts instead)
 			}
-			final FishingSpots.Spot spot = FishingSpots.near(town.arrival().x(), town.arrival().y(), FISH_SPOT_RANGE);
-			final ZoneCatalog.Point at = (spot == null) ? town.arrival() : new ZoneCatalog.Point(spot.x(), spot.y(), spot.z());
+			final FishingSpots.Spot spot = FishingSpots.forTown(town.arrival(), FISH_SPOT_RANGE);
+			if (spot == null)
+			{
+				continue; // FPC-799, FPC-861: no water to fish near this town that it can walk to: it hunts (a hot bot sent to the town's arrival point stood there the whole trip with no rod)
+			}
+			final ZoneCatalog.Point at = new ZoneCatalog.Point(spot.x(), spot.y(), spot.z());
 			synchronized (bot)
 			{
 				if (!ColdLife.TO_ZONE.equals(bot.getActivity()) || (hot && _host.handoff().isPartied(bot.getId())))

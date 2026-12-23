@@ -164,9 +164,9 @@ final class PhantomPvpDriver
 					resetSpotObservation(data);
 				}
 			}
-			if (data.olympian || data.autopilot || phantom.isInOlympiadMode())
+			if (data.olympian || data.autopilot || phantom.isInOlympiadMode() || (data.livingRaidPhase != 0))
 			{
-				continue; // an Olympiad noble fights only in its matches, driven by serviceOlympian; an autopilot never starts PvP
+				continue; // an Olympiad noble fights only in its matches, driven by serviceOlympian; an autopilot never starts PvP; a live raid's leader fights its boss
 			}
 			try
 			{
@@ -282,6 +282,11 @@ final class PhantomPvpDriver
 				// a per-consideration roll, cooldowns, level band, newbie protection, peace zones, and clan/ally
 				// membership all gate it, so reacting is occasional and never touches a friendly target.
 				reactToFlagged(phantom, data, now);
+				// Phase 4: an aggressor field phantom may, rarely, start on a white player (or phantom) in the open field.
+				if (data.pvpTargetOid == 0)
+				{
+					considerGank(phantom, data, now);
+				}
 				if (data.pvpTargetOid == 0)
 				{
 					_mgr.spotDefense(phantom, data, now);
@@ -407,9 +412,9 @@ final class PhantomPvpDriver
 		{
 			return null; // includes the phantom-versus-phantom gate: ignore a phantom attacker when that is disabled
 		}
-		if ((phantom.calculateDistance2D(attacker) > PVP_DANGER_RANGE) || !attacker.isAutoAttackable(phantom))
+		if ((phantom.calculateDistance2D(attacker) > PVP_DANGER_RANGE) || !(attacker.isAutoAttackable(phantom) || (phantom.isCursedWeaponEquipped() && bearerMayAttack(phantom, attacker))))
 		{
-			return null;
+			return null; // a cursed weapon's bearer hits back at anyone it may attack, flagged or not (FPC-829)
 		}
 		return attacker;
 	}
@@ -487,9 +492,100 @@ final class PhantomPvpDriver
 	}
 
 	/**
-	 * Zariche and Akamanah draw every field hunter: a bearer in sight is attacked whatever the reaction roll, cooldown
+	 * Phase 4 open-world ganking: an idle aggressor field phantom occasionally starts PvP on an unflagged (white) target near
+	 * it, out of town and no-PvP zones. Rare (a roll per consideration and a long per-phantom cooldown whether it attacks or
+	 * not), never on the same target twice in a while (a per-target cooldown shared by every phantom), never on a newbie or a
+	 * target under the protection floor, and only inside a fair level band, so a fight it starts is one it can lose. A phantom
+	 * target counts only with phantom-versus-phantom on, and only when it is idle (no fight, duel, party or helper role), so
+	 * the field never chains into a brawl. The kill follows the server's own rules: the ganker turns red, and red phantoms
+	 * draw the reactions of Phase 2. Living-population bots keep their own player-killer rules and never gank here.
+	 */
+	private void considerGank(Player phantom, PhantomData data, long now)
+	{
+		if (!PhantomPvpManager.mayGank(PhantomPvpManager.openWorldGankEnabled(), data.aggressor, data.livingBotId > 0, data.recruited || data.role.isBuddy() || (data.friendOwnerId != 0) || data.autopilot) || (now < data.nextGankAt))
+		{
+			return;
+		}
+		if (data.resting || phantom.isInParty() || phantom.isInDuel() || phantom.isInOlympiadMode() || (phantom.getInstanceId() != 0) || (phantom.getKarma() > 0) || phantom.isInsideZone(ZoneId.PEACE) || phantom.isInsideZone(ZoneId.NO_PVP) || data.olympian || data.encounterActor || data.teamFighter || data.arenaDuelist)
+		{
+			data.nextGankAt = now + PVP_REACT_SCAN_INTERVAL_MS;
+			return;
+		}
+		final Player target = gankTarget(phantom, now);
+		if (target == null)
+		{
+			data.nextGankAt = now + PVP_REACT_SCAN_INTERVAL_MS; // nobody fair nearby; look again shortly
+			return;
+		}
+		data.nextGankAt = now + (Math.max(1, FakePlayersConfig.PHANTOM_PVP_GANK_COOLDOWN_MINUTES) * 60_000L); // decided either way: a long wait
+		if (!PhantomPvpManager.rollGank())
+		{
+			return;
+		}
+		_mgr._gankTargetCooldownUntil.put(target.getObjectId(), now + (Math.max(1, FakePlayersConfig.PHANTOM_PVP_GANK_TARGET_COOLDOWN_MINUTES) * 60_000L));
+		_mgr._pvpVictimCooldownUntil.put(target.getObjectId(), now + (FakePlayersConfig.PHANTOM_PVP_ENGAGE_COOLDOWN_SECONDS * 1000L)); // no dogpile
+		beginPvp(phantom, data, target, now);
+	}
+
+	/** @return the nearest white player or idle phantom a ganker may start on, or {@code null} */
+	private Player gankTarget(Player phantom, long now)
+	{
+		Player best = null;
+		double bestDistance = Double.MAX_VALUE;
+		for (Player p : World.getInstance().getVisibleObjectsInRange(phantom, Player.class, PVP_DANGER_RANGE))
+		{
+			if (!validPvpOpponent(phantom, p) || p.isDead() || p.isGM() || p.isNewbie() || (p.getPvpFlag() != 0) || (p.getKarma() > 0) || p.isInDuel() || p.isInOlympiadMode() || (p.getInstanceId() != 0) || p.isInsideZone(ZoneId.PEACE) || p.isInsideZone(ZoneId.NO_PVP) || sameClanOrAlly(phantom, p))
+			{
+				continue; // flagged and red targets are Phase 2's; never a newbie, a duel, an event or a clanmate
+			}
+			if (!PhantomPvpManager.gankLevelOk(phantom.getLevel(), p.getLevel(), FakePlayersConfig.PHANTOM_PVP_GANK_MIN_TARGET_LEVEL, FakePlayersConfig.PHANTOM_PVP_MAX_LEVEL_GAP_ABOVE_PLAYER, FakePlayersConfig.PHANTOM_PVP_GANK_MAX_LEVELS_BELOW_TARGET))
+			{
+				continue;
+			}
+			final PhantomData other = _mgr._phantoms.get(p.getObjectId());
+			if ((other != null) && ((other.pvpTargetOid != 0) || other.recruited || other.role.isBuddy() || (other.friendOwnerId != 0) || other.autopilot || other.olympian || other.encounterActor || other.teamFighter || other.arenaDuelist || p.isInParty()))
+			{
+				continue; // a phantom target must be idle and on its own: no chain into a running fight, never a player's ally
+			}
+			if ((_mgr.livingBotIdOf(p) > 0) && !LivingPopulationManager.getInstance().pvpFree(_mgr.livingBotIdOf(p)))
+			{
+				continue; // a living bot the living rules keep out of fights right now
+			}
+			if (cooling(_mgr._gankTargetCooldownUntil, p.getObjectId(), now) || cooling(_mgr._pvpVictimCooldownUntil, p.getObjectId(), now))
+			{
+				continue;
+			}
+			final double distance = phantom.calculateDistance2D(p);
+			if (distance < bestDistance)
+			{
+				bestDistance = distance;
+				best = p;
+			}
+		}
+		return best;
+	}
+
+	/** @return whether the target is still inside a cooldown in that map (a stale entry is pruned) */
+	private static boolean cooling(Map<Integer, Long> cooldowns, int objectId, long now)
+	{
+		final Long until = cooldowns.get(objectId);
+		if (until == null)
+		{
+			return false;
+		}
+		if (now < until)
+		{
+			return true;
+		}
+		cooldowns.remove(objectId, until);
+		return false;
+	}
+
+	/**
+	 * Zariche and Akamanah draw every field hunter above level 20: a bearer in sight is attacked whatever the reaction roll, cooldown
 	 * or level gap (it is fair game for all), and a dropped one within reach is walked to and taken up. A bot already
-	 * holding one leaves both alone.
+	 * holding one leaves both alone. A bot of level 20 or below never goes for the bearer: the stock rule (PlayableAI) refuses its every
+	 * swing, so it stood still beside the bearer (FPC-829).
 	 * @return {@code true} when it is busy with a cursed weapon this tick
 	 */
 	private boolean seekCursed(Player phantom, PhantomData data, long now)
@@ -500,7 +596,7 @@ final class PhantomPvpDriver
 		}
 		for (Player p : World.getInstance().getVisibleObjectsInRange(phantom, Player.class, PVP_DANGER_RANGE))
 		{
-			if (p.isCursedWeaponEquipped() && !p.isDead() && validPvpOpponent(phantom, p) && !p.isInsideZone(ZoneId.PEACE) && p.isAutoAttackable(phantom))
+			if (p.isCursedWeaponEquipped() && (phantom.getLevel() > 20) && !p.isDead() && validPvpOpponent(phantom, p) && !p.isInsideZone(ZoneId.PEACE) && p.isAutoAttackable(phantom))
 			{
 				beginPvp(phantom, data, p, now);
 				return true;
@@ -1376,6 +1472,120 @@ final class PhantomPvpDriver
 		return null;
 	}
 
+	/** How much further than its aggro range an aggressive monster must be from where a living bot sits (FPC-791). */
+	private static final int REST_AGGRO_MARGIN = 200;
+	/** How long a living bot waits for a safe place to sit before it sits where it is anyway (FPC-791). */
+	private static final long REST_AWAY_GIVE_UP_MS = 20_000L;
+	/** How far it steps to find a safe place to sit. */
+	private static final int[] REST_AWAY_STEPS = {400, 700, 1000};
+
+	/**
+	 * Hot hunting 2.0 (FPC-791): before a living bot sits it checks for aggressive monsters near it. Sitting inside one's aggro range (plus a
+	 * margin, for its walk) only waits for the hit, so it first moves to a spot near by that is clear of them; with none in reach it stands and
+	 * waits (its potions and normal regen still work) and sits where it is after {@link #REST_AWAY_GIVE_UP_MS}.
+	 * @return {@code true} while it must not sit here yet (moving away or waiting)
+	 */
+	boolean livingRestAway(Player phantom, PhantomData data, long now)
+	{
+		final List<Monster> monsters = World.getInstance().getVisibleObjectsInRange(phantom, Monster.class, LIVING_ATTACKER_RANGE);
+		if (!restUnsafe(phantom, phantom.getX(), phantom.getY(), monsters))
+		{
+			data.restAwaySince = 0;
+			return false;
+		}
+		if ((data.restAwaySince == 0) || ((now - data.restAwaySince) > (3 * REST_AWAY_GIVE_UP_MS)))
+		{
+			data.restAwaySince = now; // a new wish to sit (an old wait it gave up on or outgrew does not count)
+		}
+		else if ((now - data.restAwaySince) >= REST_AWAY_GIVE_UP_MS)
+		{
+			data.restAwaySince = 0;
+			return false; // nowhere safe near: it sits here rather than not at all
+		}
+		if (phantom.isMoving())
+		{
+			return true;
+		}
+		final Location spot = safeRestStep(phantom, monsters);
+		if (spot != null)
+		{
+			phantom.setTarget(null);
+			phantom.setRunning();
+			phantom.getAI().setIntention(Intention.MOVE_TO, spot);
+		}
+		if (now >= data.restAwayNoteAt)
+		{
+			data.restAwayNoteAt = now + 30_000L;
+			HotDecisionLog.note(phantom.getName(), phantom.getLevel(), HotDecisionLog.Event.REST_AWAY, (spot != null) ? "aggressive monster near, moves off before it sits" : "aggressive monster near and no safe place in reach, waits standing");
+		}
+		return true;
+	}
+
+	/** @return whether an aggressive monster not busy with someone else would reach a bot sitting at x, y (or a monster is already on it) */
+	private static boolean restUnsafe(Player phantom, int x, int y, List<Monster> monsters)
+	{
+		for (Monster monster : monsters)
+		{
+			if (monster.isDead() || (Math.abs(monster.getZ() - phantom.getZ()) > PhantomHunterDriver.OTHER_FLOOR_Z))
+			{
+				continue;
+			}
+			if (monster.getTarget() == phantom)
+			{
+				return true;
+			}
+			if (!monster.isAggressive() || (monster.getAggroRange() <= 0) || PhantomHunterDriver.busyElsewhere(monster, phantom))
+			{
+				continue;
+			}
+			if (Math.hypot(monster.getX() - x, monster.getY() - y) < (monster.getAggroRange() + REST_AGGRO_MARGIN))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** @return a reachable spot near by where no aggressive monster would reach it sitting and whose walk passes none, or {@code null} */
+	private Location safeRestStep(Player phantom, List<Monster> monsters)
+	{
+		final double away = trainHeading(phantom, false).angle(); // away from what is on it, if anything; else any way
+		for (int step : REST_AWAY_STEPS)
+		{
+			for (int i = 0; i < 8; i++)
+			{
+				final double angle = away + ((i % 2) == 0 ? 1 : -1) * ((i + 1) / 2) * (Math.PI / 4);
+				final Location end = GeoEngine.getInstance().getValidLocation(phantom, new Location(phantom.getX() + (int) (Math.cos(angle) * step), phantom.getY() + (int) (Math.sin(angle) * step), phantom.getZ()));
+				if ((Math.hypot(end.getX() - phantom.getX(), end.getY() - phantom.getY()) < (step / 2)) || !GeoEngine.getInstance().canMoveToTarget(phantom.getX(), phantom.getY(), phantom.getZ(), end.getX(), end.getY(), end.getZ(), phantom.getInstanceId()))
+				{
+					continue;
+				}
+				if (restUnsafe(phantom, end.getX(), end.getY(), monsters))
+				{
+					continue;
+				}
+				boolean passes = false;
+				for (Monster monster : monsters)
+				{
+					if (!monster.isDead() && monster.isAggressive() && (monster.getAggroRange() > 0) && (monster.getTarget() != phantom) && !PhantomHunterDriver.busyElsewhere(monster, phantom) && (Math.abs(monster.getZ() - phantom.getZ()) <= PhantomHunterDriver.OTHER_FLOOR_Z))
+					{
+						final double from = Math.hypot(monster.getX() - phantom.getX(), monster.getY() - phantom.getY());
+						if ((from >= (monster.getAggroRange() + RUN_AGGRO_MARGIN)) && (HotFightRules.segmentDistance(phantom.getX(), phantom.getY(), end.getX(), end.getY(), monster.getX(), monster.getY()) < (monster.getAggroRange() + RUN_AGGRO_MARGIN)))
+						{
+							passes = true; // the walk there would pull one it is not inside the range of yet
+							break;
+						}
+					}
+				}
+				if (!passes)
+				{
+					return end;
+				}
+			}
+		}
+		return null;
+	}
+
 	/** @return whether a way out is clear of real players for a run */
 	boolean livingMayRun(Player phantom)
 	{
@@ -1551,7 +1761,7 @@ final class PhantomPvpDriver
 		}
 		final Player target = resolvePvpTarget(data);
 		// A living bot never turns flagged or a player killer from a fight with a real player or a field phantom: once the player is no longer legal to attack (the flag ran out) it stops.
-		final boolean illegal = (target != null) && PhantomPvpManager.livingFightIllegal(data.livingBotId > 0, _mgr.livingBotIdOf(target) > 0, target.isAutoAttackable(phantom));
+		final boolean illegal = (target != null) && PhantomPvpManager.livingFightIllegal(data.livingBotId > 0, phantom.isCursedWeaponEquipped(), _mgr.livingBotIdOf(target) > 0, target.isAutoAttackable(phantom));
 		final boolean gone = (target == null) || illegal || target.isDead() || target.isInsideZone(ZoneId.PEACE) || (phantom.calculateDistance2D(target) > PVP_LEASH_RANGE);
 		if ((now >= data.pvpUntil) || gone || warOver(phantom, data, target))
 		{

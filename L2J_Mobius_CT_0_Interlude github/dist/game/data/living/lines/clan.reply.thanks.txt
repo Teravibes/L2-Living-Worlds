@@ -1,0 +1,21 @@
+# lines/clan.reply.thanks.txt (a clan mate answers a player's thanks in clan chat; blanks: {player})
+warm | np {player} :)
+warm | anytime!
+warm | of course, thats what clan is for
+warm | np, happy to help
+warm | glad it helped
+quiet | np
+quiet | yw
+quiet | sure
+quiet | np {player}
+quiet | anytime
+blunt | np, whatever
+blunt | yeah yeah
+blunt | you owe me one lol
+blunt | dont mention it
+blunt | sure thing
+polite | you're welcome {player}
+polite | no problem at all
+polite | happy to help
+polite | any time {player}
+polite | my pleasure

@@ -31,6 +31,9 @@ import org.l2jmobius.gameserver.network.ServerPackets;
  */
 public class ListPartyWating extends ServerPacket
 {
+	/** Rooms per page: the Interlude client copies room titles and leader names into stack tables of 20 rows and never checks the count, so a 21st room crashes it (FPC-854). */
+	public static final int ROOMS_PER_PAGE = 20;
+	
 	private final Player _player;
 	private final int _loc;
 	private final int _lim;
@@ -70,20 +73,16 @@ public class ListPartyWating extends ServerPacket
 			_rooms.add(room);
 		}
 		
-		final int size = _rooms.size();
+		// The full list stays in _rooms (the Classic codec pages it itself); only the asked page goes on the wire.
+		final int page = Math.max(1, _page);
+		final int start = (int) Math.min((long) (page - 1) * ROOMS_PER_PAGE, _rooms.size());
+		final int end = Math.min(start + ROOMS_PER_PAGE, _rooms.size());
+		final List<PartyMatchRoom> shown = _rooms.subList(start, end);
 		
 		ServerPackets.PARTY_MATCH_LIST.writeId(this, buffer);
-		if (size > 0)
-		{
-			buffer.writeInt(1);
-		}
-		else
-		{
-			buffer.writeInt(0);
-		}
-		
-		buffer.writeInt(_rooms.size());
-		for (PartyMatchRoom room : _rooms)
+		buffer.writeInt(shown.isEmpty() ? 0 : 1);
+		buffer.writeInt(shown.size());
+		for (PartyMatchRoom room : shown)
 		{
 			buffer.writeInt(room.getId());
 			buffer.writeString(room.getTitle());

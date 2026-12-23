@@ -58,6 +58,7 @@ public class FakePlayersConfig
 	public static int FAKE_PLAYER_RAID_HUMAN_TANK_GRACE;
 	public static boolean FAKE_PLAYER_ALLIED_RETAIL_CHANNEL;
 	public static boolean FAKE_PLAYER_RECRUIT_TOWN_ONLY;
+	public static boolean FAKE_PLAYER_SHOUT_RECRUIT = true;
 	public static int FAKE_PLAYER_RECRUIT_ENCHANT_CHANCE;
 	public static int FAKE_PLAYER_RECRUIT_ENCHANT_MIN;
 	public static int FAKE_PLAYER_RECRUIT_ENCHANT_MAX;
@@ -95,6 +96,11 @@ public class FakePlayersConfig
 	public static boolean PHANTOM_PVP_PARTY_DEFENSE;
 	public static boolean PHANTOM_PVP_BETWEEN_PHANTOMS;
 	public static boolean PHANTOM_PVP_OPEN_WORLD_GANK;
+	public static int PHANTOM_PVP_GANK_CHANCE_PERCENT;
+	public static int PHANTOM_PVP_GANK_COOLDOWN_MINUTES;
+	public static int PHANTOM_PVP_GANK_TARGET_COOLDOWN_MINUTES;
+	public static int PHANTOM_PVP_GANK_MIN_TARGET_LEVEL;
+	public static int PHANTOM_PVP_GANK_MAX_LEVELS_BELOW_TARGET;
 	public static boolean PHANTOM_PVP_DEATH_DROPS;
 	public static int PHANTOM_PVP_MAX_LEVEL_GAP_ABOVE_PLAYER;
 	public static int PHANTOM_PVP_AGGRESSOR_PERCENT;
@@ -170,6 +176,7 @@ public class FakePlayersConfig
 		FAKE_PLAYER_RAID_HUMAN_TANK_GRACE = Math.max(0, config.getInt("FakePlayerRaidHumanTankGraceSeconds", 5));
 		FAKE_PLAYER_ALLIED_RETAIL_CHANNEL = config.getBoolean("FakePlayerAlliedRetailChannel", false);
 		FAKE_PLAYER_RECRUIT_TOWN_ONLY = config.getBoolean("FakePlayerRecruitTownOnly", false);
+		FAKE_PLAYER_SHOUT_RECRUIT = config.getBoolean("FakePlayerShoutRecruit", true);
 		FAKE_PLAYER_RECRUIT_ENCHANT_CHANCE = config.getInt("FakePlayerRecruitEnchantChance", 65);
 		FAKE_PLAYER_RECRUIT_ENCHANT_MIN = config.getInt("FakePlayerRecruitEnchantMin", 3);
 		FAKE_PLAYER_RECRUIT_ENCHANT_MAX = config.getInt("FakePlayerRecruitEnchantMax", 6);
@@ -204,6 +211,11 @@ public class FakePlayersConfig
 		PHANTOM_PVP_PARTY_DEFENSE = config.getBoolean("PhantomPvpPartyDefense", true);
 		PHANTOM_PVP_BETWEEN_PHANTOMS = config.getBoolean("PhantomPvpBetweenPhantoms", true);
 		PHANTOM_PVP_OPEN_WORLD_GANK = config.getBoolean("PhantomPvpOpenWorldGank", false);
+		PHANTOM_PVP_GANK_CHANCE_PERCENT = config.getInt("PhantomPvpGankChancePercent", 10);
+		PHANTOM_PVP_GANK_COOLDOWN_MINUTES = config.getInt("PhantomPvpGankCooldownMinutes", 30);
+		PHANTOM_PVP_GANK_TARGET_COOLDOWN_MINUTES = config.getInt("PhantomPvpGankTargetCooldownMinutes", 60);
+		PHANTOM_PVP_GANK_MIN_TARGET_LEVEL = config.getInt("PhantomPvpGankMinTargetLevel", 20);
+		PHANTOM_PVP_GANK_MAX_LEVELS_BELOW_TARGET = config.getInt("PhantomPvpGankMaxLevelsBelowTarget", 5);
 		PHANTOM_PVP_DEATH_DROPS = config.getBoolean("PhantomPvpDeathDrops", true);
 		PHANTOM_PVP_MAX_LEVEL_GAP_ABOVE_PLAYER = config.getInt("PhantomPvpMaxLevelGapAbovePlayer", 6);
 		PHANTOM_PVP_AGGRESSOR_PERCENT = config.getInt("PhantomPvpAggressorPercent", 15);

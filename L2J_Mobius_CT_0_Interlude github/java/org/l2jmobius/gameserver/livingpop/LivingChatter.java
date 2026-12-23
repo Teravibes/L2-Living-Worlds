@@ -412,7 +412,7 @@ public final class LivingChatter
 	}
 
 	/** A bot this many levels from the level a player asks for counts as fitting. */
-	public static final int GROUP_LEVEL_FIT = 3;
+	public static final int GROUP_LEVEL_FIT = 5; // 3 before FPC-775, the same as PartySeekRules.SEEK_LEVEL_FIT
 
 	private static final Pattern LEVEL_ASK = Pattern.compile("\\b(?:any|anyone|any1|anybody|who|who'?s|whos|someone|somebody)\\b[^.!]{0,25}?\\b(?:lvl|level|lv)?\\s*(\\d{1,2})\\s*\\+?(?=\\W|$)", Pattern.CASE_INSENSITIVE);
 	private static final Pattern GROUP_WORDS = Pattern.compile("\\b(?:pt|party|group|grp|duo|trio|hunt|hunting|grind|grinding|exp|xp|lvl up|level up|join|around|here|online|on|up|free|playing)\\b", Pattern.CASE_INSENSITIVE);

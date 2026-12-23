@@ -69,6 +69,8 @@ final class LivingPopulationColdResolver
 		boolean hotPartyPulls();
 		Map<Long, Long> inviteRollAt();
 		Map<String, Double> killMoney();
+		/** @return the town stock and its prices (swept items are valued at what the economy pays for them), null before it loads */
+		ColdLife.Storage storage();
 		boolean partyHealers();
 		Map<Long, List<ColdBot>> partyMembers();
 		boolean partyOn();
@@ -89,6 +91,7 @@ final class LivingPopulationColdResolver
 		String gearNames(Map<LivingGear.Slot, Integer> gear);
 		String ground(String zone);
 		void offerPartyToNearbyPlayer(ColdBot bot);
+		void answerPartySeekers();
 		double potionCeilingOf(ColdBot bot);
 		double potionFractionOf(ZoneCombat combat, ColdBot bot, int level, long huntedMs);
 		List<SkillPlanner.Entry> skillTree(int classId);
@@ -1530,7 +1533,11 @@ final class LivingPopulationColdResolver
 		final ZoneCombat.PartyOutcome outcome = _host.partyOn() ? combat.party(bot.getZone(), bot.getClassId(), level, stats, skills, 1.0, _host.usesBlessed(bot), hash / 1000) : null;
 		bot.setPartyPotionShare(0.0); // the imagined party has a healer
 		final boolean wants;
-		if (healer)
+		if (!_host.realParties().groupsAt(level))
+		{
+			wants = false; // FPC-855: below RealPartyMinLevel a bot hunts alone, with no imagined party and no bot partners (a real player may still invite it)
+		}
+		else if (healer)
 		{
 			wants = true;
 		}
@@ -1601,6 +1608,43 @@ final class LivingPopulationColdResolver
 		final double mobLevel = combat.mobLevel(bot.getZone());
 		final double gap = ZoneCombat.expShare(top, mobLevel) / ZoneCombat.expShare(level, mobLevel); // never 0: a share has no cutoff
 		return new ZoneCombat.PartyOutcome(BotParties.killsPerMinute(rates), Math.max(1e-6, factor), deathsPerHour, BotParties.expShare(level, levels) * gap, 1, null, 1.0 / size, spoils);
+	}
+
+	/** How often the support line is written (real time, FPC-853). */
+	private static final long SUPPORT_LOG_MS = 15L * 60_000L;
+	private long _supportLogAt;
+
+	/**
+	 * Every {@link #SUPPORT_LOG_MS} one line counts the hunting healers and buffers by how they hunt right now (FPC-853): in a real party of bots, live
+	 * alone, cold with the imagined party (a cold bot that wants a group and has none), or cold alone. Sampled each time, so over a run it shows the
+	 * share of their time each way.
+	 */
+	private void logSupports()
+	{
+		final long wall = System.currentTimeMillis();
+		if ((wall - _supportLogAt) < SUPPORT_LOG_MS)
+		{
+			return;
+		}
+		_supportLogAt = wall;
+		final int[][] counts = new int[2][4]; // [healer, buffer][real party, live alone, cold imagined party, cold alone]
+		for (ColdBot bot : _host.bots())
+		{
+			if (!ColdLife.isHunting(bot.getActivity()) || !ZoneCombat.isSupport(bot.getClassId()))
+			{
+				continue;
+			}
+			final int kind = ZoneCombat.isHealer(bot.getClassId()) ? 0 : 1;
+			final boolean liveNow = bot.isHotLock() || _host.handoff().isHot(bot.getId());
+			final int way = ((bot.getParty() != 0L) || _host.handoff().isPartied(bot.getId())) ? 0 : liveNow ? 1 : (bot.wantsParty() && _host.partyOn()) ? 2 : 3;
+			counts[kind][way]++;
+		}
+		LOGGER.info("LivingPopulation: hunting supports: " + supportLine("healers", counts[0]) + "; " + supportLine("buffers", counts[1]) + ".");
+	}
+
+	private static String supportLine(String name, int[] c)
+	{
+		return name + " " + (c[0] + c[1] + c[2] + c[3]) + " (in a real party " + c[0] + ", live alone " + c[1] + ", cold with the imagined party " + c[2] + ", cold alone " + c[3] + ")";
 	}
 
 	static boolean swingsInParty(ColdBot bot)
@@ -1725,6 +1769,10 @@ final class LivingPopulationColdResolver
 				{
 					reason = "joined a player's party";
 				}
+				else if (!params.groupsAt(member.getLevel()))
+				{
+					reason = "it is below level " + params.minLevel() + ", where bots do not party with each other"; // FPC-855: formed before RealPartyMinLevel
+				}
 				else if (holdsCursed(member))
 				{
 					reason = "it bears a cursed weapon"; // picked up while hot (stock kicks it from the game party) or left over
@@ -1794,15 +1842,23 @@ final class LivingPopulationColdResolver
 		{
 			final List<BotParties.Member> candidates = new ArrayList<>();
 			final Map<Long, ColdBot> byId = new HashMap<>();
+			final Set<Long> liveIds = new HashSet<>(); // the live bots that may group now (FPC-853)
 			for (ColdBot bot : _host.bots())
 			{
-				final boolean free = !bot.isHotLock() && ColdLife.isHunting(bot.getActivity()) && !_host.handoff().isPartied(bot.getId()) && !_host.handoff().isHot(bot.getId()) && !holdsCursed(bot) && !_host.avoidsOwnZone(bot, now); // a cursed weapon's bearer cannot group; a bot avoiding the zone it hunts in is leaving it, not grouping there
+				// A live bot hunting on its own groups too (FPC-853): before, only cold bots formed parties, so with most bots live nobody grouped and a
+				// live healer hunted alone. It groups only with live bots or into a live party (BotParties.form), and the game party forms from the rows.
+				final boolean liveBot = (bot.getParty() == 0L) && _host.handoff().mayGroupLive(bot);
+				final boolean free = (liveBot || (!bot.isHotLock() && ColdLife.isHunting(bot.getActivity()) && !_host.handoff().isPartied(bot.getId()) && !_host.handoff().isHot(bot.getId()))) && !holdsCursed(bot) && !_host.avoidsOwnZone(bot, now); // a cursed weapon's bearer cannot group; a bot avoiding the zone it hunts in is leaving it, not grouping there
+				if (liveBot && free)
+				{
+					liveIds.add(bot.getId());
+				}
 				// A party with a live member takes cold joiners too: they are pulled hot beside it (HotColdHandoff step 4). Not a player's party: its recruiting is the player's.
 				// HotPartyPulls off: a party with a live member stays closed to cold bots, as before.
 				final boolean open = (bot.getParty() == 0L) || parties.getOrDefault(bot.getParty(), List.of()).stream().noneMatch(m -> _host.hotPartyPulls() ? _host.handoff().isPartied(m.getId()) : (m.isHotLock() || _host.handoff().isHot(m.getId())));
 				if (open)
 				{
-					candidates.add(new BotParties.Member(bot.getId(), bot.getLevel(), ColdLife.holdsPartySeat(bot.getActivity()) ? _host.ground(bot.getZone()) : null, bot.getParty(), ZoneCombat.isHealer(bot.getClassId()), bot.wantsParty() || _seekers.contains(bot.getId()), free, bot.getClanId(), swingsInParty(bot)));
+					candidates.add(new BotParties.Member(bot.getId(), bot.getLevel(), ColdLife.holdsPartySeat(bot.getActivity()) ? _host.ground(bot.getZone()) : null, bot.getParty(), ZoneCombat.isHealer(bot.getClassId()), bot.wantsParty() || _seekers.contains(bot.getId()) || (liveBot && ZoneCombat.isSupport(bot.getClassId())), free, bot.getClanId(), swingsInParty(bot), ZoneCombat.isPartyBuffer(bot.getClassId()), liveBot || bot.isHotLock() || _host.handoff().isHot(bot.getId())));
 					byId.put(bot.getId(), bot);
 				}
 			}
@@ -1816,10 +1872,10 @@ final class LivingPopulationColdResolver
 			}
 			final int room = _host.handoff().liveRoom();
 			final List<BotParties.Join> joins = BotParties.form(candidates, () -> _nextParty++, params, hotParties, id -> (room > 0) && _host.handoff().canGoHot(byId.get(id), now));
-			for (BotParties.Join join : BotParties.capHotJoins(joins, hotParties, Math.min(BotParties.HOT_PULLS_PER_PASS, room)))
+			for (BotParties.Join join : BotParties.capHotJoins(joins, hotParties, Math.min(BotParties.HOT_PULLS_PER_PASS, room), liveIds))
 			{
 				final ColdBot bot = byId.get(join.id());
-				if (hotParties.contains(join.party()))
+				if (hotParties.contains(join.party()) && !liveIds.contains(bot.getId()))
 				{
 					_host.handoff().markPulled(bot.getId(), now);
 					bot.getDecisions().add(now, null, "Called to a live party in " + bot.getZone() + ": a seat is open there");
@@ -1858,6 +1914,8 @@ final class LivingPopulationColdResolver
 				ThreadPool.execute(() -> _host.offerPartyToNearbyPlayer(bot));
 			}
 		}
+		// Real players' rooms and waiting list entries in the party matching window get answers now and then (FPC-774).
+		_host.answerPartySeekers();
 		// A party formed across two areas of one ground hunts from one area (FPC-576): its cold span runs on 4.0 only with every member in the same zone
 		// (coldParty), and on 2.0 it lost the members' quest kills. The others walk over to the area the party settles on.
 		for (Map.Entry<Long, List<ColdBot>> party : parties.entrySet())
@@ -1879,6 +1937,7 @@ final class LivingPopulationColdResolver
 		}
 		_host.setPartyMembers(live);
 		_host.handoff().setParties(live);
+		logSupports();
 		try
 		{
 			OfflineRecommends.pass(_host.bots(), _host.handoff()); // cold bots recommend cold party partners with the server's own counts
@@ -2465,14 +2524,62 @@ final class LivingPopulationColdResolver
 			return npcId -> 0.0;
 		}
 		final boolean member = ColdLife.isMemberNow(bot);
-		return npcId -> _host.killMoney().computeIfAbsent(npcId + "|" + level + '|' + spoiler + '|' + member + '|' + (_host.gear() != null), key ->
+		final boolean priced = _host.storage() != null; // swept items priced by the town stock once it is loaded
+		return npcId -> _host.killMoney().computeIfAbsent(npcId + "|" + level + '|' + spoiler + '|' + member + '|' + (_host.gear() != null) + '|' + priced, key ->
 		{
 			final NpcTemplate template = NpcData.getInstance().getTemplate(npcId);
 			if (template == null)
 			{
 				return 0.0;
 			}
-			final DropYield.Items plain = dropItems(_host.gear());
+			final DropYield.Items vendor = dropItems(_host.gear());
+			final ColdLife.Storage storage = _host.storage();
+			final DropYield.Items plain = (storage == null) ? vendor : new DropYield.Items()
+			{
+				@Override
+				public long sellPrice(int itemId)
+				{
+					return vendor.sellPrice(itemId);
+				}
+
+				@Override
+				public long spoilPrice(int itemId)
+				{
+					// What the bot is paid for a swept item: the town trader's price, or the market price when hunters list their
+					// own loot and are paid as it sells; never below what a vendor gives.
+					final long base = vendor.sellPrice(itemId);
+					if (base <= 0L)
+					{
+						return base;
+					}
+					final long paid = storage.huntersOwnLoot() ? storage.stockPrice(itemId) : storage.traderPrice(itemId);
+					return Math.max(base, paid);
+				}
+
+				@Override
+				public boolean herb(int itemId)
+				{
+					return vendor.herb(itemId);
+				}
+
+				@Override
+				public boolean carried(int itemId)
+				{
+					return vendor.carried(itemId);
+				}
+
+				@Override
+				public boolean neverDrops(int itemId)
+				{
+					return vendor.neverDrops(itemId);
+				}
+
+				@Override
+				public boolean single(int itemId)
+				{
+					return vendor.single(itemId);
+				}
+			};
 			final ItemTemplate ancient = ItemData.getInstance().getTemplate(SevenSignsRules.ANCIENT_ADENA);
 			final long ancientPrice = (ancient == null) ? 0L : ancient.getReferencePrice();
 			final DropYield.Items items = !member ? plain : new DropYield.Items()
@@ -2482,6 +2589,12 @@ final class LivingPopulationColdResolver
 				{
 					final long stone = SevenSignsRules.stoneSalePrice(itemId, ancientPrice);
 					return (stone >= 0L) ? stone : plain.sellPrice(itemId);
+				}
+
+				@Override
+				public long spoilPrice(int itemId)
+				{
+					return plain.spoilPrice(itemId);
 				}
 
 				@Override

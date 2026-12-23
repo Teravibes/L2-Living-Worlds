@@ -28,6 +28,7 @@ import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.actor.Npc;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.instance.GrandBoss;
+import org.l2jmobius.gameserver.model.groups.Party;
 import org.l2jmobius.gameserver.model.script.Quest;
 import org.l2jmobius.gameserver.model.script.QuestState;
 import org.l2jmobius.gameserver.model.script.Script;
@@ -110,6 +111,27 @@ public class ValakasTeleporters extends Script
 							
 							player.teleToLocation(TELEPORT_INTO_VALAKAS_LAIR.getX() + getRandom(600), TELEPORT_INTO_VALAKAS_LAIR.getY() + getRandom(600), TELEPORT_INTO_VALAKAS_LAIR.getZ());
 							playerCount++;
+							
+							// Living World (FPC-842): the lair zone threw out every character it had not let in, so the party bots that followed
+							// the player (phantoms, living bots, companions: no game client) landed in town and the client kept them as ghosts.
+							// They go in with the player; real players still need their own Floating Stone.
+							final Party party = player.getParty();
+							if (party != null)
+							{
+								for (Player member : party.getMembers())
+								{
+									if ((member != player) && member.isInOfflineMode() && !member.isDead() && (playerCount < 200) && (member.calculateDistance3D(npc) <= 1500))
+									{
+										if (zone != null)
+										{
+											zone.allowPlayerEntry(member, 30);
+										}
+										
+										member.teleToLocation(TELEPORT_INTO_VALAKAS_LAIR.getX() + getRandom(600), TELEPORT_INTO_VALAKAS_LAIR.getY() + getRandom(600), TELEPORT_INTO_VALAKAS_LAIR.getZ());
+										playerCount++;
+									}
+								}
+							}
 							
 							if (status == 0)
 							{

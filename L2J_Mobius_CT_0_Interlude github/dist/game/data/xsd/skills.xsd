@@ -508,6 +508,9 @@
 															<xs:element name="targetType" type="xs:string" />
 															<xs:element name="time" type="xs:unsignedByte" />
 															<xs:element name="isItem" type="xs:boolean" />
+															<xs:element name="chanceDoorLv1" type="xs:string" />
+															<xs:element name="chanceDoorLv2" type="xs:string" />
+															<xs:element name="chanceDoorLv3" type="xs:string" />
 															<xs:element name="CROSSBOW" type="xs:string" />
 															<xs:element name="isCritical" type="xs:boolean" />
 															<xs:element name="allowWeapons" type="xs:string" />

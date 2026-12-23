@@ -237,6 +237,12 @@ SEVEN_SIGNS_KEPT = ("Forest of Mirrors", "Fields of Massacre")
 # reach of the landing (the gatekeeper still drops the bot at the landing and it walks from there).
 RECENTER = {"Wastelands": 12000}
 
+# Grounds walked in from a town instead of their landing (FPC-768): the walk from the nearest gatekeeper landing crosses ground far above the
+# zone's level (Execution Ground from the Tanor Canyon landing: 72 hot bot deaths to level 47-50 monsters in one night) or goes the long way
+# round (Gorgon's Flower Garden from Hardin's Academy: a 99,000 walk for 26,000 straight, stuck at a cliff on the way). The zone keeps its
+# teleports; the town is written as its walkFrom attribute and the bots walk from there (ZoneChooser.cheapest).
+WALK_FROM = {"Execution Ground": "Dion", "Gorgon Flower Garden": "Giran", "Gorgon's Flower Garden": "Giran"}
+
 # Hunting grounds with no gatekeeper destination of their own. Players reach them on foot from a normal gatekeeper destination or a
 # town (the Noblesse list only adds direct hops), so a bot takes that gatekeeper and walks the real distance, as it does from the
 # landing point of any zone. (zone name, destination that gives the center, min level, max level, min z, max z, entry destination)
@@ -1553,7 +1559,7 @@ def main():
             quest_min, quest_last = serve_quests(band_lo, band_hi, mob_level, counts | held_quest_monsters(part, quest_spawns, counts), quest_levels())
             lines.append('\t<zone name="%s" minLevel="%d" maxLevel="%d" mobLevel="%.1f" ground="%s"%s%s>' % (part_name.replace("'", "&apos;"), band_lo, band_hi, mob_level, name.replace("'", "&apos;"),
                          (' description="%s"' % descriptions[i].replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;")) if i in descriptions else "",
-                         ((' questMin="%d"' % quest_min) if quest_min else "") + ((' questLast="%d"' % quest_last) if quest_last else "")))
+                         ((' questMin="%d"' % quest_min) if quest_min else "") + ((' questLast="%d"' % quest_last) if quest_last else "") + ((' walkFrom="%s"' % WALK_FROM[name]) if name in WALK_FROM else "")))
             for town, (x, y, z, fee) in sorted(found, key=lambda f: f[1][3]):
                 lines.append('\t\t<teleport town="%s" x="%d" y="%d" z="%d" fee="%d" />' % (town, x, y, z, fee))
             for x, y, z in spots:

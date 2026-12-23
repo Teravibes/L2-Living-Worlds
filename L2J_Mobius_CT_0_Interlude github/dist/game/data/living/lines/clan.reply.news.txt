@@ -1,0 +1,21 @@
+# lines/clan.reply.news.txt (a clan mate cheers a player's news in clan chat; blanks: {player})
+warm | grats {player}!! :D
+warm | woo nice one {player}
+warm | gratz!! well earned
+warm | yesss grats
+warm | so happy for u {player}
+quiet | gz
+quiet | grats
+quiet | gratz
+quiet | nice
+quiet | gz {player}
+blunt | gz i guess
+blunt | about time lol
+blunt | nice, gz
+blunt | not bad {player}
+blunt | finally lol, gz
+polite | congratulations {player}
+polite | well done {player}
+polite | congrats, nicely done
+polite | that's great news, congrats
+polite | well deserved {player}

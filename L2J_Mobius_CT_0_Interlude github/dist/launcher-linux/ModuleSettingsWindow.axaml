@@ -1,0 +1,47 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="LivingWorld.ModuleSettingsWindow"
+        Title="Module settings" Height="660" Width="720"
+        WindowStartupLocation="CenterOwner" CanResize="False"
+        SystemDecorations="None" Background="Transparent" TransparencyLevelHint="Transparent">
+  <Border CornerRadius="10" Background="#0A1315" BorderBrush="#24C9B98A" BorderThickness="1" ClipToBounds="True">
+    <Grid RowDefinitions="42,Auto,*,Auto">
+      <!-- Title bar -->
+      <Grid x:Name="TitleBar" Grid.Row="0" Background="#0B1517">
+        <TextBlock x:Name="TitleText" Text="Module settings" Margin="18,0,0,0" VerticalAlignment="Center"
+                   Foreground="{StaticResource Gold}" FontSize="13" FontWeight="SemiBold"/>
+      </Grid>
+
+      <!-- File buttons (only when the module has more than one .ini file) and search -->
+      <StackPanel Grid.Row="1" Margin="20,12,20,6">
+        <WrapPanel x:Name="FileBar" Margin="0,0,0,8"/>
+        <TextBox x:Name="SearchBox" Watermark="Search settings and their help text"/>
+        <TextBlock x:Name="FileText" Foreground="{StaticResource InkDim}" FontSize="11" Margin="2,6,0,0"
+                   TextTrimming="CharacterEllipsis"/>
+      </StackPanel>
+
+      <!-- Settings -->
+      <ScrollViewer x:Name="Scroller" Grid.Row="2" VerticalScrollBarVisibility="Auto" Margin="20,0,20,4">
+        <StackPanel>
+          <StackPanel x:Name="SettingList"/>
+          <TextBlock x:Name="EmptyText" Foreground="{StaticResource InkDim}" FontSize="13"
+                     TextWrapping="Wrap" IsVisible="False" Margin="2,10,0,0"/>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- Footer -->
+      <Border Grid.Row="3" Background="#0B1517" BorderBrush="#24C9B98A" BorderThickness="0,1,0,0">
+        <Grid Margin="20,12" ColumnDefinitions="Auto,*,Auto">
+          <Button x:Name="FolderButton" Grid.Column="0" Classes="btn" Content="Open config folder"/>
+          <TextBlock x:Name="StatusText" Grid.Column="1" Margin="14,0,10,0" VerticalAlignment="Center"
+                     Foreground="{StaticResource Gold}" FontSize="12" TextWrapping="Wrap"
+                     Text="Changes apply the next time you start the server."/>
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+            <Button x:Name="CancelButton" Classes="btn" Content="Close"/>
+            <Button x:Name="SaveButton" Classes="btn primary" Content="Save" IsEnabled="False"/>
+          </StackPanel>
+        </Grid>
+      </Border>
+    </Grid>
+  </Border>
+</Window>

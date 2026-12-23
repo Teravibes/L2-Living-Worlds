@@ -557,8 +557,10 @@ Noob shot quests (0.5.14): a living bot below level 20 (not an autopilot row) wi
   to `MaxActiveQuests` (3), only when one of the monsters it needs lives in a zone it can hunt. Gear rewards first,
   then the most adena. A quest done once is never taken again.
 - **Progress.** Each cold hunting stretch rolls the quest items from its kills of the quest's monsters at the
-  script's own chances (its share in a party). A hot bot's quests wait while it plays live. A zone where its quest
-  monsters live is worth `QuestZoneBonusPercent` (25) more to it when it picks where to hunt.
+  script's own chances (its share in a party). A hot bot's quests keep moving while it plays live: each live kill of
+  a quest monster rolls the quest item at the same chances, it still takes and hands in quests on its town visits,
+  and the live character collects the rewards. A quest hunt a live character cannot fight there is played cold, even
+  with `HandoffAllHot` on. A zone where its quest monsters live is worth `QuestZoneBonusPercent` (25) more to it when it picks where to hunt.
 - **Hand-in.** It hands a quest in on its next visit to that quest's town once it has everything, or for a quest paid
   per item once it has the script's hand-in amount. Rewards follow `Rates.ini` (`RateQuestReward*`) as for a player.
   Adena goes to its purse (the ledger's "Quest rewards" flow), potions, shots, arrows and Scrolls of Escape to its

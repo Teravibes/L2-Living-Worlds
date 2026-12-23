@@ -34,8 +34,8 @@ import org.l2jmobius.gameserver.network.SystemMessageId;
 import org.l2jmobius.gameserver.network.serverpackets.NpcHtmlMessage;
 
 /**
- * This class handles following admin commands: - admin|admin1/admin2/admin3/admin4/admin5 = slots for the 5 starting admin menus - gmliston/gmlistoff = includes/excludes active character from /gmlist results - silence = toggles private messages acceptance mode - diet = toggles weight penalty mode -
- * tradeoff = toggles trade acceptance mode - reload = reloads specified component from multisell|skill|npc|htm|item - set/set_menu/set_mod = alters specified server setting - saveolymp = saves olympiad state manually - manualhero = cycles olympiad and calculate new heroes.
+ * This class handles following admin commands: - admin|admin1/admin2/admin3/admin4/admin6/admin7 = slots for the starting admin menus - gmliston/gmlistoff = includes/excludes active character from /gmlist results - silence = toggles private messages acceptance mode - diet = toggles weight penalty mode -
+ * tradeoff = toggles trade acceptance mode - reload = reloads specified component from multisell|skill|npc|htm|item - setconfig = alters specified server setting - saveolymp = saves olympiad state manually - manualhero = cycles olympiad and calculate new heroes.
  * @version $Revision: 1.3.2.1.2.4 $ $Date: 2007/07/28 10:06:06 $
  */
 public class AdminAdmin implements IAdminCommandHandler
@@ -49,7 +49,6 @@ public class AdminAdmin implements IAdminCommandHandler
 		"admin_admin2",
 		"admin_admin3",
 		"admin_admin4",
-		"admin_admin5",
 		"admin_admin6",
 		"admin_admin7",
 		"admin_gmliston",
@@ -57,8 +56,6 @@ public class AdminAdmin implements IAdminCommandHandler
 		"admin_silence",
 		"admin_diet",
 		"admin_tradeoff",
-		"admin_set",
-		"admin_set_mod",
 		"admin_checkolympiad",
 		"admin_saveolymp",
 		"admin_sethero",
@@ -325,10 +322,6 @@ public class AdminAdmin implements IAdminCommandHandler
 				showConfigPage(activeChar);
 			}
 		}
-		else if (command.startsWith("admin_set"))
-		{
-			// nothing
-		}
 		else if (command.startsWith("admin_gmon"))
 		{
 			// nothing
@@ -376,11 +369,6 @@ public class AdminAdmin implements IAdminCommandHandler
 			case 4:
 			{
 				filename = "server";
-				break;
-			}
-			case 5:
-			{
-				filename = "mods";
 				break;
 			}
 			case 6:

@@ -2,14 +2,13 @@ All of the HTM files within this folder will be a part of the admin/GM control
 panel. These are some guidelines about the way they're meant to work and get 
 named. Following them should help both users and maintainers :
 
-1- There are 5 major categories in which the admin panel gets divided. For each 
+1- There are 4 major categories in which the admin panel gets divided. For each 
 major category, there is one file whose name ends with "_menu":
 
 main_menu.htm (classic_menu.htm serves the same purpose in classic mode)
 game_menu.htm
 effects_menu.htm
 server_menu.htm
-mods_menu.htm
 
 2- Any other .htm file within the admin folder or any subfolder but "help", should
 be accessible in some way by means of clicking a link or button.
@@ -17,7 +16,7 @@ be accessible in some way by means of clicking a link or button.
 3- Unless the file is outdated or there are strong reasons on the contrary, every 
 .htm file should have a design coherent with the following style guides:
 
-	a-Buttons linking to the 5 major sections in the upper side of the page.
+	a-Buttons linking to the 4 major sections in the upper side of the page.
 	b-A predominant edit-type widget (I named it QuickBox) with Send and Help buttons.
 		GMs should be able to pass any value or parameter needed by the admin command
 		buttons by means of using this QuickBox.

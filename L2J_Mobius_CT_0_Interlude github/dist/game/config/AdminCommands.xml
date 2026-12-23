@@ -6,7 +6,6 @@
 	<admin command="admin2" description="Open game panel." accessLevel="30" />
 	<admin command="admin3" description="Open effects panel." accessLevel="30" />
 	<admin command="admin4" description="Open server Managment panel." accessLevel="30" />
-	<admin command="admin5" description="Open mods panel." accessLevel="30" />
 	<admin command="admin6" description="Open character menu." accessLevel="30" />
 	<admin command="admin7" description="Open GM menu." accessLevel="30" />
 	<admin command="gmliston" description="Show GM as online." accessLevel="30" />
@@ -14,7 +13,6 @@
 	<admin command="silence" description="Silence mode (block PMs)." accessLevel="100" />
 	<admin command="diet" description="Diet mode (no weight limit)." accessLevel="100" />
 	<admin command="tradeoff" description="Disable trade for character." accessLevel="100" />
-	<admin command="set_mod" description="Modify server configuration parameters." accessLevel="100" />
 	<admin command="checkolympiad" description="Check Olympiad period end and next weekly change." accessLevel="100" />
 	<admin command="saveolymp" description="Save Olympiad nobles points." accessLevel="100" />
 	<admin command="sethero" description="Set player as hero." accessLevel="100" />

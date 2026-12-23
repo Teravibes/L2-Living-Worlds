@@ -780,7 +780,7 @@ public abstract class Inventory extends ItemContainer
 			// Directly drop entire item
 			if (item.getCount() > count)
 			{
-				item.changeCount(process, -count, actor, reference);
+				changeCount(item, process, -count, actor, reference);
 				item.setLastChange(Item.MODIFIED);
 				item.updateDatabase();
 				

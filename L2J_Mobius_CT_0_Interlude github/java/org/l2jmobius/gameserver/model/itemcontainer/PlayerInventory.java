@@ -44,6 +44,7 @@ import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.model.item.enums.ItemLocation;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.item.instance.Item;
+import org.l2jmobius.gameserver.modules.ServerRules;
 import org.l2jmobius.gameserver.model.variables.ItemVariables;
 import org.l2jmobius.gameserver.network.SystemMessageId;
 import org.l2jmobius.gameserver.network.holders.TradeItem;
@@ -771,6 +772,20 @@ public class PlayerInventory extends Inventory
 	protected void addItem(Item item)
 	{
 		super.addItem(item);
+		if (item.getId() == ADENA_ID)
+		{
+			_adena = item; // already the carried adena when a watcher reads it
+			countChanged(item, item.getCount());
+		}
+	}
+	
+	@Override
+	protected void countChanged(Item item, int delta)
+	{
+		if (item.getId() == ADENA_ID)
+		{
+			ServerRules.adenaChanged(_owner, delta);
+		}
 	}
 	
 	/**
@@ -798,7 +813,18 @@ public class PlayerInventory extends Inventory
 			_ancientAdena = null;
 		}
 		
-		return super.removeItem(item);
+		final boolean removed = super.removeItem(item);
+		if (removed && (item.getId() == ADENA_ID))
+		{
+			if (_adena == item)
+			{
+				_adena = null;
+			}
+			
+			countChanged(item, -item.getCount());
+		}
+		
+		return removed;
 	}
 	
 	/**

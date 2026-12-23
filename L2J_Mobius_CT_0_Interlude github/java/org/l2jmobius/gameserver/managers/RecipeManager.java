@@ -389,7 +389,7 @@ public class RecipeManager
 			}
 			
 			// first take adena for manufacture
-			if ((_target != _player) && (_price > 0) && (_target.transferItem(ItemProcessType.TRANSFER, _target.getInventory().getAdenaInstance().getObjectId(), _price, _player.getInventory(), _player) == null)) // customer must pay for services
+			if ((_target != _player) && (_price > 0) && (_target.transferItem(ItemProcessType.FEE, _target.getInventory().getAdenaInstance().getObjectId(), _price, _player.getInventory(), _player) == null)) // customer must pay for services
 			{
 				_target.sendPacket(SystemMessageId.YOU_DO_NOT_HAVE_ENOUGH_ADENA);
 				abort();

@@ -83,9 +83,8 @@ public class UseItem extends ClientPacket
 		}
 		
 		// Jail restriction.
-		if (player.isInsideZone(ZoneId.JAIL))
+		if (jailed(player))
 		{
-			player.sendMessage("You cannot use items while jailed.");
 			return;
 		}
 		
@@ -95,94 +94,14 @@ public class UseItem extends ClientPacket
 			return;
 		}
 		
-		// Pet Collar exclusion. This is handled in SummonItems handler.
-		final boolean isPetCollar = (item.getEtcItem() != null) && (item.getEtcItem().getItemType() == EtcItemType.PET_COLLAR);
-		if ((player.getActiveTradeList() != null) && !isPetCollar)
-		{
-			player.sendPacket(SystemMessageId.YOU_CANNOT_PICK_UP_OR_USE_ITEMS_WHILE_TRADING);
-			return;
-		}
-		
-		if (player.isInStoreMode() && !isPetCollar)
-		{
-			player.sendPacket(SystemMessageId.YOU_MAY_NOT_USE_ITEMS_IN_A_PRIVATE_STORE_OR_PRIVATE_WORK_SHOP);
-			player.sendPacket(ActionFailed.STATIC_PACKET);
-			return;
-		}
-		
-		if (item.getTemplate().getType2() == ItemTemplate.TYPE2_QUEST)
-		{
-			player.sendPacket(SystemMessageId.YOU_CANNOT_USE_QUEST_ITEMS);
-			return;
-		}
-		
-		// No UseItem is allowed while the player is in special conditions
-		if (player.isStunned() || player.isParalyzed() || player.isSleeping() || player.isAfraid() || player.isAlikeDead())
+		if (refuses(player, item))
 		{
 			return;
 		}
 		
 		_itemId = item.getId();
-		
-		// Char cannot use item when dead
-		if (player.isDead() || !player.getInventory().canManipulateWithItemId(_itemId))
-		{
-			final SystemMessage sm = new SystemMessage(SystemMessageId.S1_CANNOT_BE_USED_DUE_TO_UNSUITABLE_TERMS);
-			sm.addItemName(item);
-			player.sendPacket(sm);
-			return;
-		}
-		
-		if (!item.isEquipped() && !item.getTemplate().checkCondition(player, player, true))
-		{
-			return;
-		}
-		
-		if (player.isFishing() && ((_itemId < 6535) || (_itemId > 6540)))
-		{
-			// You cannot do anything else while fishing
-			player.sendPacket(SystemMessageId.YOU_CANNOT_DO_THAT_WHILE_FISHING_3);
-			return;
-		}
-		
-		if (!PlayerConfig.ALT_GAME_KARMA_PLAYER_CAN_TELEPORT && (player.getKarma() > 0))
-		{
-			final SkillHolder[] skills = item.getTemplate().getSkills();
-			if (skills != null)
-			{
-				for (SkillHolder sHolder : skills)
-				{
-					final Skill skill = sHolder.getSkill();
-					if ((skill != null) && skill.hasEffectType(EffectType.TELEPORT))
-					{
-						return;
-					}
-				}
-			}
-		}
-		
-		// If the item has reuse time and it has not passed.
-		// Message from reuse delay must come from item.
 		final int reuseDelay = item.getReuseDelay();
 		final int sharedReuseGroup = item.getSharedReuseGroup();
-		if (reuseDelay > 0)
-		{
-			final long reuse = player.getItemRemainingReuseTime(item.getObjectId());
-			if (reuse > 0)
-			{
-				reuseData(player, item, reuse);
-				sendSharedGroupUpdate(player, sharedReuseGroup, reuse, reuseDelay);
-				return;
-			}
-			
-			final long reuseOnGroup = player.getReuseDelayOnGroup(sharedReuseGroup);
-			if (reuseOnGroup > 0)
-			{
-				reuseData(player, item, reuseOnGroup);
-				sendSharedGroupUpdate(player, sharedReuseGroup, reuseOnGroup, reuseDelay);
-				return;
-			}
-		}
 		
 		player.onActionRequest();
 		
@@ -307,12 +226,124 @@ public class UseItem extends ClientPacket
 			if (handler.onItemUse(player, item, _ctrlPressed) && (reuseDelay > 0))
 			{
 				player.addTimeStampItem(item, reuseDelay);
-				sendSharedGroupUpdate(player, sharedReuseGroup, reuseDelay, reuseDelay);
+				sendSharedGroupUpdate(player, _itemId, sharedReuseGroup, reuseDelay, reuseDelay);
 			}
 		}
 	}
 	
-	private void reuseData(Player player, Item item, long remainingTime)
+	/** The jail refusal of using an item, with its message; {@code ServerRules} asks it too. */
+	public static boolean jailed(Player player)
+	{
+		if (player.isInsideZone(ZoneId.JAIL))
+		{
+			player.sendMessage("You cannot use items while jailed.");
+			return true;
+		}
+		
+		return false;
+	}
+	
+	/**
+	 * The refusals of using this inventory item now, each with its own message; {@code ServerRules} asks them too.
+	 * @param player the user
+	 * @param item an item of the player's inventory
+	 * @return {@code true} when it cannot be used now
+	 */
+	public static boolean refuses(Player player, Item item)
+	{
+		// Pet Collar exclusion. This is handled in SummonItems handler.
+		final boolean isPetCollar = (item.getEtcItem() != null) && (item.getEtcItem().getItemType() == EtcItemType.PET_COLLAR);
+		if ((player.getActiveTradeList() != null) && !isPetCollar)
+		{
+			player.sendPacket(SystemMessageId.YOU_CANNOT_PICK_UP_OR_USE_ITEMS_WHILE_TRADING);
+			return true;
+		}
+		
+		if (player.isInStoreMode() && !isPetCollar)
+		{
+			player.sendPacket(SystemMessageId.YOU_MAY_NOT_USE_ITEMS_IN_A_PRIVATE_STORE_OR_PRIVATE_WORK_SHOP);
+			player.sendPacket(ActionFailed.STATIC_PACKET);
+			return true;
+		}
+		
+		if (item.getTemplate().getType2() == ItemTemplate.TYPE2_QUEST)
+		{
+			player.sendPacket(SystemMessageId.YOU_CANNOT_USE_QUEST_ITEMS);
+			return true;
+		}
+		
+		// No UseItem is allowed while the player is in special conditions
+		if (player.isStunned() || player.isParalyzed() || player.isSleeping() || player.isAfraid() || player.isAlikeDead())
+		{
+			return true;
+		}
+		
+		final int itemId = item.getId();
+		
+		// Char cannot use item when dead
+		if (player.isDead() || !player.getInventory().canManipulateWithItemId(itemId))
+		{
+			final SystemMessage sm = new SystemMessage(SystemMessageId.S1_CANNOT_BE_USED_DUE_TO_UNSUITABLE_TERMS);
+			sm.addItemName(item);
+			player.sendPacket(sm);
+			return true;
+		}
+		
+		if (!item.isEquipped() && !item.getTemplate().checkCondition(player, player, true))
+		{
+			return true;
+		}
+		
+		if (player.isFishing() && ((itemId < 6535) || (itemId > 6540)))
+		{
+			// You cannot do anything else while fishing
+			player.sendPacket(SystemMessageId.YOU_CANNOT_DO_THAT_WHILE_FISHING_3);
+			return true;
+		}
+		
+		if (!PlayerConfig.ALT_GAME_KARMA_PLAYER_CAN_TELEPORT && (player.getKarma() > 0))
+		{
+			final SkillHolder[] skills = item.getTemplate().getSkills();
+			if (skills != null)
+			{
+				for (SkillHolder sHolder : skills)
+				{
+					final Skill skill = sHolder.getSkill();
+					if ((skill != null) && skill.hasEffectType(EffectType.TELEPORT))
+					{
+						return true;
+					}
+				}
+			}
+		}
+		
+		// If the item has reuse time and it has not passed.
+		// Message from reuse delay must come from item.
+		final int reuseDelay = item.getReuseDelay();
+		final int sharedReuseGroup = item.getSharedReuseGroup();
+		if (reuseDelay > 0)
+		{
+			final long reuse = player.getItemRemainingReuseTime(item.getObjectId());
+			if (reuse > 0)
+			{
+				reuseData(player, item, reuse);
+				sendSharedGroupUpdate(player, itemId, sharedReuseGroup, reuse, reuseDelay);
+				return true;
+			}
+			
+			final long reuseOnGroup = player.getReuseDelayOnGroup(sharedReuseGroup);
+			if (reuseOnGroup > 0)
+			{
+				reuseData(player, item, reuseOnGroup);
+				sendSharedGroupUpdate(player, itemId, sharedReuseGroup, reuseOnGroup, reuseDelay);
+				return true;
+			}
+		}
+		
+		return false;
+	}
+	
+	private static void reuseData(Player player, Item item, long remainingTime)
 	{
 		final int hours = (int) (remainingTime / 3600000);
 		final int minutes = (int) (remainingTime % 3600000) / 60000;
@@ -334,11 +365,11 @@ public class UseItem extends ClientPacket
 		player.sendMessage(sm);
 	}
 	
-	private void sendSharedGroupUpdate(Player player, int group, long remaining, int reuse)
+	private static void sendSharedGroupUpdate(Player player, int itemId, int group, long remaining, int reuse)
 	{
 		if (group > 0)
 		{
-			player.sendPacket(new ExUseSharedGroupItem(_itemId, group, remaining, reuse));
+			player.sendPacket(new ExUseSharedGroupItem(itemId, group, remaining, reuse));
 		}
 	}
 }

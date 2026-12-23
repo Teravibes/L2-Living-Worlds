@@ -5,6 +5,9 @@ import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiPredicate;
+import java.util.function.Predicate;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import org.l2jmobius.commons.network.WritableBuffer;
 import org.l2jmobius.gameserver.data.xml.SkillTreeData;
@@ -31,6 +34,8 @@ import static org.l2jmobius.gameserver.network.protocol.classic110.P110Fields.*;
 /** NPC-authorized Interlude learning presented in the Classic trainer windows. */
 public final class P110LearnSkillPackets
 {
+    private static final Logger LOGGER = Logger.getLogger(P110LearnSkillPackets.class.getName());
+
     private P110LearnSkillPackets() { }
 
     /** Optional module hook for trainerless Classic class learning; {id, level}, true when learned. Null = off. */
@@ -40,6 +45,34 @@ public final class P110LearnSkillPackets
     public static void setSkillWindowLearning(BiPredicate<Player, int[]> learn)
     {
         _skillWindowLearn = learn;
+    }
+
+    /** True for a player who learns class skills from the skill window without a trainer. Null = off; when set it replaces the hook above. */
+    private static volatile Predicate<Player> _learnAnywhere;
+
+    public static void setLearnAnywhere(Predicate<Player> anywhere)
+    {
+        _learnAnywhere = anywhere;
+    }
+
+    private static boolean learnsAnywhere(Predicate<Player> anywhere, Player player)
+    {
+        try
+        {
+            return anywhere.test(player);
+        }
+        catch (RuntimeException e)
+        {
+            LOGGER.log(Level.WARNING, "Learn anywhere check failed for " + player, e);
+            return false;
+        }
+    }
+
+    /** Whether this player's skill window offers learning. */
+    private static boolean windowLearning(Player player)
+    {
+        final Predicate<Player> anywhere = _learnAnywhere;
+        return (anywhere != null) ? learnsAnywhere(anywhere, player) : (_skillWindowLearn != null);
     }
 
     /** Rows of the Classic skill window: learnable now plus the next class skills (Zaken getNextAvailableSkills). */
@@ -82,7 +115,7 @@ public final class P110LearnSkillPackets
     /** Called after every skill list send: gives Classic clients the Alt+K Learn tab list while a module is registered. */
     public static void skillListSent(Player player)
     {
-        if ((_skillWindowLearn == null) || !classic(player)) return;
+        if (((_skillWindowLearn == null) && (_learnAnywhere == null)) || !classic(player) || !windowLearning(player)) return;
         player.sendPacket(new WindowList(player, windowRows(player)));
     }
 
@@ -161,13 +194,12 @@ public final class P110LearnSkillPackets
         @Override
         protected void runImpl()
         {
-            if ((_skillWindowLearn == null) || (value(this, "_skillType") != AcquireSkillType.CLASS))
+            final Player player = getPlayer();
+            if ((player == null) || (value(this, "_skillType") != AcquireSkillType.CLASS) || !windowLearning(player))
             {
                 super.runImpl();
                 return;
             }
-            final Player player = getPlayer();
-            if (player == null) return;
             final SkillLearn row = windowRow(player, intValue(this, "_id"), intValue(this, "_level"));
             if (row != null) player.sendPacket(new ClassInfo(player, row));
         }
@@ -214,8 +246,7 @@ public final class P110LearnSkillPackets
                 final AcquireSkillType type = (AcquireSkillType) value(this, "_skillType");
                 if ((trainer == null) || !trainer.isNpc() || (!trainer.canInteract(player) && !player.isGM()))
                 {
-                    final BiPredicate<Player, int[]> window = _skillWindowLearn;
-                    if ((window != null) && (type == AcquireSkillType.CLASS)) window.test(player, new int[]{intValue(this, "_id"), intValue(this, "_level")});
+                    if (type == AcquireSkillType.CLASS) learnWithoutTrainer(player);
                     return;
                 }
                 if ((type == AcquireSkillType.CLASS) || (type == AcquireSkillType.FISHING))
@@ -227,8 +258,7 @@ public final class P110LearnSkillPackets
                         if (!trainer.getTemplate().canTeach(player.getLearningClass()) || trainer.getTemplate().getTeachInfo().isEmpty())
                         {
                             // Any Folk counts as last NPC (merchants too): this one cannot teach, so the Alt+K window request goes to the hook.
-                            final BiPredicate<Player, int[]> window = _skillWindowLearn;
-                            if (window != null) window.test(player, new int[]{intValue(this, "_id"), intValue(this, "_level")});
+                            learnWithoutTrainer(player);
                             return;
                         }
                         offered = SkillTreeData.getInstance().getAvailableSkills(player, player.getLearningClass(), false, false);
@@ -247,6 +277,28 @@ public final class P110LearnSkillPackets
                 // Native PLEDGE already validates leader/current offer. All types share the mutation lock.
                 super.runImpl();
             }
+        }
+
+        /** A class skill asked for with no trainer able to teach it; the caller holds the player lock. */
+        private void learnWithoutTrainer(Player player)
+        {
+            final int id = intValue(this, "_id");
+            final int level = intValue(this, "_level");
+            final Predicate<Player> anywhere = _learnAnywhere;
+            if (anywhere == null)
+            {
+                final BiPredicate<Player, int[]> window = _skillWindowLearn;
+                if (window != null) window.test(player, new int[]{id, level});
+                return;
+            }
+            if (!learnsAnywhere(anywhere, player)) return;
+            if (player.isAlikeDead() || player.isJailed() || player.isInStoreMode() || (player.getActiveTradeList() != null))
+            {
+                player.sendMessage("You cannot learn skills while dead, jailed, in a private store or trading.");
+                return;
+            }
+            if (SkillTreeData.getInstance().getAvailableSkills(player, player.getLearningClass(), false, false).stream().noneMatch(skill -> (skill.getSkillId() == id) && (skill.getSkillLevel() == level))) return;
+            runWithoutTrainer(player);
         }
     }
 

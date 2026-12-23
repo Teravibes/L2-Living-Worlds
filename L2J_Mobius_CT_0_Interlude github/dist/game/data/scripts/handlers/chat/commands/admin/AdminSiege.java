@@ -300,14 +300,14 @@ public class AdminSiege implements IAdminCommandHandler
 							}
 							else if ("month".equals(val))
 							{
-								final int month = calendar.get(Calendar.MONTH) + Integer.parseInt(number);
-								if ((calendar.getActualMinimum(Calendar.MONTH) > month) || (calendar.getActualMaximum(Calendar.MONTH) < month))
+								final int months = Integer.parseInt(number);
+								if ((months < -12) || (months > 12))
 								{
-									activeChar.sendSysMessage("Unable to change Siege Date - Incorrect month value only " + calendar.getActualMinimum(Calendar.MONTH) + "-" + calendar.getActualMaximum(Calendar.MONTH) + " is accepted!");
+									activeChar.sendSysMessage("Unable to change Siege Date - Incorrect month value only -12 to 12 is accepted!");
 									return false;
 								}
 								
-								calendar.set(Calendar.MONTH, month);
+								calendar.add(Calendar.MONTH, months);
 							}
 							else if ("day".equals(val))
 							{

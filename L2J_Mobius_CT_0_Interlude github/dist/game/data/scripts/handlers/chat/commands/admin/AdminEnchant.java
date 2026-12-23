@@ -52,6 +52,15 @@ public class AdminEnchant implements IAdminCommandHandler
 		"admin_seten", // 3
 		"admin_setun", // 0
 		"admin_setba", // 13
+		"admin_setbe", // 25
+		"admin_setrb", // 17
+		"admin_setlb", // 18
+		"admin_sett1", // 19
+		"admin_sett2", // 20
+		"admin_sett3", // 21
+		"admin_sett4", // 22
+		"admin_sett5", // 23
+		"admin_sett6", // 24
 		"admin_enchant"
 	};
 	
@@ -120,6 +129,42 @@ public class AdminEnchant implements IAdminCommandHandler
 			else if (command.startsWith("admin_setba"))
 			{
 				slot = Inventory.PAPERDOLL_CLOAK;
+			}
+			else if (command.startsWith("admin_setbe"))
+			{
+				slot = Inventory.PAPERDOLL_BELT;
+			}
+			else if (command.startsWith("admin_setrb"))
+			{
+				slot = Inventory.PAPERDOLL_RBRACELET;
+			}
+			else if (command.startsWith("admin_setlb"))
+			{
+				slot = Inventory.PAPERDOLL_LBRACELET;
+			}
+			else if (command.startsWith("admin_sett1"))
+			{
+				slot = Inventory.PAPERDOLL_DECO1;
+			}
+			else if (command.startsWith("admin_sett2"))
+			{
+				slot = Inventory.PAPERDOLL_DECO2;
+			}
+			else if (command.startsWith("admin_sett3"))
+			{
+				slot = Inventory.PAPERDOLL_DECO3;
+			}
+			else if (command.startsWith("admin_sett4"))
+			{
+				slot = Inventory.PAPERDOLL_DECO4;
+			}
+			else if (command.startsWith("admin_sett5"))
+			{
+				slot = Inventory.PAPERDOLL_DECO5;
+			}
+			else if (command.startsWith("admin_sett6"))
+			{
+				slot = Inventory.PAPERDOLL_DECO6;
 			}
 			
 			if (slot != -1)
@@ -206,13 +251,38 @@ public class AdminEnchant implements IAdminCommandHandler
 				}
 			}
 			
+			// Taking the right bracelet off drops its talismans: note them, to put each back where it was.
+			final Item[] talismans = new Item[(Inventory.PAPERDOLL_DECO6 - Inventory.PAPERDOLL_DECO1) + 1];
+			if (slot == Inventory.PAPERDOLL_RBRACELET)
+			{
+				for (int i = 0; i < talismans.length; i++)
+				{
+					talismans[i] = player.getInventory().getPaperdollItem(Inventory.PAPERDOLL_DECO1 + i);
+				}
+			}
+			
 			player.getInventory().unEquipItemInSlot(slot);
 			itemInstance.setEnchantLevel(enchant);
-			player.getInventory().equipItem(itemInstance);
+			if ((slot >= Inventory.PAPERDOLL_DECO1) && (slot <= Inventory.PAPERDOLL_DECO6))
+			{
+				player.getInventory().setPaperdollItem(slot, itemInstance); // equipItem would move it to the first free slot
+			}
+			else
+			{
+				player.getInventory().equipItem(itemInstance);
+			}
 			
 			// Send packets.
 			final InventoryUpdate iu = new InventoryUpdate();
 			iu.addModifiedItem(itemInstance);
+			for (int i = 0; i < talismans.length; i++)
+			{
+				if (talismans[i] != null)
+				{
+					player.getInventory().setPaperdollItem(Inventory.PAPERDOLL_DECO1 + i, talismans[i]);
+					iu.addModifiedItem(talismans[i]);
+				}
+			}
 			player.sendInventoryUpdate(iu);
 			player.broadcastUserInfo();
 			

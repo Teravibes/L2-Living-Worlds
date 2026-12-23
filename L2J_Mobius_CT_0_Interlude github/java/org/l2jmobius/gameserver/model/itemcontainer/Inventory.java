@@ -55,6 +55,7 @@ import org.l2jmobius.gameserver.model.item.type.EtcItemType;
 import org.l2jmobius.gameserver.model.item.type.WeaponType;
 import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.skill.holders.SkillHolder;
+import org.l2jmobius.gameserver.network.serverpackets.InventoryUpdate;
 import org.l2jmobius.gameserver.network.serverpackets.SkillCoolTime;
 
 /**
@@ -1086,9 +1087,20 @@ public abstract class Inventory extends ItemContainer
 			// The talisman slots come from the right bracelet (counted after its skills changed): take off what no longer fits.
 			if (slot == PAPERDOLL_RBRACELET)
 			{
+				// The update is sent here, so destroy, drop, trade and warehouse paths do not leave the client showing them as worn.
+				final InventoryUpdate iu = new InventoryUpdate();
 				for (int i = PAPERDOLL_DECO1 + getTalismanSlots(); i <= PAPERDOLL_DECO6; i++)
 				{
-					setPaperdollItem(i, null);
+					final Item talisman = setPaperdollItem(i, null);
+					if (talisman != null)
+					{
+						iu.addModifiedItem(talisman);
+					}
+				}
+				
+				if (!iu.getItemEntries().isEmpty())
+				{
+					getOwner().asPlayer().sendInventoryUpdate(iu);
 				}
 			}
 		}

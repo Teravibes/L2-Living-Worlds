@@ -215,6 +215,15 @@
 	<admin command="seten" description="Sets enchant level for necklace." accessLevel="100" />
 	<admin command="setun" description="Sets enchant level for underwear." accessLevel="100" />
 	<admin command="setba" description="Sets enchant level for cloak." accessLevel="100" />
+	<admin command="setbe" description="Sets enchant level for belt." accessLevel="100" />
+	<admin command="setrb" description="Sets enchant level for right bracelet." accessLevel="100" />
+	<admin command="setlb" description="Sets enchant level for left bracelet." accessLevel="100" />
+	<admin command="sett1" description="Sets enchant level for talisman 1." accessLevel="100" />
+	<admin command="sett2" description="Sets enchant level for talisman 2." accessLevel="100" />
+	<admin command="sett3" description="Sets enchant level for talisman 3." accessLevel="100" />
+	<admin command="sett4" description="Sets enchant level for talisman 4." accessLevel="100" />
+	<admin command="sett5" description="Sets enchant level for talisman 5." accessLevel="100" />
+	<admin command="sett6" description="Sets enchant level for talisman 6." accessLevel="100" />
 	<admin command="enchant" description="Opens the enchant menu." accessLevel="100" />
 
 	<!-- ADMIN EVENTS -->

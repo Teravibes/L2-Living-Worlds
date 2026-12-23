@@ -213,6 +213,26 @@ public final class P110GearSlotsTest
 			inventory.equipItem(first);
 			verify(deco(3) == first && deco(1) == null, "saved slot lost");
 
+			// Destroying the worn bracelet: the talisman that comes off is in the update the client gets.
+			c.clear();
+			final int worn = first.getObjectId();
+			inventory.destroyItem(org.l2jmobius.gameserver.model.item.enums.ItemProcessType.DESTROY, inventory.getPaperdollItem(Inventory.PAPERDOLL_RBRACELET), p, null);
+			p.flushInventoryUpdate();
+			verify(!first.isEquipped() && deco(3) == null, "destroyed bracelet kept its talisman");
+			boolean told = false;
+			for (int i = 0; i < c.packets.size(); i++)
+			{
+				if (c.packets.get(i) instanceof InventoryUpdate)
+				{
+					final var frame = ByteBuffer.wrap(c.frames.get(i)).order(ByteOrder.LITTLE_ENDIAN);
+					for (int at = 0; at <= (frame.limit() - 21); at++)
+					{
+						told |= (frame.getInt(at) == worn) && (frame.getShort(at + 19) == 0); // object id, then "equipped" 19 bytes on
+					}
+				}
+			}
+			verify(told, "client not told the talisman came off");
+
 			// The Interlude try-on window still announces 17 slots.
 			final var preview = buffer();
 			new ShopPreviewInfo(Map.of()).writeImpl(c, preview);

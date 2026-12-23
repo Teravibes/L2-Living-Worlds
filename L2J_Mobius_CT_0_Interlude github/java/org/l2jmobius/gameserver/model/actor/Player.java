@@ -2326,10 +2326,17 @@ public class Player extends Playable
 			sendPacket(sm);
 			
 			final BodyPart bodyPart = BodyPart.fromItem(item);
-			items = _inventory.unEquipItemInBodySlotAndRecord(bodyPart);
+			// A talisman shares its body part with five other slots: take off the one that was used.
+			items = bodyPart == BodyPart.DECO ? _inventory.unEquipItemInSlotAndRecord(item.getLocationSlot()) : _inventory.unEquipItemInBodySlotAndRecord(bodyPart);
 		}
 		else
 		{
+			if (item.getTemplate().getBodyPart().isClassicOnly() && !hasClassicClient())
+			{
+				sendMessage("You need the Classic client to equip that item.");
+				return;
+			}
+			
 			items = _inventory.equipItemAndRecord(item);
 			if (item.isEquipped())
 			{
@@ -4329,12 +4336,18 @@ public class Player extends Playable
 		}
 	}
 	
+	/** @return {@code true} if a Classic P110 client is playing this character; never for a bot */
+	public boolean hasClassicClient()
+	{
+		return (_client != null) && (_client.getProtocolProfile() == org.l2jmobius.gameserver.network.protocol.ProtocolProfile.CLASSIC_110);
+	}
+	
 	/**
 	 * For modules after changing visual overrides: a Classic P110 client only rebuilds its own model when an equipment object id changes, so send it an empty equipment packet first, then the normal broadcast (which sends the real one).
 	 */
 	public void redrawAppearance()
 	{
-		if ((_client != null) && (_client.getProtocolProfile() == org.l2jmobius.gameserver.network.protocol.ProtocolProfile.CLASSIC_110))
+		if (hasClassicClient())
 		{
 			sendPacket(org.l2jmobius.gameserver.network.protocol.classic110.P110ActorPackets.equipmentCleared(this));
 		}

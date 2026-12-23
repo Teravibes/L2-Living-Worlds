@@ -88,6 +88,9 @@ public final class P110TransactionInput {
  }
  public static int unequipSlot(int mask) {
    final int resolvedMask = mask==0x4080 ? 0x4000 : mask; // Donor SLOT_MULTI_ALLWEAPON shares the right-hand slot.
+   // The client names the six talisman slots with the six bits from DECO up.
+   final int deco=Integer.numberOfTrailingZeros(resolvedMask)-Integer.numberOfTrailingZeros(org.l2jmobius.gameserver.model.item.enums.BodyPart.DECO.getMask());
+   if(Integer.bitCount(resolvedMask)==1 && deco>=0 && deco<6)return org.l2jmobius.gameserver.model.itemcontainer.Inventory.PAPERDOLL_DECO1+deco;
    var part=java.util.Arrays.stream(org.l2jmobius.gameserver.model.item.enums.BodyPart.values()).filter(p->p.getMask()==resolvedMask).findFirst().orElse(null);
    if(part==null)return -1;
    int slot=switch(part){

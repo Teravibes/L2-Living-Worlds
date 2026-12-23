@@ -167,6 +167,7 @@ public class EffectMasterHandler
 		SummonTrap.class,
 		Sweeper.class,
 		TakeCastle.class,
+		TalismanSlot.class,
 		TargetCancel.class,
 		TargetMe.class,
 		TargetMeProbability.class,

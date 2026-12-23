@@ -87,7 +87,7 @@ public final class EquipmentProjection
 			return refused(RESULT_NOT_EQUIPPABLE);
 		}
 		
-		if ((requestedSlot != AUTOMATIC_SLOT) && ((requestedSlot < 0) || (requestedSlot >= Inventory.PAPERDOLL_TOTALSLOTS)))
+		if ((requestedSlot != AUTOMATIC_SLOT) && ((requestedSlot < 0) || (requestedSlot > Inventory.PAPERDOLL_HAIR2)))
 		{
 			return refused(RESULT_INVALID_SLOT);
 		}

@@ -1010,8 +1010,8 @@ public class Party extends AbstractPlayerGroup
 				final double preCalculation = (sqLevel / sqLevelSum) * penalty;
 				
 				// Add the XP/SP points to the requested party member
-				double addexp = Math.round(member.calcStat(Stat.EXPSP_RATE, xpReward * preCalculation, null, null));
-				final double addsp = member.calcStat(Stat.EXPSP_RATE, spReward * preCalculation, null, null);
+				double addexp = Math.round(member.calcStat(Stat.EXPSP_RATE, xpReward * preCalculation, target, null));
+				final double addsp = member.calcStat(Stat.EXPSP_RATE, spReward * preCalculation, target, null);
 				addexp = calculateExpSpPartyCutoff(member.asPlayer(), topLvl, addexp, addsp, useVitalityRate);
 				if (addexp > 0)
 				{

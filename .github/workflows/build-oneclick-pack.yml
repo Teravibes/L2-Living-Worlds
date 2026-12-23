@@ -163,7 +163,9 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: L2J-Offline-OneClick
-          path: winpack
+          # Actions steps do not use defaults.run.working-directory: put the zip where the build step (run in the
+          # project folder) looks for it.
+          path: "L2J_Mobius_CT_0_Interlude github/winpack"
 
       - name: Build the Linux pack
         env:

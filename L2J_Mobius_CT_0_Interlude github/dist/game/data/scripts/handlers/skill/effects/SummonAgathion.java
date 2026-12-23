@@ -44,6 +44,12 @@ public class SummonAgathion extends AbstractEffect
 	}
 	
 	@Override
+	public int getAgathionNpcId()
+	{
+		return _npcId;
+	}
+	
+	@Override
 	public boolean isInstant()
 	{
 		return true;

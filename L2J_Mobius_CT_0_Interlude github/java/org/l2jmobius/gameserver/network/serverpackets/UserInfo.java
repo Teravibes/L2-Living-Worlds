@@ -224,7 +224,7 @@ public class UserInfo extends ServerPacket
 		// 0x40 leader rights
 		// siege flags: attacker - 0x180 sword over name, defender - 0x80 shield, 0xC0 crown (|leader), 0x1C0 flag (|leader)
 		buffer.writeInt(_relation);
-		buffer.writeByte(_player.getMountType().ordinal()); // mount type
+		buffer.writeByte(_player.getClientMountType().ordinal()); // mount type
 		buffer.writeByte(_player.getPrivateStoreType().getId());
 		buffer.writeByte(_player.hasDwarvenCraft());
 		buffer.writeInt(_player.getPkKills());

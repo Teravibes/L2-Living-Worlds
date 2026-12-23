@@ -292,6 +292,7 @@ public abstract class Inventory extends ItemContainer
 					if (itemSkill != null)
 					{
 						player.removeSkill(itemSkill, false, itemSkill.isPassive());
+						player.onItemSkillRemoved(itemSkill);
 						update = true;
 					}
 					else

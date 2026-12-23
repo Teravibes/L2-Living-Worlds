@@ -1716,6 +1716,18 @@ public class Skill
 	 * @param effectTypes Effect types to check if are present on this skill effects.
 	 * @return {@code true} if at least one of specified {@link EffectType} types is present on this skill effects, {@code false} otherwise.
 	 */
+	/** @return the NPC id of the agathion this skill summons, 0 if none */
+	public int getAgathionNpcId()
+	{
+		return _effectLists.values().stream().flatMap(List::stream).mapToInt(AbstractEffect::getAgathionNpcId).filter(id -> id > 0).findFirst().orElse(0);
+	}
+	
+	/** @return the transformation id of the ride mount this skill gives, 0 if none */
+	public int getRideTransformationId()
+	{
+		return _effectLists.values().stream().flatMap(List::stream).mapToInt(AbstractEffect::getRideTransformationId).filter(id -> id > 0).findFirst().orElse(0);
+	}
+	
 	public boolean hasEffectType(EffectType effectType, EffectType... effectTypes)
 	{
 		if (_effectTypes == null)

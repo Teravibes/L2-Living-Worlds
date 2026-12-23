@@ -2,6 +2,7 @@ package org.l2jmobius.gameserver.network.protocol.classic110;
 
 import java.util.Arrays;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 import org.l2jmobius.commons.network.ResourcePool;
 import org.l2jmobius.commons.network.internal.ArrayPacketBuffer;
@@ -11,6 +12,9 @@ import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.stats.MoveType;
 import org.l2jmobius.gameserver.model.actor.enums.player.MountType;
 import org.l2jmobius.gameserver.model.effects.AbstractEffect;
+import org.l2jmobius.gameserver.model.item.enums.ItemLocation;
+import org.l2jmobius.gameserver.model.item.instance.Item;
+import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
 import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.skill.EffectScope;
 import org.l2jmobius.gameserver.network.GameClient;
@@ -80,7 +84,9 @@ public class P110MountTest
 			poolField.set(null, pool);
 			try
 			{
-				run(P110ActorWireTest.player());
+				final Player player = P110ActorWireTest.player();
+				run(player);
+				gear(player, pool);
 			}
 			finally
 			{
@@ -88,6 +94,77 @@ public class P110MountTest
 			}
 		}
 		System.out.println("P110 agathion and ride mount fixtures passed");
+	}
+
+	private static Item give(Player p, int object, int itemId)
+	{
+		final var item = new Item(object, itemId);
+		item.setOwnerId(p.getObjectId());
+		item.setItemLocation(ItemLocation.INVENTORY);
+		p.getInventory().getItems().add(item);
+		return item;
+	}
+
+	private static Item hand(Player p, int slot)
+	{
+		return p.getInventory().getPaperdollItem(slot);
+	}
+
+	/** Weapon and shield go back on after a ride; a refused mount stops before the cast. */
+	private static void gear(Player p, ScheduledThreadPoolExecutor pool) throws Exception
+	{
+		p.getStatus().disableRegeneration();
+		p.setCurrentHp(p.getMaxHp()); // a cast needs HP
+		org.l2jmobius.gameserver.config.ServerConfig.DATAPACK_ROOT = new java.io.File(".");
+		org.l2jmobius.gameserver.config.GeoEngineConfig.load("config");
+		final var form = new Player.RideForm(106, 45, 45, 170, 0, 31, 32.5f);
+		final var ride = skill(0, 106);
+		final int rhand = Inventory.PAPERDOLL_RHAND;
+		final int lhand = Inventory.PAPERDOLL_LHAND;
+		check(!p.isMounted() || p.dismount(), "start on foot");
+
+		// Refused before the cast, so no MP or reuse is spent; getting off is never refused there.
+		p.setInOlympiadMode(true);
+		check(!p.checkDoCastConditions(ride), "refused before the cast");
+		p.setInOlympiadMode(false);
+		check(p.checkDoCastConditions(ride), "allowed cast");
+		check(p.rideMount(form), "mount");
+		check(p.checkDoCastConditions(ride), "the skill still gets off");
+		check(p.dismount(), "off");
+
+		final var sword = give(p, 500001, 1);
+		final var shield = give(p, 500002, 19);
+		final var bow = give(p, 500003, 14);
+		give(p, 500004, 17);
+		p.getInventory().equipItem(sword);
+		p.getInventory().equipItem(shield);
+		check(p.rideMount(form) && hand(p, rhand) == null && hand(p, lhand) == null, "mount takes them off");
+		check(p.rideMount(form) && hand(p, rhand) == sword && hand(p, lhand) == shield, "both back");
+
+		p.getInventory().equipItem(bow);
+		check(hand(p, rhand) == bow && hand(p, lhand) != null && hand(p, lhand).getId() == 17, "bow and arrows");
+		check(p.rideMount(form) && hand(p, rhand) == null && hand(p, lhand) == null, "bow off");
+		check(p.dismount() && hand(p, rhand) == bow && hand(p, lhand).getId() == 17, "bow and arrows back");
+
+		// A shield put on while riding keeps the two-handed bow off; a weapon that left the bag stays gone.
+		check(p.rideMount(form), "mount");
+		p.getInventory().equipItem(shield);
+		check(p.dismount() && hand(p, rhand) == null && hand(p, lhand) == shield, "two-handed does not take the shield off");
+		p.getInventory().equipItem(sword);
+		check(p.rideMount(form), "mount");
+		p.getInventory().getItems().remove(sword);
+		check(p.dismount() && hand(p, rhand) == null && hand(p, lhand) == shield, "only what is still owned");
+
+		// Losing the mount's item puts the gear back a moment later; not in an Olympiad match.
+		check(p.rideMount(form), "mount");
+		p.onItemSkillRemoved(ride);
+		pool.schedule(() -> {}, 50, TimeUnit.MILLISECONDS).get();
+		check(!p.isMounted() && hand(p, lhand) == shield, "back after losing the item");
+		check(p.rideMount(form), "mount");
+		p.setInOlympiadMode(true);
+		check(p.dismount() && hand(p, lhand) == null, "nothing back in a match");
+		p.setInOlympiadMode(false);
+		check(p.rideMount(form) && p.dismount() && hand(p, lhand) == null, "memory was cleared");
 	}
 
 	private static void run(Player p) throws Exception
@@ -124,7 +201,7 @@ public class P110MountTest
 
 		// A mount as fast as the player and with no collision of its own: everything but the transformation id stays equal.
 		final var template = p.getTemplate();
-		final var same = new Player.RideForm(106, template.getBaseMoveSpeed(MoveType.WALK), template.getBaseMoveSpeed(MoveType.RUN), template.getBaseMoveSpeed(MoveType.FAST_SWIM), 0, 0);
+		final var same = new Player.RideForm(106, template.getBaseMoveSpeed(MoveType.WALK), template.getBaseMoveSpeed(MoveType.WALK), template.getBaseMoveSpeed(MoveType.RUN), template.getBaseMoveSpeed(MoveType.FAST_SWIM), 0, 0);
 		p.setInOlympiadMode(true);
 		check(!p.rideMount(same) && !p.isMounted(), "refused in an Olympiad match");
 		p.setInOlympiadMode(false);
@@ -155,8 +232,8 @@ public class P110MountTest
 
 		// Speed and collision come from the mount, with the usual stat multipliers on top.
 		final double walkFactor = p.getStat().getRunSpeed() / template.getBaseMoveSpeed(MoveType.RUN);
-		check(p.rideMount(new Player.RideForm(106, 45, 170, 0, 31, 32.5f)), "mount");
-		check(p.getStat().getBaseMoveSpeed(MoveType.RUN) == 170 && p.getStat().getBaseMoveSpeed(MoveType.WALK) == 45, "base speed");
+		check(p.rideMount(new Player.RideForm(106, 45, 53, 170, 0, 31, 32.5f)), "mount");
+		check(p.getStat().getBaseMoveSpeed(MoveType.RUN) == 170 && p.getStat().getBaseMoveSpeed(MoveType.WALK) == (p.getAppearance().isFemale() ? 53 : 45), "base speed, walk per sex");
 		check(Math.abs(p.getStat().getRunSpeed() - 170 * walkFactor) < 0.001, "run speed keeps the multipliers");
 		check(p.getStat().getBaseMoveSpeed(MoveType.FAST_SWIM) == template.getBaseMoveSpeed(MoveType.FAST_SWIM), "no water speed: own swim speed");
 		check(p.getCollisionRadius() == 31f && p.getCollisionHeight() == 32.5f, "collision");

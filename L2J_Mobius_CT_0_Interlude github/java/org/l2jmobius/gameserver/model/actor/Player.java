@@ -652,11 +652,14 @@ public class Player extends Playable
 	private int _agathionId = 0;
 	
 	/** A mount the client draws as a riding transformation. The server treats the rider as on a strider, with no pet, control item or feeding. */
-	public record RideForm(int transformationId, double walkSpeed, double runSpeed, double waterRunSpeed, float collisionRadius, float collisionHeight)
+	public record RideForm(int transformationId, double walkSpeed, double femaleWalkSpeed, double runSpeed, double waterRunSpeed, float collisionRadius, float collisionHeight)
 	{
 	}
 	
 	private RideForm _rideForm;
+	// Object ids of the weapon and shield a ride mount took off, to put back on getting off. Never saved.
+	private int _rideWeaponId;
+	private int _rideShieldId;
 	
 	// apparently, a Player CAN have both a summon AND a tamed beast at the same time!!
 	// after Freya players can control more than one tamed beast
@@ -4176,6 +4179,12 @@ public class Player extends Playable
 			return false;
 		}
 		
+		// A refused ride mount costs no MP or reuse. On one already, the skill gets off.
+		if ((_rideForm == null) && (skill.getRideTransformationId() != 0) && isRideMountRefused())
+		{
+			return false;
+		}
+		
 		if (_inOlympiadMode && skill.isBlockedInOlympiad())
 		{
 			sendPacket(SystemMessageId.YOU_CANNOT_USE_THAT_SKILL_IN_A_GRAND_OLYMPIAD_GAMES_MATCH);
@@ -6611,6 +6620,35 @@ public class Player extends Playable
 			return dismount();
 		}
 		
+		if (isRideMountRefused())
+		{
+			return false;
+		}
+		
+		final int weaponId = _inventory.getPaperdollObjectId(Inventory.PAPERDOLL_RHAND);
+		final int shieldId = _inventory.getPaperdollObjectId(Inventory.PAPERDOLL_LHAND);
+		if (!disarmWeapons() || !disarmShield())
+		{
+			return false;
+		}
+		
+		getEffectList().stopAllToggles();
+		_canFeed = false;
+		_mountNpcId = 0;
+		_mountLevel = getLevel();
+		_mountType = MountType.STRIDER;
+		_rideForm = form;
+		_rideWeaponId = weaponId;
+		_rideShieldId = shieldId;
+		sendSkillList();
+		// No Ride packet: the client draws the mount from the transformation id in the packets this sends.
+		broadcastUserInfo();
+		return true;
+	}
+	
+	/** Whether a ride mount is refused right now, telling the player why. Asked before the cast starts and again when it lands. */
+	private boolean isRideMountRefused()
+	{
 		final SystemMessageId refusal;
 		if (isDead())
 		{
@@ -6633,8 +6671,9 @@ public class Player extends Playable
 			refusal = null;
 		}
 		
-		// A real mount, a cursed weapon, a pet or servitor, or an Olympiad match (which leaves no strider to ride).
-		if ((refusal != null) || isMounted() || isCursedWeaponEquipped() || hasSummon() || _inOlympiadMode)
+		// A real mount, a cursed weapon or one that cannot be taken off, a pet or servitor, or an Olympiad match (which leaves no strider to ride).
+		final Item weapon = _inventory.getPaperdollItem(Inventory.PAPERDOLL_RHAND);
+		if ((refusal != null) || isMounted() || isCursedWeaponEquipped() || ((weapon != null) && weapon.getWeaponItem().isForceEquip()) || hasSummon() || _inOlympiadMode)
 		{
 			sendPacket(ActionFailed.STATIC_PACKET);
 			if (refusal != null)
@@ -6642,24 +6681,36 @@ public class Player extends Playable
 				sendPacket(refusal);
 			}
 			
-			return false;
+			return true;
 		}
 		
-		if (isMountRefusedBySiege(MountType.STRIDER) || !disarmWeapons() || !disarmShield())
+		return isMountRefusedBySiege(MountType.STRIDER);
+	}
+	
+	/** Puts back what a ride mount took off, if it is still the player's and its place is still free. */
+	private void equipAfterRide(int objectId)
+	{
+		final Item item = objectId == 0 ? null : _inventory.getItemByObjectId(objectId);
+		if ((item == null) || item.isEquipped() || (item.getItemLocation() != ItemLocation.INVENTORY) || isDead() || _inOlympiadMode || isCursedWeaponEquipped() || isDisarmed() || isWearingFormalWear() || !item.getTemplate().checkCondition(this, this, false))
 		{
-			return false;
+			return;
 		}
 		
-		getEffectList().stopAllToggles();
-		_canFeed = false;
-		_mountNpcId = 0;
-		_mountLevel = getLevel();
-		_mountType = MountType.STRIDER;
-		_rideForm = form;
-		sendSkillList();
-		// No Ride packet: the client draws the mount from the transformation id in the packets this sends.
-		broadcastUserInfo();
-		return true;
+		final BodyPart part = item.getTemplate().getBodyPart();
+		final Item weapon = _inventory.getPaperdollItem(Inventory.PAPERDOLL_RHAND);
+		final Item offHand = _inventory.getPaperdollItem(Inventory.PAPERDOLL_LHAND);
+		final boolean free = switch (part)
+		{
+			case R_HAND -> weapon == null;
+			case LR_HAND -> (weapon == null) && (offHand == null);
+			// A shield would take off a two-handed weapon; arrows and lures sit beside one.
+			case L_HAND -> (offHand == null) && ((weapon == null) || (weapon.getTemplate().getBodyPart() != BodyPart.LR_HAND) || (item.getItemType() == EtcItemType.ARROW) || (item.getItemType() == EtcItemType.LURE));
+			default -> false;
+		};
+		if (free)
+		{
+			useEquippableItem(item, false);
+		}
 	}
 	
 	/** Takes away the agathion or ride mount that a removed item skill gave. */
@@ -6672,7 +6723,15 @@ public class Player extends Playable
 		
 		if ((_rideForm != null) && (skill.getRideTransformationId() == _rideForm.transformationId()))
 		{
-			finishDismount(); // Losing the item cannot be refused by the place, unlike dismounting.
+			// Losing the item cannot be refused by the place, unlike dismounting. The gear goes back on a moment later: this runs inside the unequip.
+			final int weaponId = _rideWeaponId;
+			final int shieldId = _rideShieldId;
+			finishDismount();
+			ThreadPool.schedule(() ->
+			{
+				equipAfterRide(weaponId);
+				equipAfterRide(shieldId);
+			}, 0);
 		}
 	}
 	
@@ -6838,6 +6897,8 @@ public class Player extends Playable
 	
 	public boolean dismount()
 	{
+		final int weaponId = _rideWeaponId;
+		final int shieldId = _rideShieldId;
 		if (ZoneManager.getInstance().getZone(getX(), getY(), getZ() - 300, WaterZone.class) == null)
 		{
 			if (!isGM() && !isInWater() && (getZ() > 10000))
@@ -6867,6 +6928,8 @@ public class Player extends Playable
 		}
 		
 		finishDismount();
+		equipAfterRide(weaponId);
+		equipAfterRide(shieldId);
 		return true;
 	}
 	
@@ -9872,6 +9935,8 @@ public class Player extends Playable
 		_mountNpcId = npcId;
 		_mountLevel = npcLevel;
 		_rideForm = null;
+		_rideWeaponId = 0;
+		_rideShieldId = 0;
 	}
 	
 	/**

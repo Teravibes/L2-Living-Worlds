@@ -196,6 +196,11 @@ public class DocumentItem extends DocumentBase implements IXmlReader
 							case POWER_ATTACK_RANGE:
 							case CRITICAL_RATE:
 							case MAGIC_ATTACK:
+							{
+								// A weapon sets these; armor and jewels add to what the weapon (or the bare hands) gives.
+								_currentItem.item.attach(new FuncTemplate(null, null, _currentItem.item.isWeapon() ? "set" : "add", _currentItem.item.isWeapon() ? 0 : -1, type, value));
+								break;
+							}
 							case SHIELD_DEFENCE:
 							case SHIELD_RATE:
 							{
@@ -231,7 +236,8 @@ public class DocumentItem extends DocumentBase implements IXmlReader
 							}
 							default:
 							{
-								LOGGER.warning("Unhandled stat type " + type);
+								// Every other stat adds, as the list above does.
+								_currentItem.item.attach(new FuncTemplate(null, null, "add", -1, type, value));
 								break;
 							}
 						}

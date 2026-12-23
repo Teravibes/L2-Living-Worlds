@@ -816,11 +816,6 @@ public class PlayerInventory extends Inventory
 		final boolean removed = super.removeItem(item);
 		if (removed && (item.getId() == ADENA_ID))
 		{
-			if (_adena == item)
-			{
-				_adena = null;
-			}
-			
 			countChanged(item, -item.getCount());
 		}
 		

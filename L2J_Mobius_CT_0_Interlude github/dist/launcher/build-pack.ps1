@@ -133,7 +133,9 @@ if ($SkipBuild) {
 
 # ---- 3. lay out the server (the ant zip already = a full dist\) ------------
 Info "extracting server into pack ..."
-Expand-Archive -Path $serverZip -DestinationPath $Pack -Force
+# .NET ZipFile instead of Expand-Archive: Expand-Archive took close to 5 minutes for the server zip on the
+# release runner. $Pack is a fresh empty folder, so nothing needs overwriting.
+[System.IO.Compression.ZipFile]::ExtractToDirectory($serverZip, $Pack)
 if (-not (Test-Path (Join-Path $Pack 'libs\GameServer.jar'))) { Die "extracted pack is missing libs\GameServer.jar - build output unexpected." }
 Ok "server staged"
 
@@ -160,7 +162,7 @@ if ($wantFull) {
     if (-not (Test-Path $MariaDbZip)) { Die "MariaDB zip not found at $MariaDbZip." }
     Info "extracting MariaDB ..."
     $mdTmp = Join-Path $Staging 'md'
-    Expand-Archive -Path $MariaDbZip -DestinationPath $mdTmp -Force
+    [System.IO.Compression.ZipFile]::ExtractToDirectory($MariaDbZip, $mdTmp)
     # the zip contains a single top folder like mariadb-11.4.5-winx64\ - flatten it into pack\mariadb
     $inner = Get-ChildItem -Path $mdTmp -Directory | Select-Object -First 1
     if (-not $inner) { Die "unexpected MariaDB zip layout (no inner folder)." }

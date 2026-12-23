@@ -651,3 +651,36 @@ game/data/scripts/ai/others/CastleDefendTeleporter/third_group_4.html
 game/data/scripts/ai/others/CastleDefendTeleporter/third_group_5.html
 game/data/scripts/ai/others/CastleDefendTeleporter/third_group_no.html
 # Combat recorder 0.1.7 (FPC-863): no more "Seal of Ruler cannot be used" on every hit. module.json and CombatRecorderModule.java are already listed above.
+# Admin menu repairs: dead buttons and pages, cut-off pages, clan dismiss prompt, missing command access rows.
+game/config/AdminCommands.xml
+game/data/html/admin/accountinfo.htm
+game/data/html/admin/castlesiegetime.htm
+game/data/html/admin/char_menu.htm
+game/data/html/admin/charinfo.htm
+game/data/html/admin/charmanage.htm
+game/data/html/admin/documentation.txt
+game/data/html/admin/effects_menu.htm
+game/data/html/admin/gm_menu.htm
+game/data/html/admin/help/main_menu.htm
+game/data/html/admin/instancezone.htm
+game/data/html/admin/instancezone2.htm
+game/data/html/admin/login.htm
+game/data/html/admin/rates.htm
+game/data/html/admin/server_menu.htm
+game/data/html/admin/shutdown.htm
+game/data/html/admin/teleports.htm
+game/data/html/admin/teleports/WorldAreas/AdenTerritory.htm
+game/data/html/admin/teleports/WorldAreas/DionTerritory.htm
+game/data/html/admin/teleports/WorldAreas/GiranTerritory.htm
+game/data/html/admin/teleports/WorldAreas/GludioTerritory.htm
+game/data/html/admin/teleports/WorldAreas/GoddardTerritory.htm
+game/data/html/admin/teleports/WorldAreas/InnadrilTerritory.htm
+game/data/html/admin/teleports/WorldAreas/OrenTerritory.htm
+game/data/html/admin/teleports/WorldAreas/RuneTerritory.htm
+game/data/html/admin/teleports/WorldAreas/SchuttgartTerritory.htm
+game/data/scripts/handlers/chat/commands/admin/AdminAdmin.java
+game/data/scripts/handlers/chat/commands/admin/AdminGeodata.java
+game/data/scripts/handlers/chat/commands/admin/AdminLogin.java
+game/data/scripts/handlers/chat/commands/admin/AdminMenu.java
+game/data/scripts/handlers/chat/commands/admin/AdminPledge.java
+game/data/scripts/handlers/chat/commands/admin/AdminSiege.java

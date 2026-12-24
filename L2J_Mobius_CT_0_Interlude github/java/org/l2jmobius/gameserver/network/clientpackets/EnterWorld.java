@@ -65,6 +65,7 @@ import org.l2jmobius.gameserver.model.clan.Clan;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.item.instance.Item;
+import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
 import org.l2jmobius.gameserver.model.punishment.PunishmentAffect;
 import org.l2jmobius.gameserver.model.punishment.PunishmentType;
 import org.l2jmobius.gameserver.model.residences.AuctionableHall;
@@ -172,6 +173,15 @@ public class EnterWorld extends ClientPacket
 		}
 		
 		client.setConnectionState(ConnectionState.IN_GAME);
+		
+		// Bracelets, talismans and belts worn on the Classic client come off on a client without those slots.
+		if (!player.hasClassicClient())
+		{
+			for (int slot = Inventory.PAPERDOLL_RBRACELET; slot < Inventory.PAPERDOLL_TOTALSLOTS; slot++)
+			{
+				player.getInventory().unEquipItemInSlot(slot);
+			}
+		}
 		
 		final String[] adress = new String[5];
 		for (int i = 0; i < 5; i++)

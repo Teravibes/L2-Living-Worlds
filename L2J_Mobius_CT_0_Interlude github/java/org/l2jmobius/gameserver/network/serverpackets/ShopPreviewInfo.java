@@ -39,7 +39,7 @@ public class ShopPreviewInfo extends ServerPacket
 	public void writeImpl(GameClient client, WritableBuffer buffer)
 	{
 		ServerPackets.SHOP_PREVIEW_INFO.writeId(this, buffer);
-		buffer.writeInt(Inventory.PAPERDOLL_TOTALSLOTS);
+		buffer.writeInt(Inventory.PAPERDOLL_HAIR2 + 1); // the Interlude slots, which are all this window has
 		
 		// Slots
 		buffer.writeInt(getFromList(Inventory.PAPERDOLL_REAR));

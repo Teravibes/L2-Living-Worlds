@@ -55,6 +55,7 @@ import org.l2jmobius.gameserver.model.item.type.EtcItemType;
 import org.l2jmobius.gameserver.model.item.type.WeaponType;
 import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.skill.holders.SkillHolder;
+import org.l2jmobius.gameserver.network.serverpackets.InventoryUpdate;
 import org.l2jmobius.gameserver.network.serverpackets.SkillCoolTime;
 
 /**
@@ -95,7 +96,17 @@ public abstract class Inventory extends ItemContainer
 	public static final int PAPERDOLL_FACE = 14;
 	public static final int PAPERDOLL_HAIR = 15;
 	public static final int PAPERDOLL_HAIR2 = 16;
-	public static final int PAPERDOLL_TOTALSLOTS = 17;
+	// Bracelet, talisman and belt slots (Classic client only). Appended, so saved loc_data keeps its meaning.
+	public static final int PAPERDOLL_RBRACELET = 17;
+	public static final int PAPERDOLL_LBRACELET = 18;
+	public static final int PAPERDOLL_DECO1 = 19;
+	public static final int PAPERDOLL_DECO2 = 20;
+	public static final int PAPERDOLL_DECO3 = 21;
+	public static final int PAPERDOLL_DECO4 = 22;
+	public static final int PAPERDOLL_DECO5 = 23;
+	public static final int PAPERDOLL_DECO6 = 24;
+	public static final int PAPERDOLL_BELT = 25;
+	public static final int PAPERDOLL_TOTALSLOTS = 26;
 	
 	// Speed percentage mods
 	public static final double MAX_ARMOR_WEIGHT = 12000;
@@ -1072,6 +1083,26 @@ public abstract class Inventory extends ItemContainer
 				
 				item.updateDatabase();
 			}
+			
+			// The talisman slots come from the right bracelet (counted after its skills changed): take off what no longer fits.
+			if (slot == PAPERDOLL_RBRACELET)
+			{
+				// The update is sent here, so destroy, drop, trade and warehouse paths do not leave the client showing them as worn.
+				final InventoryUpdate iu = new InventoryUpdate();
+				for (int i = PAPERDOLL_DECO1 + getTalismanSlots(); i <= PAPERDOLL_DECO6; i++)
+				{
+					final Item talisman = setPaperdollItem(i, null);
+					if (talisman != null)
+					{
+						iu.addModifiedItem(talisman);
+					}
+				}
+				
+				if (!iu.getItemEntries().isEmpty())
+				{
+					getOwner().asPlayer().sendInventoryUpdate(iu);
+				}
+			}
 		}
 		
 		// Notify to scripts
@@ -1395,6 +1426,26 @@ public abstract class Inventory extends ItemContainer
 				setPaperdollItem(PAPERDOLL_CLOAK, item);
 				break;
 			}
+			case R_BRACELET:
+			{
+				setPaperdollItem(PAPERDOLL_RBRACELET, item);
+				break;
+			}
+			case L_BRACELET:
+			{
+				setPaperdollItem(PAPERDOLL_LBRACELET, item);
+				break;
+			}
+			case DECO:
+			{
+				equipTalisman(item);
+				break;
+			}
+			case BELT:
+			{
+				setPaperdollItem(PAPERDOLL_BELT, item);
+				break;
+			}
 			case ALLDRESS:
 			{
 				setPaperdollItem(PAPERDOLL_LEGS, null);
@@ -1412,6 +1463,60 @@ public abstract class Inventory extends ItemContainer
 				break;
 			}
 		}
+	}
+	
+	/**
+	 * @return how many talisman slots the worn right bracelet has opened (0 to 6)
+	 */
+	public int getTalismanSlots()
+	{
+		final Creature owner = getOwner();
+		return (owner != null) && owner.isPlayer() ? Math.clamp(owner.asPlayer().getStat().getTalismanSlots(), 0, (PAPERDOLL_DECO6 - PAPERDOLL_DECO1) + 1) : 0;
+	}
+	
+	/**
+	 * Puts a talisman in an open slot: over the same talisman if it is already worn, else the first free one, else the first one.
+	 * @param item the talisman
+	 */
+	private void equipTalisman(Item item)
+	{
+		final int end = PAPERDOLL_DECO1 + getTalismanSlots();
+		if (end == PAPERDOLL_DECO1)
+		{
+			if (item.isEquipped())
+			{
+				item.setItemLocation(getBaseLocation()); // Loading a talisman with no open slot for it: it goes back to the bag.
+			}
+			
+			return;
+		}
+		
+		// An item already located on the paperdoll is being loaded: it keeps its saved slot.
+		int slot = item.isEquipped() ? item.getLocationSlot() : -1;
+		if ((slot < PAPERDOLL_DECO1) || (slot >= end) || (_paperdoll[slot] != null))
+		{
+			int free = -1;
+			slot = -1;
+			for (int i = PAPERDOLL_DECO1; i < end; i++)
+			{
+				if (_paperdoll[i] == null)
+				{
+					free = free < 0 ? i : free;
+				}
+				else if (_paperdoll[i].getId() == item.getId())
+				{
+					slot = i;
+					break;
+				}
+			}
+			
+			if (slot < 0)
+			{
+				slot = free < 0 ? PAPERDOLL_DECO1 : free;
+			}
+		}
+		
+		setPaperdollItem(slot, item);
 	}
 	
 	/**

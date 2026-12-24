@@ -59,7 +59,9 @@ public class Armor extends ItemTemplate
 			|| (bodyPart == BodyPart.LR_EAR) //
 			|| (bodyPart == BodyPart.L_FINGER) //
 			|| (bodyPart == BodyPart.R_FINGER) //
-			|| (bodyPart == BodyPart.LR_FINGER))
+			|| (bodyPart == BodyPart.LR_FINGER) //
+			|| (bodyPart == BodyPart.R_BRACELET) //
+			|| (bodyPart == BodyPart.L_BRACELET))
 		{
 			_type1 = ItemTemplate.TYPE1_WEAPON_RING_EARRING_NECKLACE;
 			_type2 = ItemTemplate.TYPE2_ACCESSORY;

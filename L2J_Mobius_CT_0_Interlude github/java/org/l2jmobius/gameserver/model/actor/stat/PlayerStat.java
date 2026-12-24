@@ -55,6 +55,7 @@ public class PlayerStat extends PlayableStat
 	/** Player's maximum cubic count. */
 	private int _maxCubicCount = 1;
 	private boolean _cloakSlot = false;
+	private int _talismanSlots = 0;
 	
 	public static final int[] VITALITY_LEVELS =
 	{
@@ -376,6 +377,16 @@ public class PlayerStat extends PlayableStat
 	public void setCloakSlotStatus(boolean cloakSlot)
 	{
 		_cloakSlot = cloakSlot;
+	}
+	
+	public int getTalismanSlots()
+	{
+		return _talismanSlots;
+	}
+	
+	public void addTalismanSlots(int count)
+	{
+		_talismanSlots += count;
 	}
 	
 	@Override

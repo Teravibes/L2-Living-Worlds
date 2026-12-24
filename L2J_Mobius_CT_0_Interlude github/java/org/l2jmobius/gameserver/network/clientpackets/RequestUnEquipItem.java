@@ -36,6 +36,7 @@ import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
 public class RequestUnEquipItem extends ClientPacket
 {
 	private BodyPart _slot;
+	private int _paperdollSlot;
 	
 	/**
 	 * Packet type id 0x16 format: cd
@@ -43,7 +44,8 @@ public class RequestUnEquipItem extends ClientPacket
 	@Override
 	protected void readImpl()
 	{
-		_slot = BodyPart.fromPaperdollSlot(readInt());
+		_paperdollSlot = readInt();
+		_slot = BodyPart.fromPaperdollSlot(_paperdollSlot);
 	}
 	
 	@Override
@@ -55,7 +57,9 @@ public class RequestUnEquipItem extends ClientPacket
 			return;
 		}
 		
-		final Item item = player.getInventory().getPaperdollItemByBodyPart(_slot);
+		// A talisman shares its body part with five other slots, so it is addressed by slot.
+		final boolean talisman = _slot == BodyPart.DECO;
+		final Item item = talisman ? player.getInventory().getPaperdollItem(_paperdollSlot) : player.getInventory().getPaperdollItemByBodyPart(_slot);
 		
 		// Wear-items are not to be unequipped.
 		if (item == null)
@@ -100,7 +104,7 @@ public class RequestUnEquipItem extends ClientPacket
 			return;
 		}
 		
-		final List<Item> unequipped = player.getInventory().unEquipItemInBodySlotAndRecord(_slot);
+		final List<Item> unequipped = talisman ? List.copyOf(player.getInventory().unEquipItemInSlotAndRecord(_paperdollSlot)) : player.getInventory().unEquipItemInBodySlotAndRecord(_slot);
 		player.broadcastUserInfo();
 		
 		// This can be 0 if the user pressed the right mouse button twice very fast.

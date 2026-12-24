@@ -23,6 +23,7 @@ import java.util.logging.Logger;
 
 import org.l2jmobius.gameserver.data.xml.OptionData;
 import org.l2jmobius.gameserver.model.actor.Player;
+import org.l2jmobius.gameserver.model.item.instance.Item;
 
 /**
  * Used to store an augmentation and its bonuses.
@@ -43,6 +44,7 @@ public class Augmentation
 	{
 		private static final Logger LOGGER = Logger.getLogger(AugmentationStatBonus.class.getName());
 		private final List<Options> _options = new ArrayList<>();
+		private final List<Options> _copies = new ArrayList<>(0); // passive skills another worn item had given first
 		private boolean _active;
 		
 		public AugmentationStatBonus(int augmentationId)
@@ -53,6 +55,11 @@ public class Augmentation
 			stats[1] = (augmentationId >> 16);
 			for (int stat : stats)
 			{
+				if (stat == 0)
+				{
+					continue; // no option in this word
+				}
+				
 				final Options op = OptionData.getInstance().getOptions(stat);
 				if (op != null)
 				{
@@ -67,6 +74,11 @@ public class Augmentation
 		
 		public void applyBonus(Player player)
 		{
+			applyBonus(player, List.of());
+		}
+		
+		void applyBonus(Player player, List<AugmentationStatBonus> others)
+		{
 			// make sure the bonuses are not applied twice..
 			if (_active)
 			{
@@ -75,13 +87,37 @@ public class Augmentation
 			
 			for (Options op : _options)
 			{
-				op.apply(player);
+				apply(player, op, others);
 			}
 			
 			_active = true;
 		}
 		
+		private void apply(Player player, Options op, List<AugmentationStatBonus> others)
+		{
+			final boolean copy = op.hasPassiveSkill() && others.stream().anyMatch(other -> other.gave(op.getPassiveSkill().getId()));
+			op.apply(player, copy);
+			if (copy)
+			{
+				_copies.add(op);
+			}
+		}
+		
+		/** @return whether this item is what put the passive skill in the wearer's skill list */
+		private boolean gave(int skillId)
+		{
+			return _active && _options.stream().anyMatch(op -> op.hasPassiveSkill() && (op.getPassiveSkill().getId() == skillId) && !_copies.contains(op));
+		}
+		
 		public void removeBonus(Player player)
+		{
+			removeBonus(player, List.of());
+		}
+		
+		/**
+		 * Two worn jewels can hold the same option or skill, and taking one off takes the shared stat changes and skill with it: the others get theirs back.
+		 */
+		void removeBonus(Player player, List<AugmentationStatBonus> others)
 		{
 			// make sure the bonuses are not removed twice
 			if (!_active)
@@ -89,12 +125,35 @@ public class Augmentation
 				return;
 			}
 			
+			final List<Integer> gone = new ArrayList<>(1);
 			for (Options op : _options)
 			{
-				op.remove(player);
+				if (op.hasPassiveSkill() && !_copies.contains(op))
+				{
+					gone.add(op.getPassiveSkill().getId());
+				}
+				
+				op.remove(player, _copies.remove(op));
 			}
 			
 			_active = false;
+			
+			for (AugmentationStatBonus other : others)
+			{
+				if (!other._active)
+				{
+					continue;
+				}
+				
+				for (Options op : other._options)
+				{
+					if (_options.contains(op) || (op.hasPassiveSkill() && gone.contains(op.getPassiveSkill().getId())))
+					{
+						op.remove(player, other._copies.remove(op));
+						other.apply(player, op, others.stream().filter(o -> o != other).toList());
+					}
+				}
+			}
 		}
 	}
 	
@@ -113,7 +172,7 @@ public class Augmentation
 	 */
 	public void applyBonus(Player player)
 	{
-		_bonus.applyBonus(player);
+		_bonus.applyBonus(player, otherWornBonuses(player));
 	}
 	
 	/**
@@ -122,6 +181,24 @@ public class Augmentation
 	 */
 	public void removeBonus(Player player)
 	{
-		_bonus.removeBonus(player);
+		if (_bonus._active) // an item that was never worn is removed with any actor, also none
+		{
+			_bonus.removeBonus(player, otherWornBonuses(player));
+		}
+	}
+	
+	private List<AugmentationStatBonus> otherWornBonuses(Player player)
+	{
+		final List<AugmentationStatBonus> others = new ArrayList<>();
+		for (Item item : player.getInventory().getPaperdollItems())
+		{
+			final Augmentation other = item.getAugmentation();
+			if ((other != null) && (other != this))
+			{
+				others.add(other._bonus);
+			}
+		}
+		
+		return others;
 	}
 }

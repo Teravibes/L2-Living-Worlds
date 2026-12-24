@@ -40,6 +40,7 @@ public enum ModuleResourceType
 	BUYLISTS("buylists"),
 	TELEPORTERS("teleporters"),
 	ENCHANT_SCROLLS("enchantscrolls"),
+	OPTIONS("options"),
 	HENNAS("hennas"),
 	PETS("pets"),
 	ZONES("zones"),

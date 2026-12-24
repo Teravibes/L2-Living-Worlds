@@ -439,6 +439,10 @@ dependency is an id only. Use plain ids for now; version predicates are a later 
     is ignored. With no module declaring `mapedits`, spawns and teleporters load exactly as stock.
   - `enchantscrolls`: `<enchant id targetGrade maxEnchant ...>` rows like `data/EnchantItemData.xml`, any `.xml`
     name. The scroll item must exist and be an enchant scroll type (`SCRL_ENCHANT_WP` and the like).
+  - `options`: augmentation options, `<option id ...>` rows like `data/stats/augmentation/options`, any `.xml` name, ids
+    above 0 (0 means no option; a stock option's id wins). Jewelry takes these through the `JewelryAugment` hook
+    (`model/options/JewelryAugment`); there is no stock xsd for them, so the server prints one parser "Error" line per
+    file and still loads it.
   The server validates these files against the stock xsd, so start each with the stock header and a schema path
   relative to the file. For a file directly in `modules/<id>/data/<folder>/` that is
   `xsi:noNamespaceSchemaLocation="../../../../data/xsd/buylist.xsd"` (`teleporterData.xsd`, `enchantItemData.xsd`

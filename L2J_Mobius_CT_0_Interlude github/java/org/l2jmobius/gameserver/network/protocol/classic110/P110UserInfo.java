@@ -3,6 +3,7 @@ package org.l2jmobius.gameserver.network.protocol.classic110;
 import org.l2jmobius.commons.network.WritableBuffer;
 import org.l2jmobius.gameserver.data.xml.ExperienceData;
 import org.l2jmobius.gameserver.model.actor.Player;
+import org.l2jmobius.gameserver.model.stats.Stat;
 import org.l2jmobius.gameserver.network.serverpackets.ServerPacket;
 
 /** Full P110 UserInfo. Each CT0 UserInfo update contains the complete native player state. */
@@ -83,9 +84,9 @@ final class P110UserInfo
 		b.writeInt((int) p.getMAtk(null, null));
 		b.writeInt(p.getMAtkSpd());
 		b.writeInt((int) p.getPAtkSpd()); // Seems like atk speed - 1
-		b.writeInt(0);
+		b.writeInt((int) p.calcStat(Stat.MAGIC_EVASION_RATE, 0, null, null)); // magic evasion bonus
 		b.writeInt((int) p.getMDef(null, null));
-		b.writeInt(0);
+		b.writeInt((int) p.calcStat(Stat.ACCURACY_MAGIC, 0, null, null)); // magic accuracy bonus
 		b.writeInt(p.getMCriticalHit(null, null));
 		// ELEMENTALS
 		b.writeShort(14);

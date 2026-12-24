@@ -529,6 +529,13 @@ public final class P110EnsoulTest
 			put(free, ids(3), ids(), new int[] { 1, 1, mind.getObjectId(), 3 });
 			verify(send(0x128, extract(free, 1, 1)).equals(List.of(result(0x1B5, true, ids(), ids()))) && (held(GEM) == gemsBefore) && (held(MIND) == 4), "free weapon");
 
+			// A bot never gets an ability: a cold body (no client) wearing a runed weapon.
+			final Player body = Player.createDetached(player.getTemplate());
+			final Item carried = new Item(sword.getObjectId(), ItemData.getInstance().getTemplate(SWORD));
+			verify(body.isBot() && !player.isBot(), "who is a bot");
+			carried.applyRunes(body);
+			verify(P110Fields.value(carried, "_runes") == null, "a bot read the runes");
+			
 			// Item blocks: exact bytes with and without runes; Archive bytes do not change.
 			final Item shown = add(SWORD, 1);
 			final byte[] plain = frame(list(shown), ProtocolProfile.CLASSIC_110);

@@ -46,7 +46,6 @@ import org.l2jmobius.gameserver.geoengine.GeoEngine;
 import org.l2jmobius.gameserver.managers.IdManager;
 import org.l2jmobius.gameserver.managers.ItemsOnGroundManager;
 import org.l2jmobius.gameserver.managers.MercTicketManager;
-import org.l2jmobius.gameserver.managers.PhantomManager;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.WorldObject;
@@ -1093,14 +1092,15 @@ public class Item extends WorldObject
 	/** Gives the wearer the abilities of this weapon, once. Bots never get them. */
 	public void applyRunes(Player player)
 	{
-		if (!_wornRunes.isEmpty())
+		// A bot is turned away before anything is read: cold bodies and phantoms have no client and are not real characters.
+		if (!_wornRunes.isEmpty() || (EnsoulData.getInstance().getSlots(_itemId) == null) || ((player.getClient() == null) && player.isBot()))
 		{
 			return;
 		}
 		
 		final List<Integer> ids = new ArrayList<>(getRunes(false));
 		ids.addAll(getRunes(true));
-		if (ids.isEmpty() || ((player.getClient() == null) && PhantomManager.getInstance().isPhantom(player)))
+		if (ids.isEmpty())
 		{
 			return;
 		}

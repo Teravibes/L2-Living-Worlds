@@ -167,7 +167,7 @@ public class EnergyDamage extends AbstractEffect
 			
 			if (ss)
 			{
-				damage *= Formulas.shotsBonus(attacker);
+				damage *= Formulas.shotsBonus(attacker, false);
 			}
 			
 			if (attacker.isPlayable())

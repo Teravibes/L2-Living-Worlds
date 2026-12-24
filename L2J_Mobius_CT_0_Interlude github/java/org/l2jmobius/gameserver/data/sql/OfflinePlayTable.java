@@ -92,6 +92,7 @@ public class OfflinePlayTable
 				try
 				{
 					player = Player.load(result.getInt("charId"));
+					player.getVariables(); // Classic look.
 					player.setOnlineStatus(true, false);
 					player.spawnMe(player.getX(), player.getY(), player.getZ());
 					

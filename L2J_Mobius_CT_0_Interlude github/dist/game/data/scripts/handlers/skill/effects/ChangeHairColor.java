@@ -54,6 +54,7 @@ public class ChangeHairColor extends AbstractEffect
 		
 		final Player player = effector.asPlayer();
 		player.getAppearance().setHairColor(_value);
+		player.setVisualHair(0); // Classic hairs have their own colors, so the new color only shows on the original hair.
 		player.broadcastUserInfo();
 	}
 }

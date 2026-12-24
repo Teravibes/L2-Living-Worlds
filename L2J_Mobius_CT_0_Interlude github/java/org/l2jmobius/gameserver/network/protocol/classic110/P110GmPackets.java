@@ -179,9 +179,9 @@ final class P110GmPackets
 		b.writeDouble(p.getAttackSpeedMultiplier()); // 2.9); //
 		b.writeDouble(p.getCollisionRadius()); // scale
 		b.writeDouble(p.getCollisionHeight()); // y offset ??!? fem dwarf 4033
-		b.writeInt(appearance.getHairStyle());
-		b.writeInt(appearance.getHairColor());
-		b.writeInt(appearance.getFace());
+		b.writeInt(p.getVisualHair());
+		b.writeInt(p.getVisualHairColor());
+		b.writeInt(p.getVisualFace());
 		b.writeInt(p.isGM()); // builder level
 		b.writeString(p.getTitle());
 		b.writeInt(p.getClanId()); // pledge id

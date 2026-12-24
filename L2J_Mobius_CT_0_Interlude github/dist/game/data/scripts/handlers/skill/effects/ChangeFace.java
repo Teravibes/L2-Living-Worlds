@@ -54,6 +54,7 @@ public class ChangeFace extends AbstractEffect
 		
 		final Player player = effector.asPlayer();
 		player.getAppearance().setFace(_value);
+		player.setVisualFace(0); // Or a Classic look would hide the change.
 		player.broadcastUserInfo();
 	}
 }

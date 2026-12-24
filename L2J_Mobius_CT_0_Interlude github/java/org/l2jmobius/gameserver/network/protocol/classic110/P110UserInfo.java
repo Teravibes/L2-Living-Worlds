@@ -62,9 +62,9 @@ final class P110UserInfo
 		b.writeByte(0);
 		// APPAREANCE
 		b.writeShort(15);
-		b.writeInt(appearance.getHairStyle());
-		b.writeInt(appearance.getHairColor());
-		b.writeInt(appearance.getFace());
+		b.writeInt(p.getVisualHair());
+		b.writeInt(p.getVisualHairColor());
+		b.writeInt(p.getVisualFace());
 		b.writeByte(true);
 		// STATUS
 		b.writeShort(6);

@@ -230,6 +230,7 @@ public class OfflineTraderTable
 				try
 				{
 					player = Player.load(rs.getInt("charId"));
+					player.getVariables(); // Classic look.
 					player.setOnlineStatus(true, false);
 					player.setOfflineStartTime(time);
 					

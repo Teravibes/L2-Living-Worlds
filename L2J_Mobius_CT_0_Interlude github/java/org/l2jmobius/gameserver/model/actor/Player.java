@@ -124,6 +124,7 @@ import org.l2jmobius.gameserver.managers.ZoneManager;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.WorldObject;
+import org.l2jmobius.gameserver.model.actor.appearance.ClassicLook;
 import org.l2jmobius.gameserver.model.actor.appearance.PlayerAppearance;
 import org.l2jmobius.gameserver.model.actor.enums.creature.InstanceType;
 import org.l2jmobius.gameserver.model.actor.enums.creature.Race;
@@ -1179,6 +1180,91 @@ public class Player extends Playable
 	public PlayerAppearance getAppearance()
 	{
 		return _appearance;
+	}
+	
+	// Classic client look, see ClassicLook. The getters never touch the database: a character has its look only once its variables are loaded.
+	public int getVisualHair()
+	{
+		return ClassicLook.hair(getScript(PlayerVariables.class), _appearance.getHairStyle());
+	}
+	
+	public int getVisualHairColor()
+	{
+		return ClassicLook.color(getScript(PlayerVariables.class), _appearance.getHairColor());
+	}
+	
+	public int getVisualFace()
+	{
+		return ClassicLook.face(getScript(PlayerVariables.class), _appearance.getFace());
+	}
+	
+	/**
+	 * The setters do not redraw: call {@link #broadcastUserInfo()} once after a set of changes.
+	 * @param hairId a Classic hair id, or 0 for the original hair (also drops the Classic color)
+	 * @return {@code false} if the client has no such id
+	 */
+	public boolean setVisualHair(int hairId)
+	{
+		if ((hairId != 0) && !ClassicLook.isHair(hairId))
+		{
+			return false;
+		}
+		
+		storeVisual(ClassicLook.HAIR, hairId);
+		if (hairId == 0)
+		{
+			storeVisual(ClassicLook.COLOR, 0);
+		}
+		
+		return true;
+	}
+	
+	/**
+	 * @param colorId a color of the current Classic hair (set the hair first), or 0 for that hair's default color
+	 * @return {@code false} if the current hair has no such color
+	 */
+	public boolean setVisualHairColor(int colorId)
+	{
+		if ((colorId != 0) && !ClassicLook.isColor(getVisualHair(), colorId))
+		{
+			return false;
+		}
+		
+		storeVisual(ClassicLook.COLOR, colorId);
+		return true;
+	}
+	
+	/**
+	 * @param faceId a Classic face id, or 0 for the original face
+	 * @return {@code false} if the client has no such id
+	 */
+	public boolean setVisualFace(int faceId)
+	{
+		if ((faceId != 0) && !ClassicLook.isFace(faceId))
+		{
+			return false;
+		}
+		
+		storeVisual(ClassicLook.FACE, faceId);
+		return true;
+	}
+	
+	private void storeVisual(String name, int value)
+	{
+		if (value != 0)
+		{
+			getVariables().set(name, value);
+		}
+		else if (hasVariables() && getVariables().hasVariable(name))
+		{
+			getVariables().remove(name);
+		}
+		else
+		{
+			return;
+		}
+		
+		getVariables().saveNow(); // Now, not in a minute: character select reads the database.
 	}
 	
 	/**

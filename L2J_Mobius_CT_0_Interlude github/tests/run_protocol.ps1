@@ -71,6 +71,7 @@ $tests = @(
     'P110TargetEffectsTest', 'P110EffectTest',
     'org.l2jmobius.gameserver.network.protocol.classic110.P110CombatRecipientTest',
     'org.l2jmobius.gameserver.network.protocol.classic110.P110ActorWireTest',
+    'org.l2jmobius.gameserver.network.protocol.classic110.P110ClassicLookTest',
     'org.l2jmobius.gameserver.network.protocol.classic110.P110ActorTest',
     'org.l2jmobius.gameserver.communitybbs.gm.P110GmPanelTest',
     'org.l2jmobius.gameserver.network.protocol.classic110.P110AuthWireTest'

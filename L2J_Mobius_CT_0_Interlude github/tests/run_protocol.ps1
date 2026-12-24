@@ -36,6 +36,7 @@ $tests = @(
     'P110FriendManagerTest',
     'P110OlympiadTest',
     'P110FriendInviteTest',
+    'org.l2jmobius.gameserver.network.protocol.classic110.P110MountTest',
     'P110ManorTest',
     'P110UnequipDragTest',
     'P110GearSlotsTest',

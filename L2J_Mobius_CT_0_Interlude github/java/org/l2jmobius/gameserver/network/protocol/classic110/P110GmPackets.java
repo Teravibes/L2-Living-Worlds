@@ -187,7 +187,7 @@ final class P110GmPackets
 		b.writeInt(p.getClanId()); // pledge id
 		b.writeInt(p.getClanCrestId()); // pledge crest id
 		b.writeInt(p.getAllyId()); // ally id
-		b.writeByte(p.getMountType().ordinal()); // mount type
+		b.writeByte(p.getClientMountType().ordinal()); // mount type
 		b.writeByte(p.getPrivateStoreType().getId());
 		b.writeByte(p.hasDwarvenCraft());
 		b.writeInt(p.getPkKills());

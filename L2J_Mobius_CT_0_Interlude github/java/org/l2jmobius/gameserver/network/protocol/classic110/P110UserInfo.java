@@ -67,7 +67,7 @@ final class P110UserInfo
 		b.writeByte(true);
 		// STATUS
 		b.writeShort(6);
-		b.writeByte(p.getMountType().ordinal());
+		b.writeByte(p.getClientMountType().ordinal());
 		b.writeByte(p.getPrivateStoreType().getId());
 		b.writeByte(p.hasDwarvenCraft() || p.getSkillLevel(248) > 0);
 		b.writeByte(0x00);

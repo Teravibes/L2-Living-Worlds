@@ -557,7 +557,22 @@ public class PlayerStat extends PlayableStat
 	public double getBaseMoveSpeed(MoveType type)
 	{
 		final Player player = getActiveChar();
-		if (player.isMounted())
+		final Player.RideForm form = player.getRideForm();
+		if (form != null)
+		{
+			final double speed = switch (type)
+			{
+				case WALK -> player.getAppearance().isFemale() ? form.femaleWalkSpeed() : form.walkSpeed();
+				case RUN -> player.getAppearance().isFemale() ? form.femaleRunSpeed() : form.runSpeed();
+				case SLOW_SWIM, FAST_SWIM -> form.waterRunSpeed();
+				default -> 0;
+			};
+			if (speed > 0)
+			{
+				return speed;
+			}
+		}
+		else if (player.isMounted())
 		{
 			final PetLevelData data = PetDataTable.getInstance().getPetLevelData(player.getMountNpcId(), player.getMountLevel());
 			if (data != null)

@@ -140,6 +140,22 @@ public abstract class AbstractEffect
 	}
 	
 	/**
+	 * @return the NPC id of the agathion this effect summons, 0 for any other effect
+	 */
+	public int getAgathionNpcId()
+	{
+		return 0;
+	}
+	
+	/**
+	 * @return the transformation id of the ride mount this effect puts the player on, 0 for any other effect
+	 */
+	public int getRideTransformationId()
+	{
+		return 0;
+	}
+	
+	/**
 	 * Gets the effect name.
 	 * @return the name
 	 */

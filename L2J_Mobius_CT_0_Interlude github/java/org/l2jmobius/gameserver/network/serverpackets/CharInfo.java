@@ -198,7 +198,7 @@ public class CharInfo extends ServerPacket
 		buffer.writeByte(_player.isInCombat());
 		buffer.writeByte(!_player.isInOlympiadMode() && _player.isAlikeDead());
 		buffer.writeByte(!_gmSeeInvis && _player.isInvisible()); // invisible = 1 visible =0
-		buffer.writeByte(_player.getMountType().ordinal()); // 1-on Strider, 2-on Wyvern, 3-on Great Wolf, 0-no mount
+		buffer.writeByte(_player.getClientMountType().ordinal()); // 1-on Strider, 2-on Wyvern, 3-on Great Wolf, 0-no mount
 		buffer.writeByte(_player.getPrivateStoreType().getId());
 		
 		buffer.writeShort(_player.getCubics().size());

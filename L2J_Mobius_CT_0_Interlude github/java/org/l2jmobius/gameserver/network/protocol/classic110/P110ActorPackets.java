@@ -199,7 +199,7 @@ public final class P110ActorPackets
 		b.writeByte(actor.isInCombat());
 		b.writeByte(actor.isAlikeDead() && (p == null || !p.isInOlympiadMode()));
 		b.writeByte(actor.isInvisible());
-		b.writeByte(p == null ? 0 : p.getMountType().ordinal());
+		b.writeByte(p == null ? 0 : p.getClientMountType().ordinal());
 		b.writeByte(appearance.store());
 		final Integer[] cubics = p == null ? new Integer[0] : p.getCubics().keySet().toArray(Integer[]::new);
 		b.writeShort(cubics.length);
@@ -229,8 +229,8 @@ public final class P110ActorPackets
 		b.writeInt(appearance.titleColor());
 		b.writeByte(p == null ? 0 : cursedLevel(p));
 		b.writeInt(clan == null ? 0 : clan.getReputationScore());
-		b.writeInt(0); // transformation
-		b.writeInt(holder == null ? 0 : holder.getAgathionId());
+		b.writeInt(p == null ? 0 : p.getRideTransformationId()); // transformation
+		b.writeInt(p != null ? p.getAgathionId() : holder.getAgathionId());
 		b.writeByte(0);
 		b.writeInt(p == null ? 0 : (int) Math.round(p.getCurrentCp()));
 		b.writeInt(actor.getMaxHp());
@@ -400,7 +400,7 @@ public final class P110ActorPackets
 				b.writeByte(0xFE);
 				b.writeShort(0x158);
 				b.writeInt(player.getObjectId());
-				b.writeInt(0);
+				b.writeInt(player.getRideTransformationId());
 				writeEffects(b, effects(player, player.isInvisible()));
 			}
 		};
@@ -411,6 +411,7 @@ public final class P110ActorPackets
 	{
 		final int objectId = player.getObjectId();
 		final int[] ids = player.getCubics().keySet().stream().mapToInt(Integer::intValue).sorted().toArray();
+		final int agathionId = player.getAgathionId();
 		return new P110ServerPacket()
 		{
 			@Override public void writeImpl(GameClient client, WritableBuffer buffer)
@@ -418,7 +419,7 @@ public final class P110ActorPackets
 				buffer.writeByte(0xFE); buffer.writeShort(0x157);
 				buffer.writeInt(objectId); buffer.writeShort(ids.length);
 				for (int id : ids) buffer.writeShort(id);
-				buffer.writeInt(0); // Native Interlude has no agathion.
+				buffer.writeInt(agathionId);
 			}
 		};
 	}

@@ -148,6 +148,7 @@ public class EffectMasterHandler
 		Resurrection.class,
 		ResurrectionSpecial.class,
 		Ride.class,
+		RideMount.class,
 		Root.class,
 		RunAway.class,
 		ServitorShare.class,

@@ -83,7 +83,7 @@ public class PetFood implements IItemHandler
 			else if (activeChar.isPlayer())
 			{
 				final Player player = activeChar.asPlayer();
-				if (player.isMounted())
+				if (player.isMounted() && (player.getRideForm() == null)) // A ride mount eats nothing.
 				{
 					final Set<Integer> foodIds = PetDataTable.getInstance().getPetData(player.getMountNpcId()).getFood();
 					if (foodIds.contains(item.getId()) && player.destroyItem(ItemProcessType.NONE, item.getObjectId(), 1, null, false))

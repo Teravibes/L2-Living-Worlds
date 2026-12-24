@@ -184,7 +184,7 @@ public class GMViewCharacterInfo extends ServerPacket
 		buffer.writeInt(_player.getClanId()); // pledge id
 		buffer.writeInt(_player.getClanCrestId()); // pledge crest id
 		buffer.writeInt(_player.getAllyId()); // ally id
-		buffer.writeByte(_player.getMountType().ordinal()); // mount type
+		buffer.writeByte(_player.getClientMountType().ordinal()); // mount type
 		buffer.writeByte(_player.getPrivateStoreType().getId());
 		buffer.writeByte(_player.hasDwarvenCraft());
 		buffer.writeInt(_player.getPkKills());

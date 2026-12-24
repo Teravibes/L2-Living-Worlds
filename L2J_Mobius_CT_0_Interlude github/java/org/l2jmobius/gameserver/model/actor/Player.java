@@ -651,6 +651,16 @@ public class Player extends Playable
 	/** The Agathion of the Player */
 	private int _agathionId = 0;
 	
+	/** A mount the client draws as a riding transformation. The server treats the rider as on a strider, with no pet, control item or feeding. */
+	public record RideForm(int transformationId, double walkSpeed, double femaleWalkSpeed, double runSpeed, double femaleRunSpeed, double waterRunSpeed, float collisionRadius, float collisionHeight)
+	{
+	}
+	
+	private RideForm _rideForm;
+	// Object ids of the weapon and shield a ride mount took off, to put back on getting off. Never saved.
+	private int _rideWeaponId;
+	private int _rideShieldId;
+	
 	// apparently, a Player CAN have both a summon AND a tamed beast at the same time!!
 	// after Freya players can control more than one tamed beast
 	private Collection<TamedBeast> _tamedBeast = null;
@@ -4176,6 +4186,12 @@ public class Player extends Playable
 			return false;
 		}
 		
+		// A refused ride mount costs no MP or reuse. On one already, the skill gets off.
+		if ((_rideForm == null) && (skill.getRideTransformationId() != 0) && isRideMountRefused())
+		{
+			return false;
+		}
+		
 		if (_inOlympiadMode && skill.isBlockedInOlympiad())
 		{
 			sendPacket(SystemMessageId.YOU_CANNOT_USE_THAT_SKILL_IN_A_GRAND_OLYMPIAD_GAMES_MATCH);
@@ -6587,21 +6603,172 @@ public class Player extends Playable
 		return true;
 	}
 	
-	public boolean mount(Summon pet)
+	private boolean isMountRefusedBySiege(MountType type)
 	{
 		// If mounts (excluding wyvern) are disallowed during siege, check if player is in a siege zone.
 		if (!FeatureConfig.ALLOW_MOUNTS_DURING_SIEGE && isInsideZone(ZoneId.SIEGE))
 		{
-			final MountType type = MountType.findByNpcId(pet.getId());
-			
 			// Only allow mounting if the pet is a Strider and the player is the castle lord of the current siege castle.
 			final boolean isAllowed = (type == MountType.STRIDER) && (CastleManager.getInstance().getCastle(this) != null) && isClanLeader() && (getClanId() == CastleManager.getInstance().getCastle(this).getOwnerId());
 			
 			if (!isAllowed)
 			{
 				sendMessage("You cannot mount during a siege.");
-				return false;
+				return true;
 			}
+		}
+		
+		return false;
+	}
+	
+	/**
+	 * Puts the player on a ride mount, or gets off if already on one. The refusals are those of mounting a strider.
+	 * @param form the mount
+	 * @return {@code true} if the player mounted or dismounted
+	 */
+	public boolean rideMount(RideForm form)
+	{
+		if (_rideForm != null)
+		{
+			return dismount();
+		}
+		
+		if (isRideMountRefused())
+		{
+			return false;
+		}
+		
+		final int weaponId = _inventory.getPaperdollObjectId(Inventory.PAPERDOLL_RHAND);
+		final int shieldId = _inventory.getPaperdollObjectId(Inventory.PAPERDOLL_LHAND);
+		if (!disarmWeapons() || !disarmShield())
+		{
+			return false;
+		}
+		
+		getEffectList().stopAllToggles();
+		_canFeed = false;
+		_mountNpcId = 0;
+		_mountLevel = getLevel();
+		_mountType = MountType.STRIDER;
+		_rideForm = form;
+		_rideWeaponId = weaponId;
+		_rideShieldId = shieldId;
+		sendSkillList();
+		// No Ride packet: the client draws the mount from the transformation id in the packets this sends.
+		broadcastUserInfo();
+		return true;
+	}
+	
+	/** Whether a ride mount is refused right now, telling the player why. Asked before the cast starts and again when it lands. */
+	private boolean isRideMountRefused()
+	{
+		final SystemMessageId refusal;
+		if (isDead())
+		{
+			refusal = SystemMessageId.A_STRIDER_CANNOT_BE_RIDDEN_WHEN_DEAD;
+		}
+		else if (isInCombat())
+		{
+			refusal = SystemMessageId.A_STRIDER_CANNOT_BE_RIDDEN_WHILE_IN_BATTLE;
+		}
+		else if (_waitTypeSitting)
+		{
+			refusal = SystemMessageId.A_STRIDER_CAN_BE_RIDDEN_ONLY_WHEN_STANDING;
+		}
+		else if (_fishing)
+		{
+			refusal = SystemMessageId.YOU_CANNOT_DO_THAT_WHILE_FISHING_2;
+		}
+		else
+		{
+			refusal = null;
+		}
+		
+		// A real mount, a cursed weapon or one that cannot be taken off, a pet or servitor, or an Olympiad match (which leaves no strider to ride).
+		final Item weapon = _inventory.getPaperdollItem(Inventory.PAPERDOLL_RHAND);
+		if ((refusal != null) || isMounted() || isCursedWeaponEquipped() || ((weapon != null) && weapon.getWeaponItem().isForceEquip()) || hasSummon() || _inOlympiadMode)
+		{
+			sendPacket(ActionFailed.STATIC_PACKET);
+			if (refusal != null)
+			{
+				sendPacket(refusal);
+			}
+			
+			return true;
+		}
+		
+		return isMountRefusedBySiege(MountType.STRIDER);
+	}
+	
+	/** Puts back what a ride mount took off, if it is still the player's and its place is still free. */
+	private void equipAfterRide(int objectId)
+	{
+		final Item item = objectId == 0 ? null : _inventory.getItemByObjectId(objectId);
+		if ((item == null) || item.isEquipped() || (item.getItemLocation() != ItemLocation.INVENTORY) || isDead() || _inOlympiadMode || isCursedWeaponEquipped() || isDisarmed() || isWearingFormalWear() || !item.getTemplate().checkCondition(this, this, false))
+		{
+			return;
+		}
+		
+		final BodyPart part = item.getTemplate().getBodyPart();
+		final Item weapon = _inventory.getPaperdollItem(Inventory.PAPERDOLL_RHAND);
+		final Item offHand = _inventory.getPaperdollItem(Inventory.PAPERDOLL_LHAND);
+		final boolean free = switch (part)
+		{
+			case R_HAND -> weapon == null;
+			case LR_HAND -> (weapon == null) && (offHand == null);
+			// A shield would take off a two-handed weapon; arrows and lures sit beside one.
+			case L_HAND -> (offHand == null) && ((weapon == null) || (weapon.getTemplate().getBodyPart() != BodyPart.LR_HAND) || (item.getItemType() == EtcItemType.ARROW) || (item.getItemType() == EtcItemType.LURE));
+			default -> false;
+		};
+		if (free)
+		{
+			useEquippableItem(item, false);
+		}
+	}
+	
+	/** Takes away the agathion or ride mount that a removed item skill gave. */
+	public void onItemSkillRemoved(Skill skill)
+	{
+		if ((_agathionId != 0) && (skill.getAgathionNpcId() == _agathionId))
+		{
+			setAgathionId(0);
+		}
+		
+		if ((_rideForm != null) && (skill.getRideTransformationId() == _rideForm.transformationId()))
+		{
+			// Losing the item cannot be refused by the place, unlike dismounting. The gear goes back on a moment later: this runs inside the unequip.
+			final int weaponId = _rideWeaponId;
+			final int shieldId = _rideShieldId;
+			finishDismount();
+			ThreadPool.schedule(() ->
+			{
+				equipAfterRide(weaponId);
+				equipAfterRide(shieldId);
+			}, 0);
+		}
+	}
+	
+	public RideForm getRideForm()
+	{
+		return _rideForm;
+	}
+	
+	public int getRideTransformationId()
+	{
+		return _rideForm == null ? 0 : _rideForm.transformationId();
+	}
+	
+	/** The mount type shown to clients: a ride mount is drawn from its transformation id, not as a strider. */
+	public MountType getClientMountType()
+	{
+		return _rideForm == null ? _mountType : MountType.NONE;
+	}
+	
+	public boolean mount(Summon pet)
+	{
+		if (isMountRefusedBySiege(MountType.findByNpcId(pet.getId())))
+		{
+			return false;
 		}
 		
 		if (!disarmWeapons() || !disarmShield())
@@ -6743,6 +6910,8 @@ public class Player extends Playable
 	
 	public boolean dismount()
 	{
+		final int weaponId = _rideWeaponId;
+		final int shieldId = _rideShieldId;
 		if (ZoneManager.getInstance().getZone(getX(), getY(), getZ() - 300, WaterZone.class) == null)
 		{
 			if (!isGM() && !isInWater() && (getZ() > 10000))
@@ -6771,6 +6940,15 @@ public class Player extends Playable
 			}, 1500);
 		}
 		
+		finishDismount();
+		equipAfterRide(weaponId);
+		equipAfterRide(shieldId);
+		return true;
+	}
+	
+	private void finishDismount()
+	{
+		final boolean wasRideMount = _rideForm != null;
 		final boolean wasFlying = isFlying();
 		sendPacket(new SetupGauge(getObjectId(), 3, 0, 0));
 		final int petId = _mountNpcId;
@@ -6782,14 +6960,16 @@ public class Player extends Playable
 		}
 		
 		sendSkillList(); // Refresh skill list after dismounting.
-		broadcastPacket(new Ride(this));
+		if (!wasRideMount)
+		{
+			broadcastPacket(new Ride(this));
+		}
+		
 		setMountObjectID(0);
 		storePetFood(petId);
 		
 		// Notify self and others about speed change
 		broadcastUserInfo();
-		
-		return true;
 	}
 	
 	public void setUptime(long time)
@@ -9191,8 +9371,8 @@ public class Player extends Playable
 			{
 				case STRIDER:
 				{
-					// Allow magic skills and Strider Siege Assault.
-					if (!skill.isMagic() && (skillId != CommonSkill.STRIDER_SIEGE_ASSAULT.getId()))
+					// Allow magic skills and Strider Siege Assault, and the ride mount's own skill to get off.
+					if (!skill.isMagic() && (skillId != CommonSkill.STRIDER_SIEGE_ASSAULT.getId()) && !isRideMountSkill(skill))
 					{
 						return false;
 					}
@@ -9710,6 +9890,11 @@ public class Player extends Playable
 		return getPlayerClass().isMage();
 	}
 	
+	private boolean isRideMountSkill(Skill skill)
+	{
+		return (_rideForm != null) && (skill.getRideTransformationId() != 0);
+	}
+	
 	public boolean isMounted()
 	{
 		return _mountType != MountType.NONE;
@@ -9762,6 +9947,9 @@ public class Player extends Playable
 		_mountType = type;
 		_mountNpcId = npcId;
 		_mountLevel = npcLevel;
+		_rideForm = null;
+		_rideWeaponId = 0;
+		_rideShieldId = 0;
 	}
 	
 	/**
@@ -10743,8 +10931,8 @@ public class Player extends Playable
 							{
 								case STRIDER:
 								{
-									// Allow magic skills and Strider Siege Assault.
-									if (!skill.isMagic() && (skillId != CommonSkill.STRIDER_SIEGE_ASSAULT.getId()))
+									// Allow magic skills and Strider Siege Assault, and the ride mount's own skill to get off.
+									if (!skill.isMagic() && (skillId != CommonSkill.STRIDER_SIEGE_ASSAULT.getId()) && !isRideMountSkill(skill))
 									{
 										isDisabled = true;
 									}
@@ -13218,7 +13406,13 @@ public class Player extends Playable
 	 */
 	public void setAgathionId(int npcId)
 	{
+		if (_agathionId == npcId)
+		{
+			return;
+		}
+		
 		_agathionId = npcId;
+		broadcastUserInfo(); // Classic clients read it from CharInfo and the cubics packet.
 	}
 	
 	/**
@@ -13291,7 +13485,7 @@ public class Player extends Playable
 	protected void startFeed(int npcId)
 	{
 		_canFeed = npcId > 0;
-		if (!isMounted())
+		if (!isMounted() || (_rideForm != null))
 		{
 			return;
 		}
@@ -13855,6 +14049,11 @@ public class Player extends Playable
 			return NpcData.getInstance().getTemplate(getMountNpcId()).getFCollisionRadius();
 		}
 		
+		if ((_rideForm != null) && (_rideForm.collisionRadius() > 0))
+		{
+			return _rideForm.collisionRadius();
+		}
+		
 		return _appearance.isFemale() ? getBaseTemplate().getFCollisionRadiusFemale() : getBaseTemplate().getFCollisionRadius();
 	}
 	
@@ -13863,6 +14062,11 @@ public class Player extends Playable
 		if (isMounted() && (_mountNpcId > 0))
 		{
 			return NpcData.getInstance().getTemplate(getMountNpcId()).getFCollisionHeight();
+		}
+		
+		if ((_rideForm != null) && (_rideForm.collisionHeight() > 0))
+		{
+			return _rideForm.collisionHeight();
 		}
 		
 		return _appearance.isFemale() ? getBaseTemplate().getFCollisionHeightFemale() : getBaseTemplate().getFCollisionHeight();

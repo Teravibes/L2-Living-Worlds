@@ -56,6 +56,7 @@ public class PlayerStat extends PlayableStat
 	private int _maxCubicCount = 1;
 	private boolean _cloakSlot = false;
 	private int _talismanSlots = 0;
+	private int _broochJewelSlots = 0;
 	
 	public static final int[] VITALITY_LEVELS =
 	{
@@ -387,6 +388,16 @@ public class PlayerStat extends PlayableStat
 	public void addTalismanSlots(int count)
 	{
 		_talismanSlots += count;
+	}
+	
+	public int getBroochJewelSlots()
+	{
+		return _broochJewelSlots;
+	}
+	
+	public void addBroochJewelSlots(int count)
+	{
+		_broochJewelSlots += count;
 	}
 	
 	@Override

@@ -148,7 +148,7 @@ final class P110UserInfo
 		// SLOTS
 		b.writeShort(9);
 		b.writeByte(p.getInventory().getTalismanSlots());
-		b.writeByte(0);
+		b.writeByte(p.getInventory().getBroochJewelSlots());
 		b.writeByte(p.getTeam().getId());
 		b.writeByte(0x00); // (1 = Red, 2 = White, 3 = White Pink) dotted ring on the floor
 		b.writeByte(0x00);

@@ -82,15 +82,14 @@ public final class P110TransactionInput {
    if(body.length!=4 && body.length!=8)throw new IllegalArgumentException("Invalid unequip slot width");
    ByteBuffer input=ByteBuffer.wrap(body).order(ByteOrder.LITTLE_ENDIAN);
    long mask=body.length==8 ? input.getLong() : Integer.toUnsignedLong(input.getInt());
-   // Later-chronicle slots must not alias native slots through narrowing.
-   if((mask & 0xffffffff00000000L)!=0)return -1;
+   // Later-chronicle slots must not alias native slots through narrowing; jewels 3 to 6 sit above 32 bits.
+   if((mask & 0xffffffff00000000L)!=0)return sixSlot(mask);
    return unequipSlot((int)mask);
  }
  public static int unequipSlot(int mask) {
    final int resolvedMask = mask==0x4080 ? 0x4000 : mask; // Donor SLOT_MULTI_ALLWEAPON shares the right-hand slot.
-   // The client names the six talisman slots with the six bits from DECO up.
-   final int deco=Integer.numberOfTrailingZeros(resolvedMask)-Integer.numberOfTrailingZeros(org.l2jmobius.gameserver.model.item.enums.BodyPart.DECO.getMask());
-   if(Integer.bitCount(resolvedMask)==1 && deco>=0 && deco<6)return org.l2jmobius.gameserver.model.itemcontainer.Inventory.PAPERDOLL_DECO1+deco;
+   final int numbered=sixSlot(Integer.toUnsignedLong(resolvedMask));
+   if(numbered>=0)return numbered;
    var part=java.util.Arrays.stream(org.l2jmobius.gameserver.model.item.enums.BodyPart.values()).filter(p->p.getMask()==resolvedMask).findFirst().orElse(null);
    if(part==null)return -1;
    int slot=switch(part){
@@ -100,5 +99,15 @@ public final class P110TransactionInput {
     default -> org.l2jmobius.gameserver.model.item.enums.BodyPart.getPaperdollIndex(part);
    };
    return slot;
+ }
+ /** The client names the six talisman slots with the six bits from DECO up, and the six jewel slots with the six from BROOCH_JEWEL up. */
+ private static int sixSlot(long mask) {
+   if(Long.bitCount(mask)!=1)return -1;
+   final int bit=Long.numberOfTrailingZeros(mask);
+   final int deco=bit-Integer.numberOfTrailingZeros(org.l2jmobius.gameserver.model.item.enums.BodyPart.DECO.getMask());
+   if(deco>=0 && deco<6)return org.l2jmobius.gameserver.model.itemcontainer.Inventory.PAPERDOLL_DECO1+deco;
+   final int jewel=bit-Integer.numberOfTrailingZeros(org.l2jmobius.gameserver.model.item.enums.BodyPart.BROOCH_JEWEL.getMask());
+   if(jewel>=0 && jewel<6)return org.l2jmobius.gameserver.model.itemcontainer.Inventory.PAPERDOLL_JEWEL1+jewel;
+   return -1;
  }
 }

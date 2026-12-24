@@ -57,9 +57,9 @@ public class RequestUnEquipItem extends ClientPacket
 			return;
 		}
 		
-		// A talisman shares its body part with five other slots, so it is addressed by slot.
-		final boolean talisman = _slot == BodyPart.DECO;
-		final Item item = talisman ? player.getInventory().getPaperdollItem(_paperdollSlot) : player.getInventory().getPaperdollItemByBodyPart(_slot);
+		// A talisman or jewel shares its body part with five other slots, so it is addressed by slot.
+		final boolean bySlot = _slot.hasSixSlots();
+		final Item item = bySlot ? player.getInventory().getPaperdollItem(_paperdollSlot) : player.getInventory().getPaperdollItemByBodyPart(_slot);
 		
 		// Wear-items are not to be unequipped.
 		if (item == null)
@@ -104,7 +104,7 @@ public class RequestUnEquipItem extends ClientPacket
 			return;
 		}
 		
-		final List<Item> unequipped = talisman ? List.copyOf(player.getInventory().unEquipItemInSlotAndRecord(_paperdollSlot)) : player.getInventory().unEquipItemInBodySlotAndRecord(_slot);
+		final List<Item> unequipped = bySlot ? List.copyOf(player.getInventory().unEquipItemInSlotAndRecord(_paperdollSlot)) : player.getInventory().unEquipItemInBodySlotAndRecord(_slot);
 		player.broadcastUserInfo();
 		
 		// This can be 0 if the user pressed the right mouse button twice very fast.

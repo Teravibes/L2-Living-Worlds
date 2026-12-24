@@ -106,7 +106,15 @@ public abstract class Inventory extends ItemContainer
 	public static final int PAPERDOLL_DECO5 = 23;
 	public static final int PAPERDOLL_DECO6 = 24;
 	public static final int PAPERDOLL_BELT = 25;
-	public static final int PAPERDOLL_TOTALSLOTS = 26;
+	// Brooch and jewel slots (Classic client only).
+	public static final int PAPERDOLL_BROOCH = 26;
+	public static final int PAPERDOLL_JEWEL1 = 27;
+	public static final int PAPERDOLL_JEWEL2 = 28;
+	public static final int PAPERDOLL_JEWEL3 = 29;
+	public static final int PAPERDOLL_JEWEL4 = 30;
+	public static final int PAPERDOLL_JEWEL5 = 31;
+	public static final int PAPERDOLL_JEWEL6 = 32;
+	public static final int PAPERDOLL_TOTALSLOTS = 33;
 	
 	// Speed percentage mods
 	public static final double MAX_ARMOR_WEIGHT = 12000;
@@ -353,6 +361,11 @@ public abstract class Inventory extends ItemContainer
 				}
 			}
 			
+			if (it.getBodyPart() == BodyPart.BROOCH_JEWEL)
+			{
+				applyHighestJewelSkills(player, it, inventory);
+			}
+			
 			// Apply skill, if weapon have "skills on unequip"
 			final Skill unequipSkill = it.getUnequipSkill();
 			if (unequipSkill != null)
@@ -442,6 +455,11 @@ public abstract class Inventory extends ItemContainer
 				}
 			}
 			
+			if (it.getBodyPart() == BodyPart.BROOCH_JEWEL)
+			{
+				applyHighestJewelSkills(player, it, inventory);
+			}
+			
 			if (update)
 			{
 				player.sendSkillList();
@@ -449,6 +467,46 @@ public abstract class Inventory extends ItemContainer
 				if (updateTimeStamp)
 				{
 					player.sendPacket(new SkillCoolTime(player));
+				}
+			}
+		}
+		
+		/**
+		 * Jewels of one family share a skill id: only the highest worn level counts, whichever was put on or taken off last.
+		 * @param player the wearer
+		 * @param jewel the jewel that was just put on or taken off
+		 * @param inventory the wearer's inventory
+		 */
+		private static void applyHighestJewelSkills(Player player, ItemTemplate jewel, Inventory inventory)
+		{
+			if (jewel.getSkills() == null)
+			{
+				return;
+			}
+			
+			for (SkillHolder skill : jewel.getSkills())
+			{
+				SkillHolder best = null;
+				for (int slot = PAPERDOLL_JEWEL1; slot <= PAPERDOLL_JEWEL6; slot++)
+				{
+					final Item worn = inventory.getPaperdollItem(slot);
+					if ((worn == null) || (worn.getTemplate().getSkills() == null))
+					{
+						continue;
+					}
+					
+					for (SkillHolder other : worn.getTemplate().getSkills())
+					{
+						if ((other.getSkillId() == skill.getSkillId()) && ((best == null) || (other.getSkillLevel() > best.getSkillLevel())))
+						{
+							best = other;
+						}
+					}
+				}
+				
+				if ((best != null) && (best.getSkill() != null) && (player.getSkillLevel(best.getSkillId()) != best.getSkillLevel()))
+				{
+					player.addSkill(best.getSkill(), false);
 				}
 			}
 		}
@@ -1084,24 +1142,14 @@ public abstract class Inventory extends ItemContainer
 				item.updateDatabase();
 			}
 			
-			// The talisman slots come from the right bracelet (counted after its skills changed): take off what no longer fits.
+			// Talisman slots come from the right bracelet and jewel slots from the brooch (counted after its skills changed): take off what no longer fits.
 			if (slot == PAPERDOLL_RBRACELET)
 			{
-				// The update is sent here, so destroy, drop, trade and warehouse paths do not leave the client showing them as worn.
-				final InventoryUpdate iu = new InventoryUpdate();
-				for (int i = PAPERDOLL_DECO1 + getTalismanSlots(); i <= PAPERDOLL_DECO6; i++)
-				{
-					final Item talisman = setPaperdollItem(i, null);
-					if (talisman != null)
-					{
-						iu.addModifiedItem(talisman);
-					}
-				}
-				
-				if (!iu.getItemEntries().isEmpty())
-				{
-					getOwner().asPlayer().sendInventoryUpdate(iu);
-				}
+				unequipClosedSlots(PAPERDOLL_DECO1 + getTalismanSlots(), PAPERDOLL_DECO6);
+			}
+			else if (slot == PAPERDOLL_BROOCH)
+			{
+				unequipClosedSlots(PAPERDOLL_JEWEL1 + getBroochJewelSlots(), PAPERDOLL_JEWEL6);
 			}
 		}
 		
@@ -1116,6 +1164,25 @@ public abstract class Inventory extends ItemContainer
 		}
 		
 		return old;
+	}
+	
+	private void unequipClosedSlots(int firstClosed, int last)
+	{
+		// The update is sent here, so destroy, drop, trade and warehouse paths do not leave the client showing them as worn.
+		final InventoryUpdate iu = new InventoryUpdate();
+		for (int i = firstClosed; i <= last; i++)
+		{
+			final Item closed = setPaperdollItem(i, null);
+			if (closed != null)
+			{
+				iu.addModifiedItem(closed);
+			}
+		}
+		
+		if (!iu.getItemEntries().isEmpty())
+		{
+			getOwner().asPlayer().sendInventoryUpdate(iu);
+		}
 	}
 	
 	/**
@@ -1438,12 +1505,22 @@ public abstract class Inventory extends ItemContainer
 			}
 			case DECO:
 			{
-				equipTalisman(item);
+				equipInOpenSlot(item, PAPERDOLL_DECO1, getTalismanSlots());
 				break;
 			}
 			case BELT:
 			{
 				setPaperdollItem(PAPERDOLL_BELT, item);
+				break;
+			}
+			case BROOCH:
+			{
+				setPaperdollItem(PAPERDOLL_BROOCH, item);
+				break;
+			}
+			case BROOCH_JEWEL:
+			{
+				equipInOpenSlot(item, PAPERDOLL_JEWEL1, getBroochJewelSlots());
 				break;
 			}
 			case ALLDRESS:
@@ -1475,17 +1552,28 @@ public abstract class Inventory extends ItemContainer
 	}
 	
 	/**
-	 * Puts a talisman in an open slot: over the same talisman if it is already worn, else the first free one, else the first one.
-	 * @param item the talisman
+	 * @return how many jewel slots the worn brooch has opened (0 to 6)
 	 */
-	private void equipTalisman(Item item)
+	public int getBroochJewelSlots()
 	{
-		final int end = PAPERDOLL_DECO1 + getTalismanSlots();
-		if (end == PAPERDOLL_DECO1)
+		final Creature owner = getOwner();
+		return (owner != null) && owner.isPlayer() ? Math.clamp(owner.asPlayer().getStat().getBroochJewelSlots(), 0, (PAPERDOLL_JEWEL6 - PAPERDOLL_JEWEL1) + 1) : 0;
+	}
+	
+	/**
+	 * Puts a talisman or jewel in an open slot: over the same item if it is already worn, else the first free one, else the first one.
+	 * @param item the talisman or jewel
+	 * @param first the first slot of its kind
+	 * @param open how many of those slots are open
+	 */
+	private void equipInOpenSlot(Item item, int first, int open)
+	{
+		final int end = first + open;
+		if (open == 0)
 		{
 			if (item.isEquipped())
 			{
-				item.setItemLocation(getBaseLocation()); // Loading a talisman with no open slot for it: it goes back to the bag.
+				item.setItemLocation(getBaseLocation()); // Loading one with no open slot for it: it goes back to the bag.
 			}
 			
 			return;
@@ -1493,11 +1581,11 @@ public abstract class Inventory extends ItemContainer
 		
 		// An item already located on the paperdoll is being loaded: it keeps its saved slot.
 		int slot = item.isEquipped() ? item.getLocationSlot() : -1;
-		if ((slot < PAPERDOLL_DECO1) || (slot >= end) || (_paperdoll[slot] != null))
+		if ((slot < first) || (slot >= end) || (_paperdoll[slot] != null))
 		{
 			int free = -1;
 			slot = -1;
-			for (int i = PAPERDOLL_DECO1; i < end; i++)
+			for (int i = first; i < end; i++)
 			{
 				if (_paperdoll[i] == null)
 				{
@@ -1512,7 +1600,7 @@ public abstract class Inventory extends ItemContainer
 			
 			if (slot < 0)
 			{
-				slot = free < 0 ? PAPERDOLL_DECO1 : free;
+				slot = free < 0 ? first : free;
 			}
 		}
 		

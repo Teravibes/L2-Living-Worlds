@@ -23,7 +23,7 @@ public final class P110UnequipDragTest
     static void verify(boolean ok,String message){checks++;if(!ok)throw new AssertionError(message);}
     static byte[] mask(long mask,int width){var b=ByteBuffer.allocate(width).order(ByteOrder.LITTLE_ENDIAN);if(width==8)b.putLong(mask);else b.putInt((int)mask);return b.array();}
     static Item item(Player p,BodyPart part,int object){
-        var set=new StatSet();set.set("item_id",9000);set.set("name","Drag fixture");set.set("bodypart",part==BodyPart.DECO?"talisman":part.name().replace("_","").toLowerCase(Locale.ROOT));set.set("weight",0);
+        var set=new StatSet();set.set("item_id",9000);set.set("name","Drag fixture");set.set("bodypart",part==BodyPart.DECO?"talisman":part==BodyPart.BROOCH_JEWEL?"brooch_jewel":part.name().replace("_","").toLowerCase(Locale.ROOT));set.set("weight",0);
         var item=new Item(object,new Armor(set));item.setOwnerId(p.getObjectId());return item;
     }
     public static void main(String[] args)throws Exception{
@@ -45,7 +45,7 @@ public final class P110UnequipDragTest
                 verify(c.packets.stream().anyMatch(x->x instanceof InventoryUpdate),"changed item update missing");inventory.getItems().remove(equipped);
             }
             var chest=item(p,BodyPart.CHEST,object++);inventory.getItems().add(chest);inventory.setPaperdollItem(Inventory.PAPERDOLL_CHEST,chest);
-            for(long unsupported:new long[]{0,-1L,1L<<32,(1L<<32)|BodyPart.CHEST.getMask(),1L<<35,Long.MIN_VALUE,0x80000000L,0x20000000,0x40000000}){
+            for(long unsupported:new long[]{0,-1L,(1L<<32)|BodyPart.CHEST.getMask(),(1L<<32)|(1L<<33),1L<<36,1L<<40,Long.MIN_VALUE}){
                 c.clear();var request=route(c,0x16,mask(unsupported,8));verify(request!=null,"unsupported 64-bit slot rejected session");request.run();
                 verify(!c.closed&&!c.isClassicProtocolRejected()&&c.errors.isEmpty()&&c.packets.getLast() instanceof ActionFailed&&inventory.getPaperdollItem(Inventory.PAPERDOLL_CHEST)==chest,"high slot narrowed/unequipped/disconnected");
             }

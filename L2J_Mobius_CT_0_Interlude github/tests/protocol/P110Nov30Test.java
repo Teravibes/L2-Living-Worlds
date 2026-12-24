@@ -56,7 +56,7 @@ public final class P110Nov30Test
         @Override public Item getPaperdollItemByBodyPart(BodyPart part){return selected;}
         @Override public boolean canManipulateWithItemId(int id){return true;}
         @Override public List<Item> unEquipItemInBodySlotAndRecord(BodyPart part){removed=part;selected=null;return List.of();}
-        // Talismans are addressed by slot, not by body part.
+        // Talismans and jewels are addressed by slot, not by body part.
         @Override public Item getPaperdollItem(int slot){return selected;}
         @Override public Collection<Item> unEquipItemInSlotAndRecord(int slot){removed=BodyPart.fromPaperdollSlot(slot);selected=null;return List.of();}
     }
@@ -113,7 +113,7 @@ public final class P110Nov30Test
                 request.run();check(inv.removed==BodyPart.fromPaperdollSlot(slot)&&inv.selected==null&&!c.closed&&c.errors.isEmpty(),"native unequip handoff/publication "+part+" "+c.errors);
             }
             check(P110TransactionInput.unequipSlot(0x4080)==org.l2jmobius.gameserver.model.itemcontainer.Inventory.PAPERDOLL_RHAND,"multi-weapon alias");
-            for(int mask:new int[]{0,-1,0x40000000}){c.clear();inv.selected=item;inv.removed=null;var request=route(c,0x16,ints(mask));request.run();check(!c.closed&&!c.isClassicProtocolRejected()&&inv.selected==item&&inv.removed==null&&c.packets.getLast() instanceof ActionFailed,"unsupported slot disconnected/changed gear");}
+            for(int mask:new int[]{0,-1}){c.clear();inv.selected=item;inv.removed=null;var request=route(c,0x16,ints(mask));request.run();check(!c.closed&&!c.isClassicProtocolRejected()&&inv.selected==item&&inv.removed==null&&c.packets.getLast() instanceof ActionFailed,"unsupported slot disconnected/changed gear");}
             field(p,"_inventory",originalInventory);
             var database=P110SocialMacroTest.class.getDeclaredMethod("recordDatabase");database.setAccessible(true);database.invoke(null);
             var clan=(TestClan)allocate(TestClan.class);clan.leader=p;clan.target=(ClanMember)allocate(ClanMember.class);

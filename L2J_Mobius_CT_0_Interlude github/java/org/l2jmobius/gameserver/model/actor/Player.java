@@ -2326,8 +2326,8 @@ public class Player extends Playable
 			sendPacket(sm);
 			
 			final BodyPart bodyPart = BodyPart.fromItem(item);
-			// A talisman shares its body part with five other slots: take off the one that was used.
-			items = bodyPart == BodyPart.DECO ? _inventory.unEquipItemInSlotAndRecord(item.getLocationSlot()) : _inventory.unEquipItemInBodySlotAndRecord(bodyPart);
+			// A talisman or jewel shares its body part with five other slots: take off the one that was used.
+			items = bodyPart.hasSixSlots() ? _inventory.unEquipItemInSlotAndRecord(item.getLocationSlot()) : _inventory.unEquipItemInBodySlotAndRecord(bodyPart);
 		}
 		else
 		{

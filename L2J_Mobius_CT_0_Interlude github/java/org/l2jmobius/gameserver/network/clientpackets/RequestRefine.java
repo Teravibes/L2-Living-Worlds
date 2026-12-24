@@ -80,15 +80,20 @@ public class RequestRefine extends AbstractRefinePacket
 			return;
 		}
 		
-		final LifeStone ls = getLifeStone(refinerItem.getId());
-		if (ls == null)
+		final int stoneId = refinerItem.getId();
+		final int lifeStoneLevel = lifeStoneLevel(stoneId);
+		final int lifeStoneGrade = lifeStoneGrade(stoneId);
+		if (_gemStoneCount != getGemStoneCount(targetItem.getTemplate().getCrystalType(), lifeStoneGrade))
 		{
+			player.sendPacket(new ExVariationResult(0, 0, 0));
+			player.sendPacket(SystemMessageId.AUGMENTATION_FAILED_DUE_TO_INAPPROPRIATE_CONDITIONS);
 			return;
 		}
 		
-		final int lifeStoneLevel = ls.getLevel();
-		final int lifeStoneGrade = ls.getGrade();
-		if (_gemStoneCount != getGemStoneCount(targetItem.getTemplate().getCrystalType(), lifeStoneGrade))
+		// jewelry gets its option from the module hook, asked before anything is taken
+		final boolean jewel = isJewel(targetItem.getTemplate());
+		final int jewelOption = jewel ? jewelOption(player, targetItem, stoneId) : 0;
+		if (jewel && (jewelOption == 0))
 		{
 			player.sendPacket(new ExVariationResult(0, 0, 0));
 			player.sendPacket(SystemMessageId.AUGMENTATION_FAILED_DUE_TO_INAPPROPRIATE_CONDITIONS);
@@ -120,7 +125,7 @@ public class RequestRefine extends AbstractRefinePacket
 			return;
 		}
 		
-		final Augmentation aug = AugmentationData.getInstance().generateRandomAugmentation(lifeStoneLevel, lifeStoneGrade, targetItem.getTemplate().getBodyPart(), refinerItem.getId(), targetItem);
+		final Augmentation aug = jewel ? new Augmentation(jewelOption) : AugmentationData.getInstance().generateRandomAugmentation(lifeStoneLevel, lifeStoneGrade, targetItem.getTemplate().getBodyPart(), stoneId, targetItem);
 		targetItem.setAugmentation(aug);
 		
 		final int stat12 = 0x0000FFFF & aug.getAugmentationId();

@@ -25,6 +25,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 import org.l2jmobius.gameserver.config.PlayerConfig;
+import org.l2jmobius.gameserver.data.xml.OptionData;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.item.Armor;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
@@ -33,6 +34,7 @@ import org.l2jmobius.gameserver.model.item.enums.BodyPart;
 import org.l2jmobius.gameserver.model.item.enums.ItemLocation;
 import org.l2jmobius.gameserver.model.item.instance.Item;
 import org.l2jmobius.gameserver.model.item.type.CrystalType;
+import org.l2jmobius.gameserver.model.options.JewelryAugment;
 import org.l2jmobius.gameserver.network.SystemMessageId;
 
 public abstract class AbstractRefinePacket extends ClientPacket
@@ -137,11 +139,6 @@ public abstract class AbstractRefinePacket extends ClientPacket
 		_lifeStones.put(8762, new LifeStone(GRADE_TOP, 9));
 	}
 	
-	protected static LifeStone getLifeStone(int itemId)
-	{
-		return _lifeStones.get(itemId);
-	}
-	
 	/**
 	 * @param itemId an item
 	 * @return the player level a Life Stone needs, or 0 when the item is not a Life Stone
@@ -183,6 +180,57 @@ public abstract class AbstractRefinePacket extends ClientPacket
 	}
 	
 	/**
+	 * @param template an item
+	 * @return whether it is a ring, earring or necklace
+	 */
+	public static boolean isJewel(ItemTemplate template)
+	{
+		if (!(template instanceof Armor))
+		{
+			return false;
+		}
+		
+		final BodyPart part = template.getBodyPart();
+		return (part == BodyPart.LR_FINGER) || (part == BodyPart.LR_EAR) || (part == BodyPart.NECK);
+	}
+	
+	/**
+	 * The stone's own level rules: player level and item grade. Jewelry takes only the stones the {@link JewelryAugment} hook names, weapons only the stock Life Stones.
+	 * @param template the item to augment
+	 * @param stoneId the stone
+	 * @param playerLevel the player's level
+	 * @return whether this stone goes on this item
+	 */
+	public static boolean stoneFits(ItemTemplate template, int stoneId, int playerLevel)
+	{
+		final int needed;
+		if (isJewel(template))
+		{
+			final JewelryAugment hook = JewelryAugment.Hook.instance;
+			needed = (hook == null) || _lifeStones.containsKey(stoneId) ? 0 : hook.playerLevel(stoneId);
+		}
+		else
+		{
+			needed = lifeStonePlayerLevel(stoneId);
+		}
+		
+		return (needed > 0) && (playerLevel >= needed) && (needed >= minLifeStonePlayerLevel(template.getCrystalType()));
+	}
+	
+	/**
+	 * @param player who augments
+	 * @param jewel a ring, earring or necklace
+	 * @param stoneId the stone
+	 * @return the option the hook rolls for it, or 0 to refuse (no hook, the hook refuses, or an option the server does not know or the first option word cannot hold)
+	 */
+	public static int jewelOption(Player player, Item jewel, int stoneId)
+	{
+		final JewelryAugment hook = JewelryAugment.Hook.instance;
+		final int id = (hook == null) ? 0 : hook.roll(player, jewel, stoneId);
+		return (id > 0) && (id <= 0xFFFF) && (OptionData.getInstance().getOptions(id) != null) ? id : 0;
+	}
+	
+	/**
 	 * Checks player, source item, lifestone and gemstone validity for augmentation process
 	 * @param player
 	 * @param item
@@ -210,7 +258,6 @@ public abstract class AbstractRefinePacket extends ClientPacket
 		}
 		
 		final CrystalType grade = item.getTemplate().getCrystalType();
-		final LifeStone ls = _lifeStones.get(refinerItem.getId());
 		
 		// Check for item id
 		if (getGemStoneId(grade) != gemStones.getId())
@@ -219,7 +266,7 @@ public abstract class AbstractRefinePacket extends ClientPacket
 		}
 		
 		// Count must be greater or equal of required number
-		if (getGemStoneCount(grade, ls.getGrade()) > gemStones.getCount())
+		if (getGemStoneCount(grade, lifeStoneGrade(refinerItem.getId())) > gemStones.getCount())
 		{
 			return false;
 		}
@@ -253,25 +300,8 @@ public abstract class AbstractRefinePacket extends ClientPacket
 			return false;
 		}
 		
-		final LifeStone ls = _lifeStones.get(refinerItem.getId());
-		if (ls == null)
-		{
-			return false;
-		}
-		
-		// check for level of the lifestone
-		if (player.getLevel() < ls.getPlayerLevel())
-		{
-			return false;
-		}
-		
-		// the stone must fit the weapon's grade (every refine step goes through here, the confirm step of the client too)
-		if (ls.getPlayerLevel() < minLifeStonePlayerLevel(item.getTemplate().getCrystalType()))
-		{
-			return false;
-		}
-		
-		return true;
+		// a stone for this kind of item, the player's level and the item's grade (every refine step goes through here, the confirm step of the client too)
+		return stoneFits(item.getTemplate(), refinerItem.getId(), player.getLevel());
 	}
 	
 	/**
@@ -364,19 +394,10 @@ public abstract class AbstractRefinePacket extends ClientPacket
 		}
 		else if (template instanceof Armor)
 		{
-			// Only accessories can be augmented.
-			switch (template.getBodyPart())
+			// Only accessories can be augmented, and only while a module offers it.
+			if (!isJewel(template) || (JewelryAugment.Hook.instance == null))
 			{
-				case BodyPart.LR_FINGER:
-				case BodyPart.LR_EAR:
-				case BodyPart.NECK:
-				{
-					break;
-				}
-				default:
-				{
-					return false;
-				}
+				return false;
 			}
 		}
 		else

@@ -22,7 +22,9 @@ import java.util.List;
 
 import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.actor.Player;
+import org.l2jmobius.gameserver.model.effects.AbstractEffect;
 import org.l2jmobius.gameserver.model.item.instance.Item;
+import org.l2jmobius.gameserver.model.skill.EffectScope;
 import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.stats.functions.AbstractFunction;
 import org.l2jmobius.gameserver.model.stats.functions.FuncTemplate;
@@ -162,6 +164,15 @@ public class Options
 	
 	public void apply(Player player)
 	{
+		apply(player, false);
+	}
+	
+	/**
+	 * @param player the wearer
+	 * @param copy another worn item already gave this option's passive skill: the skill list holds it once, so this item runs the skill's effects (resistances) on top
+	 */
+	void apply(Player player, boolean copy)
+	{
 		if (!_funcs.isEmpty())
 		{
 			player.addStatFuncs(getStatFuncs(null, player));
@@ -174,7 +185,14 @@ public class Options
 		
 		if (hasPassiveSkill())
 		{
-			addSkill(player, _passiveSkill);
+			if (!copy)
+			{
+				addSkill(player, _passiveSkill);
+			}
+			else
+			{
+				runPassiveEffects(player, true);
+			}
 		}
 		
 		if (!_activationSkills.isEmpty())
@@ -190,6 +208,15 @@ public class Options
 	
 	public void remove(Player player)
 	{
+		remove(player, false);
+	}
+	
+	/**
+	 * @param player the wearer
+	 * @param copy whether it was applied as a copy, see {@link #apply(Player, boolean)}
+	 */
+	void remove(Player player, boolean copy)
+	{
 		if (!_funcs.isEmpty())
 		{
 			player.removeStatsOwner(this);
@@ -202,7 +229,14 @@ public class Options
 		
 		if (hasPassiveSkill())
 		{
-			player.removeSkill(_passiveSkill, false, true);
+			if (!copy)
+			{
+				player.removeSkill(_passiveSkill, false, true);
+			}
+			else
+			{
+				runPassiveEffects(player, false);
+			}
 		}
 		
 		if (!_activationSkills.isEmpty())
@@ -214,6 +248,27 @@ public class Options
 		}
 		
 		player.sendSkillList();
+	}
+	
+	/** A copy's share of the passive skill: its effects on or off, without the skill list. */
+	void runPassiveEffects(Player player, boolean on)
+	{
+		if (!_passiveSkill.hasEffects(EffectScope.PASSIVE))
+		{
+			return;
+		}
+		
+		for (AbstractEffect effect : _passiveSkill.getEffects(EffectScope.PASSIVE))
+		{
+			if (on)
+			{
+				effect.onStart(player, player, _passiveSkill);
+			}
+			else
+			{
+				effect.onExit(player, player, _passiveSkill);
+			}
+		}
 	}
 	
 	private void addSkill(Player player, Skill skill)

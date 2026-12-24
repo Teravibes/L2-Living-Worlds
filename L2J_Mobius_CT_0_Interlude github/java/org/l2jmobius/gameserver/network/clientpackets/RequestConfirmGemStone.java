@@ -76,13 +76,7 @@ public class RequestConfirmGemStone extends AbstractRefinePacket
 		}
 		
 		// Check for gemstone count
-		final LifeStone ls = getLifeStone(refinerItem.getId());
-		if (ls == null)
-		{
-			return;
-		}
-		
-		if (_gemStoneCount != getGemStoneCount(targetItem.getTemplate().getCrystalType(), ls.getGrade()))
+		if (_gemStoneCount != getGemStoneCount(targetItem.getTemplate().getCrystalType(), lifeStoneGrade(refinerItem.getId())))
 		{
 			player.sendPacket(SystemMessageId.GEMSTONE_QUANTITY_IS_INCORRECT);
 			return;

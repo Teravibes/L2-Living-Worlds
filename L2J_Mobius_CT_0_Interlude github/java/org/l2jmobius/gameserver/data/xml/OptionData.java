@@ -34,6 +34,8 @@ import org.l2jmobius.gameserver.model.options.Options;
 import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.stats.Stat;
 import org.l2jmobius.gameserver.model.stats.functions.FuncTemplate;
+import org.l2jmobius.gameserver.modules.ModuleResourceRegistry;
+import org.l2jmobius.gameserver.modules.ModuleResourceType;
 
 /**
  * Item Option data.
@@ -45,6 +47,7 @@ public class OptionData implements IXmlReader
 	
 	private static Options[] _options;
 	private static Map<Integer, Options> _optionMap = new ConcurrentHashMap<>();
+	private final Map<Integer, File> _sources = new ConcurrentHashMap<>(); // option id -> its file, while loading
 	
 	protected OptionData()
 	{
@@ -56,6 +59,15 @@ public class OptionData implements IXmlReader
 	{
 		parseDatapackDirectory("data/stats/augmentation/options", false);
 		
+		// Options of enabled modules, after the stock files: a module option with a stock option's id is skipped: stock wins.
+		for (File file : ModuleResourceRegistry.getInstance().moduleFiles(ModuleResourceType.OPTIONS, true))
+		{
+			if (isValidXmlFile(file))
+			{
+				parseFile(file);
+			}
+		}
+		
 		_options = new Options[Collections.max(_optionMap.keySet()) + 1];
 		for (Entry<Integer, Options> option : _optionMap.entrySet())
 		{
@@ -64,6 +76,7 @@ public class OptionData implements IXmlReader
 		
 		LOGGER.info(getClass().getSimpleName() + ": Loaded " + _optionMap.size() + " options.");
 		_optionMap.clear();
+		_sources.clear();
 	}
 	
 	@Override
@@ -78,6 +91,12 @@ public class OptionData implements IXmlReader
 					if ("option".equalsIgnoreCase(d.getNodeName()))
 					{
 						final int id = parseInteger(d.getAttributes(), "id");
+						if (id <= 0)
+						{
+							LOGGER.warning(getClass().getSimpleName() + ": Option id " + id + " in " + file + " is not above 0, skipped.");
+							continue;
+						}
+						
 						final Options option = new Options(id);
 						for (Node cd = d.getFirstChild(); cd != null; cd = cd.getNextSibling())
 						{
@@ -182,7 +201,11 @@ public class OptionData implements IXmlReader
 							}
 						}
 						
-						_optionMap.put(option.getId(), option);
+						if (!ModuleResourceRegistry.getInstance().skipAgainstStock(LOGGER, "option " + id, _sources.get(id), file))
+						{
+							_optionMap.put(id, option);
+							_sources.put(id, file);
+						}
 					}
 				}
 			}

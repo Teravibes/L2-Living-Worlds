@@ -10,6 +10,7 @@ on:
       - "L2J_Mobius_CT_0_Interlude github/dist/game/data/scripts/handlers/skill/effects/HealPercent.java"
       - "L2J_Mobius_CT_0_Interlude github/tests/core/ModuleDamageTest.java"
       - "L2J_Mobius_CT_0_Interlude github/tests/core/ModuleSkillLaunchTest.java"
+      - "L2J_Mobius_CT_0_Interlude github/tests/core/JewelryAugmentTest.java"
       - "L2J_Mobius_CT_0_Interlude github/tests/run_module_damage.py"
       - ".github/workflows/module-damage-tests.yml"
   push:
@@ -24,6 +25,7 @@ on:
       - "L2J_Mobius_CT_0_Interlude github/dist/game/data/scripts/handlers/skill/effects/HealPercent.java"
       - "L2J_Mobius_CT_0_Interlude github/tests/core/ModuleDamageTest.java"
       - "L2J_Mobius_CT_0_Interlude github/tests/core/ModuleSkillLaunchTest.java"
+      - "L2J_Mobius_CT_0_Interlude github/tests/core/JewelryAugmentTest.java"
       - "L2J_Mobius_CT_0_Interlude github/tests/run_module_damage.py"
       - ".github/workflows/module-damage-tests.yml"
   workflow_dispatch:
@@ -61,3 +63,12 @@ jobs:
           ant -Dbuild="../build/module-damage" jar
       - name: Run native module combat accounting regressions
         run: python tests/run_module_damage.py --core "../build/module-damage/dist/libs/GameServer.jar"
+      - name: Run jewelry augmenting regressions
+        run: |
+          CP="$PWD/../build/module-damage/dist/libs/GameServer.jar:$(ls "$PWD"/dist/libs/*.jar | grep -v sources | tr '\n' ':')"
+          javac -proc:none -cp "$CP" -d ../build/jewelry-augment tests/core/JewelryAugmentTest.java
+          CLASSES="$(realpath ../build/jewelry-augment)"
+          GAME="$PWD/dist/game"
+          mkdir ../build/jewelry-augment-run
+          cd ../build/jewelry-augment-run
+          java -cp "$CLASSES:$CP" org.l2jmobius.gameserver.model.options.JewelryAugmentTest "$GAME"

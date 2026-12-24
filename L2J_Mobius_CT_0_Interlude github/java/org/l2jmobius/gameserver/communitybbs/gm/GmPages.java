@@ -272,8 +272,7 @@ public final class GmPages
 		}
 	}
 
-	/** Go, Towns: {@code towns} rows carry the catalog index as id. */
-	/** @param towns the towns of this page only */
+	/** Go, Towns: {@code towns} holds this page's towns only, with the catalog index as id. */
 	String towns(List<Row> towns, int page, int pages)
 	{
 		final StringBuilder b = new StringBuilder();

@@ -65,6 +65,8 @@ public enum BodyPart
 	L_BRACELET(0x200000, Inventory.PAPERDOLL_LBRACELET, "lbracelet"),
 	DECO(0x400000, Inventory.PAPERDOLL_DECO1, "deco1", "talisman"), // First talisman slot.
 	BELT(0x10000000, Inventory.PAPERDOLL_BELT, "belt", "waist"),
+	BROOCH(0x20000000, Inventory.PAPERDOLL_BROOCH, "brooch"),
+	BROOCH_JEWEL(0x40000000, Inventory.PAPERDOLL_JEWEL1, "brooch_jewel"), // First jewel slot.
 	
 	// Special slots for pets.
 	WOLF(-100, -1, "wolf"),
@@ -81,7 +83,12 @@ public enum BodyPart
 	private static final Map<String, BodyPart> BODY_PARTS_BY_NAME = new HashMap<>();
 	static
 	{
-		// Every talisman slot holds a talisman.
+		// Every talisman slot holds a talisman and every jewel slot a jewel.
+		for (int slot = Inventory.PAPERDOLL_JEWEL2; slot <= Inventory.PAPERDOLL_JEWEL6; slot++)
+		{
+			BODY_PARTS_BY_PAPERDOLL_SLOT.put(slot, BROOCH_JEWEL);
+		}
+		
 		for (int slot = Inventory.PAPERDOLL_DECO2; slot <= Inventory.PAPERDOLL_DECO6; slot++)
 		{
 			BODY_PARTS_BY_PAPERDOLL_SLOT.put(slot, DECO);
@@ -117,11 +124,19 @@ public enum BodyPart
 	}
 	
 	/**
-	 * @return {@code true} for the bracelet, talisman and belt slots, which only the Classic client has
+	 * @return {@code true} for the bracelet, talisman, belt, brooch and jewel slots, which only the Classic client has
 	 */
 	public boolean isClassicOnly()
 	{
-		return (this == R_BRACELET) || (this == L_BRACELET) || (this == DECO) || (this == BELT);
+		return (this == R_BRACELET) || (this == L_BRACELET) || (this == DECO) || (this == BELT) || (this == BROOCH) || (this == BROOCH_JEWEL);
+	}
+	
+	/**
+	 * @return {@code true} if six slots share this body part, so a worn item is addressed by its slot
+	 */
+	public boolean hasSixSlots()
+	{
+		return (this == DECO) || (this == BROOCH_JEWEL);
 	}
 	
 	/**

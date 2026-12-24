@@ -174,7 +174,7 @@ public class EnterWorld extends ClientPacket
 		
 		client.setConnectionState(ConnectionState.IN_GAME);
 		
-		// Bracelets, talismans and belts worn on the Classic client come off on a client without those slots.
+		// Bracelets, talismans, belts, brooches and jewels worn on the Classic client come off on a client without those slots.
 		if (!player.hasClassicClient())
 		{
 			for (int slot = Inventory.PAPERDOLL_RBRACELET; slot < Inventory.PAPERDOLL_TOTALSLOTS; slot++)

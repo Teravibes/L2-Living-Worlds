@@ -3334,7 +3334,8 @@ public abstract class Creature extends WorldObject
 	 */
 	public int getAbnormalVisualEffects()
 	{
-		return _abnormalVisualEffects;
+		// Knockdown has no Interlude look: those clients see the ordinary stun.
+		return (_abnormalVisualEffectsSpecial & AbnormalVisualEffect.KNOCKDOWN.getMask()) == 0 ? _abnormalVisualEffects : _abnormalVisualEffects | AbnormalVisualEffect.STUN.getMask();
 	}
 	
 	/**

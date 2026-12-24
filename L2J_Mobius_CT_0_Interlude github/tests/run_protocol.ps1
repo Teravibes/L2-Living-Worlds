@@ -52,7 +52,7 @@ $tests = @(
     'P110RoutingTest', 'P110SpawnHeadingTest', 'P110GameplayWireTest', 'P110AdminTutorialTest', 'P110WarehouseTest',
     'P110RecommendationTest', 'P110ShortcutInputTest', 'P110ShortcutRegistrationTest',
     'P110AutoShotsTest', 'P110BoardLayoutTest', 'P110CommunityBoardTest', 'P110NpcShopTest', 'P110TransactionInputTest', 'P110ActionCatalogTest', 'P110OfflineShopTest', 'P110InventoryLifecycleTest', 'P110StoreInputTest',
-    'P110ClanHallTest', 'P110ClanTest', 'P110ClanInputTest', 'P110ClanWarehouseTest', 'P110FamilyStateTest', 'P110PartySpelledTest', 'P110CrestTest', 'P110WorldRequestsTest', 'P110CrystallizeTest',
+    'P110ClanHallTest', 'P110ClanTest', 'P110ClanInputTest', 'P110ClanWarehouseTest', 'P110FamilyStateTest', 'P110PartySpelledTest', 'P110CrestTest', 'P110WorldRequestsTest', 'P110CrystallizeTest', 'P110EnsoulTest',
     'P110TargetEffectsTest', 'P110EffectTest',
     'org.l2jmobius.gameserver.network.protocol.classic110.P110CombatRecipientTest',
     'org.l2jmobius.gameserver.network.protocol.classic110.P110ActorWireTest',

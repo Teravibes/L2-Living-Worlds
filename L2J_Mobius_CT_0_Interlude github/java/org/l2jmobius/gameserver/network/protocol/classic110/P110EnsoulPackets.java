@@ -478,6 +478,11 @@ public final class P110EnsoulPackets
 			}
 			weapon.removeRunes();
 			weapon.setRune(slot, 0);
+			if ((slot == 0) && (weapon.getRuneId(1) != 0)) // The second normal rune moves up, as on the Classic server.
+			{
+				weapon.setRune(0, weapon.getRuneId(1));
+				weapon.setRune(1, 0);
+			}
 			if (weapon.isEquipped())
 			{
 				weapon.applyRunes(player);

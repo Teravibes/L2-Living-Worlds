@@ -554,7 +554,8 @@ public class Formulas
 	/** @return true when anything sets this stat on the creature, so a creature without it gets no new roll and no rounding */
 	public static boolean hasStat(Creature creature, Stat stat)
 	{
-		final Calculator calculator = creature.getCalculators()[stat.ordinal()];
+		final Calculator[] calculators = creature.getCalculators(); // none on a bare test fixture
+		final Calculator calculator = calculators == null ? null : calculators[stat.ordinal()];
 		return (calculator != null) && (calculator.size() > 0);
 	}
 	

@@ -33,6 +33,7 @@ $tests = @(
     'P110FriendManagerTest',
     'P110OlympiadTest',
     'P110FriendInviteTest',
+    'org.l2jmobius.gameserver.network.protocol.classic110.P110MountTest',
     'P110ManorTest',
     'P110UnequipDragTest',
     'P110GmMenuTest',
@@ -57,7 +58,6 @@ $tests = @(
     'org.l2jmobius.gameserver.network.protocol.classic110.P110CombatRecipientTest',
     'org.l2jmobius.gameserver.network.protocol.classic110.P110ActorWireTest',
     'org.l2jmobius.gameserver.network.protocol.classic110.P110ActorTest',
-    'org.l2jmobius.gameserver.network.protocol.classic110.P110MountTest',
     'org.l2jmobius.gameserver.network.protocol.classic110.P110AuthWireTest'
 )
 Push-Location (Join-Path $project 'dist/game')

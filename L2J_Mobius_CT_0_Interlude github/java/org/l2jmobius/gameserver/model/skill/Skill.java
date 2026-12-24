@@ -1532,17 +1532,17 @@ public class Skill
 		_funcTemplates.add(f);
 	}
 	
-	/**
-	 * Adds an effect to the effect list for the give effect scope.
-	 * @param effectScope the effect scope
-	 * @param effect the effect to add
-	 */
 	/** @return whether one of this skill's effects removes a debuff of {@code type} from its target */
 	public boolean dispels(AbnormalType type)
 	{
 		return hasEffects(EffectScope.GENERAL) && getEffects(EffectScope.GENERAL).stream().anyMatch(effect -> effect.dispels(type));
 	}
 	
+	/**
+	 * Adds an effect to the effect list for the give effect scope.
+	 * @param effectScope the effect scope
+	 * @param effect the effect to add
+	 */
 	public void addEffect(EffectScope effectScope, AbstractEffect effect)
 	{
 		List<AbstractEffect> effects = _effectLists.get(effectScope);

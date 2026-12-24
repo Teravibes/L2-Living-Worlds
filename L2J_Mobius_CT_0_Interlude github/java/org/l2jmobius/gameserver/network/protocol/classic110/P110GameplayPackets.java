@@ -99,6 +99,7 @@ public final class P110GameplayPackets
 				buffer.writeInt(deleted.getObjectId());
 				buffer.writeByte(0);
 			}
+			case org.l2jmobius.gameserver.fermata.companion.wire.FlyToLocation fly -> fly.writeClassic(buffer);
 			case ValidateLocation location ->
 			{
 				final Location loc = (Location) value(location, "_loc");

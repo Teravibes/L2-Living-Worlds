@@ -12,6 +12,12 @@ New-Item -ItemType Directory -Path $classes -Force | Out-Null
 $jars = @(Get-ChildItem (Join-Path $project 'dist/libs') -Filter '*.jar' | Where-Object Name -NotLike '*sources*' | ForEach-Object FullName)
 $classpath = (@($classes, (Join-Path $BuildDirectory 'bin')) + $jars) -join ';'
 $sources = @(Get-ChildItem (Join-Path $PSScriptRoot 'protocol') -Filter '*.java' | ForEach-Object FullName)
+$sources += Join-Path $project 'dist/game/data/scripts/handlers/skill/targets/Self.java'
+$sources += Join-Path $project 'dist/game/data/scripts/handlers/skill/effects/AttackTrait.java'
+$sources += Join-Path $project 'dist/game/data/scripts/handlers/skill/effects/DefenceTrait.java'
+$sources += Join-Path $project 'dist/game/data/scripts/handlers/skill/effects/DispelBySlot.java'
+$sources += Join-Path $project 'dist/game/data/scripts/handlers/skill/effects/KnockBack.java'
+$sources += Join-Path $project 'dist/game/data/scripts/handlers/skill/effects/Stun.java'
 $sources += Join-Path $project 'dist/game/data/scripts/handlers/skill/effects/HealOverTime.java'
 $sources += Join-Path $project 'dist/game/data/scripts/handlers/items/EnchantScrolls.java'
 $sources += Join-Path $project 'dist/game/data/scripts/handlers/skill/effects/TalismanSlot.java'
@@ -20,6 +26,7 @@ $sources += Join-Path $project 'dist/game/data/scripts/handlers/skill/effects/Ab
 & javac -proc:none -encoding UTF-8 -cp $classpath -d $classes @sources
 if ($LASTEXITCODE -ne 0) { throw 'Protocol tests did not compile' }
 $tests = @(
+    'org.l2jmobius.gameserver.network.protocol.classic110.P110KnockDownTest',
     'P110RaidStatusTest',
     'P110PetTest',
     'P110PartyMatchingTest',

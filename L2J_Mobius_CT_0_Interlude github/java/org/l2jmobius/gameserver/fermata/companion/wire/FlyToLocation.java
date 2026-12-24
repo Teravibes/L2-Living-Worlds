@@ -6,16 +6,31 @@ import org.l2jmobius.gameserver.network.GameClient;
 import org.l2jmobius.gameserver.network.serverpackets.ServerPacket;
 
 /**
- * The Interlude client's {@code 0xC5} FlyToLocation, which this Mobius branch does not carry: plays a rush, pull or dart from the mover's old position.
+ * The Interlude client's {@code 0xC5} FlyToLocation, which this Mobius branch does not carry: plays a rush, pull or dart from the mover's old position. Classic clients get their own {@code 0xD4} form (see P110GameplayPackets).
  */
 public final class FlyToLocation extends ServerPacket
 {
 	public enum FlyType
 	{
-		THROW_UP,
-		THROW_HORIZONTAL,
-		DUMMY,
-		CHARGE
+		THROW_UP(0),
+		THROW_HORIZONTAL(1),
+		DUMMY(2),
+		CHARGE(3),
+		// The two push looks exist on Classic only: Interlude clients are sent THROW_HORIZONTAL.
+		PUSH_HORIZONTAL(4),
+		PUSH_DOWN_HORIZONTAL(7);
+		
+		private final int _classicId;
+		
+		FlyType(int classicId)
+		{
+			_classicId = classicId;
+		}
+		
+		public int classicId()
+		{
+			return _classicId;
+		}
 	}
 	
 	private final int _objectId;
@@ -26,9 +41,21 @@ public final class FlyToLocation extends ServerPacket
 	private final int _destY;
 	private final int _destZ;
 	private final FlyType _type;
+	private final int _speed;
+	private final int _delay;
+	private final int _animationSpeed;
 	
 	public FlyToLocation(Creature creature, int destX, int destY, int destZ, FlyType type)
 	{
+		this(creature, destX, destY, destZ, type, 0, 0, 0);
+	}
+	
+	/** The speed, delay and animation speed reach Classic clients only: the Interlude packet has no room for them. */
+	public FlyToLocation(Creature creature, int destX, int destY, int destZ, FlyType type, int speed, int delay, int animationSpeed)
+	{
+		_speed = speed;
+		_delay = delay;
+		_animationSpeed = animationSpeed;
 		_objectId = creature.getObjectId();
 		_x = creature.getX();
 		_y = creature.getY();
@@ -50,6 +77,23 @@ public final class FlyToLocation extends ServerPacket
 		buffer.writeInt(_x);
 		buffer.writeInt(_y);
 		buffer.writeInt(_z);
-		buffer.writeInt(_type.ordinal());
+		buffer.writeInt(_type.ordinal() > FlyType.CHARGE.ordinal() ? FlyType.THROW_HORIZONTAL.ordinal() : _type.ordinal());
+	}
+	
+	/** The Classic 110 body: the same fields, then speed, delay and animation speed. */
+	public void writeClassic(WritableBuffer buffer)
+	{
+		buffer.writeByte(0xD4);
+		buffer.writeInt(_objectId);
+		buffer.writeInt(_destX);
+		buffer.writeInt(_destY);
+		buffer.writeInt(_destZ);
+		buffer.writeInt(_x);
+		buffer.writeInt(_y);
+		buffer.writeInt(_z);
+		buffer.writeInt(_type.classicId());
+		buffer.writeInt(_speed);
+		buffer.writeInt(_delay);
+		buffer.writeInt(_animationSpeed);
 	}
 }

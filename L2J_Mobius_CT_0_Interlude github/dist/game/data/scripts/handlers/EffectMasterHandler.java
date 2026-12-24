@@ -109,6 +109,7 @@ public class EffectMasterHandler
 		ImmobilePetBuff.class,
 		Invincible.class,
 		JewelSlot.class,
+		KnockBack.class,
 		Lethal.class,
 		Lucky.class,
 		MagicalDamage.class,

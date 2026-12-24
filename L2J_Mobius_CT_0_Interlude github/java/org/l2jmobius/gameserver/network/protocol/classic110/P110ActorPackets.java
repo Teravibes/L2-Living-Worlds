@@ -8,6 +8,7 @@ import java.util.Map;
 import org.l2jmobius.commons.network.WritableBuffer;
 import org.l2jmobius.gameserver.config.GeneralConfig;
 import org.l2jmobius.gameserver.managers.CursedWeaponsManager;
+import org.l2jmobius.gameserver.model.skill.AbnormalVisualEffect;
 import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.WorldObject;
 import org.l2jmobius.gameserver.model.actor.Creature;
@@ -273,9 +274,22 @@ public final class P110ActorPackets
 		b.writeShort(flyWalk);
 	}
 
+	/** Classic client id of the lying-down look. */
+	private static final int KNOCKDOWN_ID = 51;
+
 	static int[] effects(Creature actor, boolean invisible)
 	{
-		final int[] ids = abnormalIds(actor.getAbnormalVisualEffects(), actor.getAbnormalVisualEffectSpecial(), invisible);
+		int normal = actor.getAbnormalVisualEffects();
+		final boolean knockedDown = actor.hasAbnormalVisualEffect(AbnormalVisualEffect.KNOCKDOWN);
+		if (knockedDown && !actor.hasAbnormalVisualEffect(AbnormalVisualEffect.STUN))
+		{
+			normal &= ~AbnormalVisualEffect.STUN.getMask(); // only there for Interlude clients
+		}
+		int[] ids = abnormalIds(normal, actor.getAbnormalVisualEffectSpecial(), invisible);
+		if (knockedDown)
+		{
+			ids = withExtra(ids, java.util.List.of(KNOCKDOWN_ID));
+		}
 		if (!(actor instanceof Player) || ((Player) actor).getVisualOverrides().getEffects().isEmpty())
 		{
 			return ids; // unused override: same array as before

@@ -73,6 +73,8 @@ public enum AbnormalVisualEffect
 	TIME_BOMB(0x004000, 1), // High Five
 	MP_SHIELD(0x008000, 1), // High Five
 	NAVIT_ADVENT(0x080000, 1), // High Five
+	// Classic only. Interlude and Fermata clients are sent the STUN bit instead (see Creature.getAbnormalVisualEffects).
+	KNOCKDOWN(0x040000, 1),
 	
 	// Event
 	// TODO: Fix, currently not working.

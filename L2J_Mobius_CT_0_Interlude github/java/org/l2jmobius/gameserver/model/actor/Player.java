@@ -9323,7 +9323,7 @@ public class Player extends Playable
 		// ************************************* Check Player State *******************************************
 		
 		// Abnormal effects(ex : Stun, Sleep...) are checked in Creature useMagic()
-		if (isOutOfControl() || isParalyzed() || isStunned() || isSleeping())
+		if (isOutOfControl() || ((isParalyzed() || isStunned() || isSleeping()) && !canGetUpWith(skill)))
 		{
 			sendPacket(ActionFailed.STATIC_PACKET);
 			return false;

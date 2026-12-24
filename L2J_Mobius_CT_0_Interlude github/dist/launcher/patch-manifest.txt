@@ -652,6 +652,8 @@ game/data/scripts/ai/others/CastleDefendTeleporter/third_group_5.html
 game/data/scripts/ai/others/CastleDefendTeleporter/third_group_no.html
 # Combat recorder 0.1.7 (FPC-863): no more "Seal of Ruler cannot be used" on every hit. module.json and CombatRecorderModule.java are already listed above.
 # Admin menu repairs: dead buttons and pages, cut-off pages, clan dismiss prompt, missing command access rows.
+game/data/scripts/handlers/MasterHandler.java
+game/data/scripts/handlers/bypass/communityboard/GmPanelBoard.java
 game/config/AdminCommands.xml
 game/data/html/admin/accountinfo.htm
 game/data/html/admin/castlesiegetime.htm

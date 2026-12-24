@@ -208,7 +208,7 @@ public final class GmPages
 		final String status = "Target: " + t.name;
 		if (!t.player)
 		{
-			row(b, new int[] {260, 315}, gold(t.name), text("Id " + t.npcId + ", Level " + t.level));
+			row(b, new int[] {260, CW - 260}, gold(t.name), text("Id " + t.npcId + ", Level " + t.level));
 			row(b, new int[] {60, CW - 60}, dim("HP"), text(t.hp));
 			grid(b, 4, onTarget("Heal", "npcheal", t, "", 120, Style.GREEN), onTarget("Kill", "kill", t, "", 120, Style.RED), onTarget("Delete", "delete", t, "", 120, Style.RED), onTarget("Info", "info", t, "", 120, Style.BROWN));
 			grid(b, 3, view("Refresh", "target", 96));
@@ -243,7 +243,7 @@ public final class GmPages
 
 	private void overview(StringBuilder b, Target t)
 	{
-		row(b, new int[] {170, 260, 145}, gold(t.name), text("Level " + t.level + " " + t.className), t.living ? BoardKit.font(BoardKit.GREEN, "Living Bot, Live") : "&nbsp;");
+		row(b, new int[] {170, 258, 143}, gold(t.name), text("Level " + t.level + " " + t.className), t.living ? BoardKit.font(BoardKit.GREEN, "Living Bot, Live") : "&nbsp;");
 		final List<String[]> stats = new ArrayList<>();
 		stats.add(new String[] {dim("HP"), text(t.hp), dim("Clan"), text(t.clan), dim("P. Atk"), text(num(t.patk))});
 		stats.add(new String[] {dim("MP"), text(t.mp), dim("Karma"), text(num(t.karma)), dim("P. Def"), text(num(t.pdef))});
@@ -259,7 +259,7 @@ public final class GmPages
 		if (t.living)
 		{
 			heading(b, "Bot", shorten(capital(t.doing), 34));
-			grid(b, 4, action("Watch", "bwatch " + t.name, 120, Style.BROWN), t.kept ? action("Send Cold", "bcold " + t.name, 120, Style.BLUE) : action("Keep Live", "bkeep " + t.name, 120, Style.GREEN), action("Decisions", "bdetails " + t.name, 120, Style.BROWN), view("Refresh", "target", 96));
+			grid(b, 4, action("Watch", "bwatch " + BoardKit.clean(t.name), 120, Style.BROWN), t.kept ? action("Send Cold", "bcold " + BoardKit.clean(t.name), 120, Style.BLUE) : action("Keep Live", "bkeep " + BoardKit.clean(t.name), 120, Style.GREEN), action("Decisions", "bdetails " + t.name, 120, Style.BROWN), view("Refresh", "target", 96));
 		}
 		else
 		{
@@ -298,7 +298,7 @@ public final class GmPages
 		}
 		picks(b, brackets, find.isEmpty() ? bracket : -1);
 		boxRow(b, "q", 200, view("Find", "go raids " + bracket + " 1 $q", 96));
-		final int[] w = {225, 50, 185, 115};
+		final int[] w = {225, 50, 185, 113};
 		final List<String[]> list = new ArrayList<>();
 		list.add(new String[] {dim("Boss"), dim("Level"), dim("State"), "&nbsp;"});
 		for (Row r : rows)
@@ -315,12 +315,12 @@ public final class GmPages
 		final StringBuilder b = new StringBuilder();
 		tabs(b, "go", GO_TABS, GO_LABELS, 2, TAB_W);
 		boxRow(b, "q", 200, view("Find", "go players 1 $q", 96));
-		final int[] w = {150, 45, 180, 100, 100};
+		final int[] w = {150, 45, 178, 100, 100};
 		final List<String[]> list = new ArrayList<>();
 		list.add(new String[] {dim("Player"), dim("Level"), dim("Class"), "&nbsp;", "&nbsp;"});
 		for (Row r : rows)
 		{
-			list.add(new String[] {gold(r.name), text(r.level), text(r.info), action("Go To", "pgoto " + r.name, 90, Style.BROWN), action("Recall", "precall " + r.name, 90, Style.BLUE)});
+			list.add(new String[] {gold(r.name), text(r.level), text(r.info), action("Go To", "pgoto " + BoardKit.clean(r.name), 90, Style.BROWN), action("Recall", "precall " + BoardKit.clean(r.name), 90, Style.BLUE)});
 		}
 		table(b, w, list, "No player online.");
 		pager(b, "go players ", find.isEmpty() ? "" : " " + find, page, pages);
@@ -342,8 +342,8 @@ public final class GmPages
 	{
 		final StringBuilder b = new StringBuilder();
 		tabs(b, "create", CREATE_TABS, CREATE_TABS, 0, TAB_W);
-		row(b, new int[] {75, 225, 110, 65, 100}, dim("Name Or ID"), edit("q", 200), view("Search", "create items 1 $q", 96), dim("Quantity"), edit("n", 80));
-		final int[] w = {220, 40, 55, 130, 130};
+		row(b, new int[] {75, 223, 110, 65, 100}, dim("Name Or ID"), edit("q", 200), view("Search", "create items 1 $q", 96), dim("Quantity"), edit("n", 80));
+		final int[] w = {214, 40, 55, 130, 130};
 		final List<String[]> list = new ArrayList<>();
 		list.add(new String[] {dim("Item"), dim("Grade"), dim("ID"), "&nbsp;", "&nbsp;"});
 		for (Row r : rows)
@@ -359,8 +359,8 @@ public final class GmPages
 	{
 		final StringBuilder b = new StringBuilder();
 		tabs(b, "create", CREATE_TABS, CREATE_TABS, 1, TAB_W);
-		row(b, new int[] {75, 225, 110, 65, 100}, dim("Name Or ID"), edit("q", 200), view("Search", "create monsters 1 $q", 96), dim("Count"), edit("n", 80));
-		final int[] w = {285, 60, 90, 140};
+		row(b, new int[] {75, 223, 110, 65, 100}, dim("Name Or ID"), edit("q", 200), view("Search", "create monsters 1 $q", 96), dim("Count"), edit("n", 80));
+		final int[] w = {283, 60, 90, 140};
 		final List<String[]> list = new ArrayList<>();
 		list.add(new String[] {dim("Monster"), dim("Level"), dim("ID"), "&nbsp;"});
 		for (Row r : rows)
@@ -390,9 +390,9 @@ public final class GmPages
 			list.add(new String[] {dim("Design"), dim("Class"), dim("Start Level"), dim("State"), "&nbsp;"});
 			for (Row r : rows)
 			{
-				list.add(new String[] {gold(r.name), text(r.info), text(r.level), r.on ? green("On") : dim("Off"), r.on ? action("Off", "custom " + r.name + " off", 90, Style.RED) : action("On", "custom " + r.name + " on", 90, Style.GREEN)});
+				list.add(new String[] {gold(r.name), text(r.info), text(r.level), r.on ? green("On") : dim("Off"), r.on ? action("Off", "custom " + BoardKit.clean(r.name) + " off", 90, Style.RED) : action("On", "custom " + BoardKit.clean(r.name) + " on", 90, Style.GREEN)});
 			}
-			table(b, new int[] {150, 165, 80, 60, 120}, list, "No custom bot.");
+			table(b, new int[] {148, 162, 80, 60, 120}, list, "No custom bot.");
 		}
 		else
 		{
@@ -400,9 +400,9 @@ public final class GmPages
 			for (Row r : rows)
 			{
 				final String doing = shorten(capital(r.info), 27);
-				list.add(new String[] {gold(r.name), text(r.level), r.on ? green(doing) : text(doing), action("Go To", "bgoto " + r.name, 66, Style.BROWN), action("Watch", "bwatch " + r.name, 66, Style.BROWN), r.on ? action("Cold", "bcold " + r.name, 66, Style.BLUE) : action("Keep", "bkeep " + r.name, 66, Style.GREEN)});
+				list.add(new String[] {gold(r.name), text(r.level), r.on ? green(doing) : text(doing), action("Go To", "bgoto " + BoardKit.clean(r.name), 66, Style.BROWN), action("Watch", "bwatch " + BoardKit.clean(r.name), 66, Style.BROWN), r.on ? action("Cold", "bcold " + BoardKit.clean(r.name), 66, Style.BLUE) : action("Keep", "bkeep " + BoardKit.clean(r.name), 66, Style.GREEN)});
 			}
-			table(b, new int[] {110, 40, 209, 72, 72, 72}, list, (tab == 0) ? "No live bot." : "No bot is stuck.");
+			table(b, new int[] {110, 40, 204, 72, 72, 72}, list, (tab == 0) ? "No live bot." : "No bot is stuck.");
 		}
 		pager(b, "bots " + BOT_TABS[tab].toLowerCase(Locale.ROOT) + " ", find.isEmpty() ? "" : " " + find, page, pages);
 		heading(b, "Sim Speed", "Bots stay cold above 1x");
@@ -432,7 +432,7 @@ public final class GmPages
 		{
 			list.add(new String[] {gold(r.name), r.on ? green(r.info) : dim(r.info), action("Details", "grandboss " + r.id, 90, Style.BROWN), r.respawn ? action("Respawn", "bossrespawn " + r.id, 90, Style.GREEN) : "&nbsp;"});
 		}
-		table(b, new int[] {140, 225, 105, 105}, list, "No grand boss.");
+		table(b, new int[] {140, 223, 105, 105}, list, "No grand boss.");
 		return page("World", 5, b);
 	}
 
@@ -445,9 +445,9 @@ public final class GmPages
 		list.add(new String[] {dim("Castle"), dim("Owner"), dim("Next Siege"), "&nbsp;"});
 		for (Row r : rows)
 		{
-			list.add(new String[] {gold(r.name), text(r.info), text(r.level), action("Manage", "castle " + r.name, 90, Style.BROWN)});
+			list.add(new String[] {gold(r.name), text(r.info), text(r.level), action("Manage", "castle " + BoardKit.clean(r.name), 90, Style.BROWN)});
 		}
-		table(b, new int[] {110, 180, 180, 105}, list, "No castle.");
+		table(b, new int[] {110, 178, 180, 105}, list, "No castle.");
 		return page("World", 5, b);
 	}
 
@@ -476,7 +476,7 @@ public final class GmPages
 	String server(ServerInfo s)
 	{
 		final StringBuilder b = new StringBuilder();
-		row(b, new int[] {60, 120, 60, 130, 70, 135}, dim("Players"), text(Integer.toString(s.players)), dim("Uptime"), text(s.uptime), dim("Memory"), text(s.memory));
+		row(b, new int[] {60, 120, 60, 130, 70, 130}, dim("Players"), text(Integer.toString(s.players)), dim("Uptime"), text(s.uptime), dim("Memory"), text(s.memory));
 		heading(b, "Announce", "");
 		row(b, new int[] {CW}, edit("a", 540));
 		grid(b, 3, action("Chat", "announce chat $a", 170, Style.BROWN), action("Critical", "announce crit $a", 170, Style.BROWN), action("On Screen", "announce screen $a", 170, Style.BROWN));
@@ -491,7 +491,7 @@ public final class GmPages
 		heading(b, "Who Can Log In", "");
 		grid(b, 3, toggle("Everyone", "login all", !s.gmOnly), toggle("GMs Only", "login gm", s.gmOnly));
 		heading(b, "Restart", "Asks before it runs");
-		row(b, new int[] {60, 120, 130, 130, 135}, dim("Seconds"), edit("s", 80), action("Restart", "restart $s", 96, Style.RED), action("Shut Down", "shutdown $s", 96, Style.RED), action("Cancel", "abort", 96, Style.BROWN));
+		row(b, new int[] {60, 120, 128, 128, 133}, dim("Seconds"), edit("s", 80), action("Restart", "restart $s", 96, Style.RED), action("Shut Down", "shutdown $s", 96, Style.RED), action("Cancel", "abort", 96, Style.BROWN));
 		return page("Server", 6, b);
 	}
 

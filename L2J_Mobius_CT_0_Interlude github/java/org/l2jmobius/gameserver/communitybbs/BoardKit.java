@@ -65,7 +65,8 @@ public final class BoardKit
 	public static final int TAB_W = 120;
 	/** A page with a side column ({@link #side}): the column, and what is left for the content beside its line. */
 	public static final int SIDE_W = 150;
-	public static final int CONTENT_W = WIDTH - SIDE_W - 25;
+	/** 2 px under the room there is, so the Interlude widths, each rounded on its own, still add up inside the page. */
+	public static final int CONTENT_W = WIDTH - SIDE_W - 27;
 	/** 30 px pieces of the upright line beside the side column (80 characters of page each). */
 	private static final int SIDE_LINES = 8;
 	private static final int TAB_H = 26;
@@ -132,8 +133,7 @@ public final class BoardKit
 		{
 			html.append("<tr><td align=center height=18><font color=\"").append(STATUS).append("\">").append(clean(status)).append("</font></td></tr>");
 		}
-		html.append("<tr><td align=center height=").append(GAP_M).append("><img src=\"").append(UNDERLINE).append("\" width=360 height=2></td></tr></table>");
-		gap(html, GAP_S);
+		html.append("<tr><td align=center height=").append(GAP_M).append("><img src=\"").append(UNDERLINE).append("\" width=360 height=2></td></tr><tr><td height=").append(GAP_S).append("></td></tr></table>");
 	}
 
 	/**

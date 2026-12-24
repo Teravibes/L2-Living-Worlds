@@ -74,17 +74,12 @@ public class RequestMagicSkillUse extends ClientPacket
 			}
 		}
 		
-		// Get the level of the used skill.
-		Skill skill = player.getKnownSkill(_magicId);
+		// The used skill: by its id, or by the id the client shows it under.
+		final Skill skill = player.getShownSkill(_magicId);
 		if (skill == null)
 		{
-			// Player doesn't know this skill, maybe it's the display Id.
-			skill = player.getCustomSkill(_magicId);
-			if (skill == null)
-			{
-				player.sendPacket(ActionFailed.STATIC_PACKET);
-				return;
-			}
+			player.sendPacket(ActionFailed.STATIC_PACKET);
+			return;
 		}
 		
 		// If alternate rule Karma punishment is set to true, forbid teleport to player with Karma.

@@ -1537,6 +1537,12 @@ public class Skill
 	 * @param effectScope the effect scope
 	 * @param effect the effect to add
 	 */
+	/** @return whether one of this skill's effects removes a debuff of {@code type} from its target */
+	public boolean dispels(AbnormalType type)
+	{
+		return hasEffects(EffectScope.GENERAL) && getEffects(EffectScope.GENERAL).stream().anyMatch(effect -> effect.dispels(type));
+	}
+	
 	public void addEffect(EffectScope effectScope, AbstractEffect effect)
 	{
 		List<AbstractEffect> effects = _effectLists.get(effectScope);

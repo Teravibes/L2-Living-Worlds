@@ -31,6 +31,7 @@ import handlers.skill.effects.AttackTrait;
 import handlers.skill.effects.DefenceTrait;
 import handlers.skill.effects.DispelBySlot;
 import handlers.skill.effects.KnockBack;
+import handlers.skill.effects.Stun;
 
 /** Knock back and knock down on creatures without a world, and a push over two geodata blocks built here (a flat floor with a wall). */
 public final class P110KnockDownTest
@@ -69,6 +70,9 @@ public final class P110KnockDownTest
 		@Override public boolean isRaidMinion() { return false; }
 		@Override public boolean isInvul() { return invul; }
 		@Override public boolean isDead() { return false; }
+		@Override public org.l2jmobius.gameserver.model.item.Weapon getActiveWeaponItem() { return null; }
+		@Override public org.l2jmobius.gameserver.model.item.instance.Item getActiveWeaponInstance() { return null; }
+		@Override public org.l2jmobius.gameserver.model.actor.status.AttackableStatus getStatus() { return (org.l2jmobius.gameserver.model.actor.status.AttackableStatus) super.getStatus(); }
 		@Override public boolean isFlying() { return false; }
 		@Override public boolean isMonster() { return true; }
 		@Override public int getInstanceId() { return 0; }
@@ -108,8 +112,13 @@ public final class P110KnockDownTest
 		field(d, Creature.class, "_invulAgainst", new java.util.HashMap<>());
 		field(d, Creature.class, "_calculators", new org.l2jmobius.gameserver.model.stats.Calculator[org.l2jmobius.gameserver.model.stats.Stat.NUM_STATS]);
 		field(d, Creature.class, "_status", new org.l2jmobius.gameserver.model.actor.status.AttackableStatus(d));
+		field(d, Creature.class, "_disabledSkills", new java.util.concurrent.ConcurrentHashMap<>());
+		field(d, Creature.class, "_reuseTimeStampsSkills", new java.util.concurrent.ConcurrentHashMap<>());
+		field(d, Creature.class, "_template", allocate(org.l2jmobius.gameserver.model.actor.templates.NpcTemplate.class));
+		field(d, Creature.class, "_skills", new java.util.concurrent.ConcurrentHashMap<>());
 		d.x = x;
 		d.y = y;
+		field(d.getStatus(), org.l2jmobius.gameserver.model.actor.status.CreatureStatus.class, "_currentHp", 100.0);
 		return d;
 	}
 
@@ -185,9 +194,56 @@ public final class P110KnockDownTest
 		System.exit(status); // the thread pool would keep a failed run alive
 	}
 
+	/** The one skill a knocked down creature may still use on itself: a self cast that dispels KNOCKDOWN. */
+	private static void getUp(Dummy caster, Skill wrath, KnockBack down) throws Exception
+	{
+		final AbstractEffect dispel = effect((s, p) -> new DispelBySlot(null, null, s, p), "DispelBySlot", "dispel", "KNOCKDOWN,9");
+		final Skill earring = button(3, "SELF", dispel);
+		final Skill onOther = button(4, "ONE", dispel);
+		final Skill other = button(5, "SELF", effect((s, p) -> new DispelBySlot(null, null, s, p), "DispelBySlot", "dispel", "STUN,9"));
+		final Dummy user = dummy(100, 0);
+		check(!user.canGetUpWith(earring), "nothing to get up from");
+		wrath.applyEffects(caster, user);
+		check(user.isAllSkillsDisabled() && !user.isSkillDisabled(earring) && user.checkDoCastConditions(earring), "usable while only knocked down");
+		check(user.isSkillDisabled(other) && !user.checkDoCastConditions(other), "other self skills refused");
+		check(user.isSkillDisabled(onOther), "a dispel aimed at someone else refused");
+
+		final Skill stun = skill(6, "STUN", effect((s, p) -> new Stun(null, null, s, p), "Stun"));
+		stun.applyEffects(caster, user);
+		check(user.isSkillDisabled(earring) && !user.checkDoCastConditions(earring), "refused when also stunned");
+		user.getEffectList().stopSkillEffects(org.l2jmobius.gameserver.model.skill.enums.SkillFinishType.REMOVED, AbnormalType.STUN);
+		check(!user.isSkillDisabled(earring), "usable again once the stun is off");
+
+		// The real cast: it starts, runs its hit time and lands while the user is still down.
+		user.setCastingNow(true);
+		user.doCast(earring);
+		check(user.isStunned() && user.isCastingNow(), "cast started");
+		for (int i = 0; (i < 100) && (user.isStunned() || user.isCastingNow()); i++)
+		{
+			Thread.sleep(50);
+		}
+		check(!user.isStunned() && !user.isSkillDisabled(other), "landing it gets the user up: stunned " + user.isStunned() + ", casting " + user.isCastingNow());
+	}
+
+	private static Skill button(int id, String targetType, AbstractEffect effect)
+	{
+		final StatSet set = new StatSet();
+		set.set("skill_id", id);
+		set.set("level", 1);
+		set.set("name", "button " + id);
+		set.set("operateType", "A2");
+		set.set("targetType", targetType);
+		set.set("hitTime", 200);
+		set.set("isMagic", 2); // static: the hit time is taken as written, a fixture has no casting speed
+		final Skill skill = new Skill(set);
+		skill.addEffect(EffectScope.GENERAL, effect);
+		return skill;
+	}
+
 	private static void run() throws Exception
 	{
 		ThreadPool.init("./config/");
+		org.l2jmobius.gameserver.handler.TargetHandler.getInstance().registerHandler(new handlers.skill.targets.Self());
 		ground();
 
 		final KnockBack down = (KnockBack) effect((s, p) -> new KnockBack(null, null, s, p), "KnockBack", "distance", "50", "speed", "400", "knockDown", "true");
@@ -248,6 +304,8 @@ public final class P110KnockDownTest
 		dispel.onStart(target, target, null);
 		check(!target.isStunned() && (target.stunned == 0), "action block off");
 		check(target.getAbnormalVisualEffects() == 0 && !target.hasAbnormalVisualEffect(AbnormalVisualEffect.KNOCKDOWN), "look off");
+
+		getUp(caster, wrath, down);
 
 		// The wall: the block at x 512 is not entered.
 		final Dummy walled = dummy(480, 0);

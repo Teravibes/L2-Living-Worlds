@@ -68,6 +68,7 @@ import org.l2jmobius.gameserver.managers.InstanceManager;
 import org.l2jmobius.gameserver.managers.PhantomCastOutcome;
 import org.l2jmobius.gameserver.managers.ScriptManager;
 import org.l2jmobius.gameserver.managers.ZoneManager;
+import org.l2jmobius.gameserver.model.effects.AbstractEffect;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.WorldObject;
@@ -2469,7 +2470,7 @@ public abstract class Creature extends WorldObject
 			return false;
 		}
 		
-		if (isAllSkillsDisabled())
+		if (isAllSkillsDisabled() && !canGetUpWith(skill))
 		{
 			return true;
 		}
@@ -2925,6 +2926,35 @@ public abstract class Creature extends WorldObject
 	public boolean isAfraid()
 	{
 		return isAffected(EffectFlag.FEAR);
+	}
+	
+	/**
+	 * The one skill use a knock down leaves open. A real stun, sleep or paralysis on top of it closes it again.
+	 * @param skill the skill about to be cast
+	 * @return {@code true} if it is a self cast that dispels KNOCKDOWN and a knock down is all that holds this creature
+	 */
+	public boolean canGetUpWith(Skill skill)
+	{
+		if ((skill.getTargetType() != TargetType.SELF) || !skill.dispels(AbnormalType.KNOCKDOWN) || _allSkillsDisabled || isSleeping() || isParalyzed() || !isStunned())
+		{
+			return false;
+		}
+		
+		for (BuffInfo info : _effectList.getEffects())
+		{
+			if (info.getSkill().getAbnormalType() != AbnormalType.KNOCKDOWN)
+			{
+				for (AbstractEffect effect : info.getEffects())
+				{
+					if ((effect.getEffectFlags() & EffectFlag.STUNNED.getMask()) != 0)
+					{
+						return false;
+					}
+				}
+			}
+		}
+		
+		return true;
 	}
 	
 	/**

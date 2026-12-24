@@ -12,6 +12,7 @@ New-Item -ItemType Directory -Path $classes -Force | Out-Null
 $jars = @(Get-ChildItem (Join-Path $project 'dist/libs') -Filter '*.jar' | Where-Object Name -NotLike '*sources*' | ForEach-Object FullName)
 $classpath = (@($classes, (Join-Path $BuildDirectory 'bin')) + $jars) -join ';'
 $sources = @(Get-ChildItem (Join-Path $PSScriptRoot 'protocol') -Filter '*.java' | ForEach-Object FullName)
+$sources += Join-Path $project 'dist/game/data/scripts/handlers/skill/targets/Self.java'
 $sources += Join-Path $project 'dist/game/data/scripts/handlers/skill/effects/AttackTrait.java'
 $sources += Join-Path $project 'dist/game/data/scripts/handlers/skill/effects/DefenceTrait.java'
 $sources += Join-Path $project 'dist/game/data/scripts/handlers/skill/effects/DispelBySlot.java'

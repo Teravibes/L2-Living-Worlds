@@ -12,6 +12,7 @@ find "$PWD/java" -name '*.java' | sed 's/.*/"&"/' > "$OUT/core.txt"
 javac -proc:none -nowarn --release 25 -encoding UTF-8 -cp "$CP" -d "$OUT/bin" @"$OUT/core.txt"
 { ls "$PWD"/tests/protocol/*.java
   for e in AttackTrait DefenceTrait DispelBySlot KnockBack Stun; do echo "$PWD/dist/game/data/scripts/handlers/skill/effects/$e.java"; done
+  echo "$PWD/dist/game/data/scripts/handlers/skill/targets/Self.java"
   echo "$PWD/dist/game/data/scripts/handlers/skill/effects/HealOverTime.java"
   echo "$PWD/dist/game/data/scripts/handlers/items/EnchantScrolls.java"; } | sed 's/.*/"&"/' > "$OUT/tests.txt"
 javac -proc:none -nowarn -encoding UTF-8 -cp "$OUT/bin:$CP" -d "$OUT/test" @"$OUT/tests.txt"

@@ -56,6 +56,21 @@ public final class P110SocialMacroTest
             }throw new AssertionError(m);
         });}});
     }
+    /** Propose, Provoke and Show Off: social ids 28-30 for Classic, nothing for an Interlude connection. */
+    static void emotes(Player p)throws Exception{
+        for(boolean isClassic:new boolean[]{true,false}){
+            var c=isClassic?classic(ConnectionState.IN_GAME):client();c.setConnectionState(ConnectionState.IN_GAME);c.setPlayer(p);field(p,"_client",c);
+            for(int action=87;action<=89;action++){
+                c.sent=new ArrayList<>();
+                var use=new P110ActionUse();use.init(c,ReadableBuffer.of(ByteBuffer.allocate(9).order(ByteOrder.LITTLE_ENDIAN).putInt(action).putInt(0).put((byte)0).flip()));
+                check(use.read(),"action request read");use.run();
+                var social=c.sent.stream().filter(SocialAction.class::isInstance).toList();
+                if(!isClassic){check(social.isEmpty(),"Interlude connection broadcast a Classic emote");continue;}
+                check(social.size()==1,"emote not broadcast");
+                var b=body(social.get(0),c);check((b.get()&255)==0x27&&b.getInt()==p.getObjectId()&&b.getInt()==action-59,"emote social id");
+            }
+        }
+    }
     public static void main(String[] args)throws Exception{
         var factory=Class.forName("org.l2jmobius.gameserver.network.protocol.classic110.P110ActorWireTest").getDeclaredMethod("player");factory.setAccessible(true);
         Player p=(Player)factory.invoke(null);p.getStatus().disableRegeneration();p.setName("FriendFixture");
@@ -108,6 +123,7 @@ public final class P110SocialMacroTest
         check(request(c,delete(1003)).packet()==null,"lobby accepts deletion");
         for(byte[] invalid:List.of(new byte[]{(byte)0xce},Arrays.copyOf(delete(1003),4),Arrays.copyOf(delete(1003),6))){var bad=classic(ConnectionState.IN_GAME);var req=request(bad,invalid);check(!req.read()&&bad.isClassicProtocolRejected(),"malformed deletion accepted");}
         for(byte[] invalid:List.of(Arrays.copyOf(make(0,"Bad",1),15),Arrays.copyOf(make(0,"Bad",1),make(0,"Bad",1).length+1))){var bad=classic(ConnectionState.IN_GAME);var req=request(bad,invalid);check(!req.read()&&bad.isClassicProtocolRejected(),"malformed creation accepted");}
+        emotes(p);
         System.out.println("PASS native friend notifications and macro deletion: "+checks+" checks");
     }
 }

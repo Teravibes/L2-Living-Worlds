@@ -180,6 +180,48 @@ public class P110ActorWireTest
 		final var s = buffer();
 		check(P110GameplayPackets.write(new org.l2jmobius.gameserver.network.serverpackets.ValidateLocation(recipient), client, s), "self ValidateLocation handled");
 		check(s.readInt(1) == recipient.getObjectId() && s.readInt(13) == -2984, "own ValidateLocation keeps +16");
+
+		npcVisuals(npc, client);
+	}
+
+	private static byte[] written(org.l2jmobius.gameserver.network.serverpackets.ServerPacket packet, GameClient client) throws Exception
+	{
+		final var b = buffer();
+		check(P110ActorPackets.write(packet, client, b), "packet handled");
+		final byte[] bytes = new byte[b.position()];
+		for (int i = 0; i < bytes.length; i++)
+		{
+			bytes[i] = b.readByte(i);
+		}
+		return bytes;
+	}
+
+	/** Extra visual ids on an NPC: in NpcInfo and FakePlayerInfo, gone without a trace after removal or decay. */
+	private static void npcVisuals(Npc npc, GameClient client) throws Exception
+	{
+		final byte[] plain = written(new AbstractNpcInfo.NpcInfo(npc, client.getPlayer()), client);
+		final byte[] plainFake = written(new FakePlayerInfo(npc), client);
+		check(npc.getVisualEffects().isEmpty(), "no visuals by default");
+
+		npc.addVisualEffect(700);
+		npc.addVisualEffect(701);
+		final byte[] two = written(new AbstractNpcInfo.NpcInfo(npc, client.getPlayer()), client);
+		final var tail = java.nio.ByteBuffer.wrap(two, two.length - 6, 6).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+		check(tail.getShort() == 2 && tail.getShort() + tail.getShort() == 1401, "NpcInfo carries both ids");
+		check(written(new FakePlayerInfo(npc), client).length == plainFake.length + 4, "fake player packet carries both ids");
+
+		npc.removeVisualEffect(700);
+		check(npc.getVisualEffects().equals(java.util.Set.of(701)), "one id removed");
+		npc.clearVisualEffects();
+		check(Arrays.equals(plain, written(new AbstractNpcInfo.NpcInfo(npc, client.getPlayer()), client)), "cleared: NpcInfo bytes unchanged");
+		check(Arrays.equals(plainFake, written(new FakePlayerInfo(npc), client)), "cleared: FakePlayerInfo bytes unchanged");
+
+		npc.addVisualEffect(700);
+		npc.onDecay();
+		npc.addVisualEffect(702); // ignored on a corpse
+		npc.setDecayed(false); // as Spawn does when it reuses the object
+		check(npc.getVisualEffects().isEmpty(), "respawned NPC keeps no visuals");
+		check(Arrays.equals(plain, written(new AbstractNpcInfo.NpcInfo(npc, client.getPlayer()), client)), "respawned: NpcInfo bytes unchanged");
 	}
 
 	public static void main(String[] args) throws Exception

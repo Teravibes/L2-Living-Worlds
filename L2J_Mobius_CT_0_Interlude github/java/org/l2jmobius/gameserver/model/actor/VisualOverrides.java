@@ -45,6 +45,11 @@ public final class VisualOverrides
 		_effects.add(id);
 	}
 
+	public void removeEffect(int id)
+	{
+		_effects.remove(id);
+	}
+	
 	public void clearEffects()
 	{
 		_effects.clear();

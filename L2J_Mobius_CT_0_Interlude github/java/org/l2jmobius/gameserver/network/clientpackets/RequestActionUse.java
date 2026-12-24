@@ -42,6 +42,7 @@ import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.skill.holders.SkillHolder;
 import org.l2jmobius.gameserver.network.SystemMessageId;
 import org.l2jmobius.gameserver.network.enums.ChatType;
+import org.l2jmobius.gameserver.network.protocol.ProtocolProfile;
 import org.l2jmobius.gameserver.network.serverpackets.ActionFailed;
 import org.l2jmobius.gameserver.network.serverpackets.ChairSit;
 import org.l2jmobius.gameserver.network.serverpackets.NpcSay;
@@ -603,6 +604,17 @@ public class RequestActionUse extends ClientPacket
 			case 66: // Shyness
 			{
 				tryBroadcastSocial(player, 15);
+				break;
+			}
+			case 87: // Propose
+			case 88: // Provoke
+			case 89: // Show Off
+			{
+				// Classic only: CT0 has neither these actions nor social ids 28-30.
+				if (getClient().getProtocolProfile() == ProtocolProfile.CLASSIC_110)
+				{
+					tryBroadcastSocial(player, _actionId - 59);
+				}
 				break;
 			}
 		}

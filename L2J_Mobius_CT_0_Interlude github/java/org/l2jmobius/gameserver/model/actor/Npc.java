@@ -189,6 +189,7 @@ public class Npc extends Creature
 	private int _killingBlowWeaponId;
 	
 	private volatile int _scriptValue = 0;
+	private volatile Set<Integer> _visualEffects; // extra P110 abnormal visual ids, null until a module or script adds one
 	
 	/** Map of summoned NPCs by this NPC. */
 	private Map<Integer, Npc> _summonedNpcs = null;
@@ -457,6 +458,63 @@ public class Npc extends Creature
 				player.sendPacket(new AbstractNpcInfo.NpcInfo(this, player));
 			}
 		});
+	}
+	
+	/**
+	 * Adds an extra P110 abnormal visual effect id for everyone (modules, scripts) and resends the NPC. Forgotten when the NPC decays or is deleted; ignored while it is decayed.<br>
+	 * Fake players show it too: their packet shares the P110 effect list. Stationary NPCs (run speed 0) do not: they are drawn from ServerObjectInfo, which has no effect list. Interlude clients never see it.
+	 * @param id the client abnormal visual effect id
+	 */
+	public void addVisualEffect(int id)
+	{
+		if (_isDecayed)
+		{
+			return;
+		}
+		
+		final Set<Integer> effects;
+		synchronized (this)
+		{
+			if (_visualEffects == null)
+			{
+				_visualEffects = ConcurrentHashMap.newKeySet();
+			}
+			
+			effects = _visualEffects;
+		}
+		
+		if (effects.add(id))
+		{
+			updateAbnormalEffect();
+		}
+	}
+	
+	public void removeVisualEffect(int id)
+	{
+		final Set<Integer> effects = _visualEffects;
+		if ((effects != null) && effects.remove(id))
+		{
+			updateAbnormalEffect();
+		}
+	}
+	
+	public void clearVisualEffects()
+	{
+		final Set<Integer> effects = _visualEffects;
+		if ((effects != null) && !effects.isEmpty())
+		{
+			effects.clear();
+			updateAbnormalEffect();
+		}
+	}
+	
+	/**
+	 * @return the extra visual ids added with {@link #addVisualEffect(int)}, empty when none
+	 */
+	public Set<Integer> getVisualEffects()
+	{
+		final Set<Integer> effects = _visualEffects;
+		return effects == null ? Collections.emptySet() : effects;
 	}
 	
 	@Override
@@ -1374,6 +1432,12 @@ public class Npc extends Creature
 		
 		// Clear script value
 		_scriptValue = 0;
+		
+		// Extra visuals belong to this life only; no resend, the NPC is already gone.
+		if (_visualEffects != null)
+		{
+			_visualEffects.clear();
+		}
 	}
 	
 	/**

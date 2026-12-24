@@ -3037,6 +3037,15 @@ public class Player extends Playable
 		_visualOverrides.addEffect(id);
 	}
 	
+	/**
+	 * Removes one id added with {@link #addVisualEffect(int)}. Call {@link #broadcastUserInfo()} after changing.
+	 * @param id the client abnormal visual effect id
+	 */
+	public void removeVisualEffect(int id)
+	{
+		_visualOverrides.removeEffect(id);
+	}
+	
 	public void clearVisualEffects()
 	{
 		_visualOverrides.clearEffects();

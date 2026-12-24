@@ -184,13 +184,19 @@ public final class CompanionMoves
 	 */
 	static void move(Creature creature, Location to, FlyToLocation.FlyType type)
 	{
+		move(creature, to, new FlyToLocation(creature, to.getX(), to.getY(), to.getZ(), type), ARRIVAL_MS);
+	}
+
+	/** The same move with a flight the caller built (from the creature's position before this call) and its own arrival time. */
+	public static void move(Creature creature, Location to, FlyToLocation flight, long arrivalMs)
+	{
 		if (to.getX() == creature.getX() && to.getY() == creature.getY())
 		{
 			return;
 		}
 
 		creature.stopMove(null);
-		creature.broadcastPacket(new FlyToLocation(creature, to.getX(), to.getY(), to.getZ(), type));
+		creature.broadcastPacket(flight);
 		creature.setXYZ(to.getX(), to.getY(), to.getZ());
 		creature.revalidateZone(true);
 		ThreadPool.schedule(() ->
@@ -199,6 +205,6 @@ public final class CompanionMoves
 			{
 				creature.broadcastPacket(new ValidateLocation(creature));
 			}
-		}, ARRIVAL_MS);
+		}, arrivalMs);
 	}
 }

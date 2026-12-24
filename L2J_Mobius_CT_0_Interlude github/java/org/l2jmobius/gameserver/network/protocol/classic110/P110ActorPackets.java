@@ -272,12 +272,11 @@ public final class P110ActorPackets
 	static int[] effects(Creature actor, boolean invisible)
 	{
 		final int[] ids = abnormalIds(actor.getAbnormalVisualEffects(), actor.getAbnormalVisualEffectSpecial(), invisible);
-		final java.util.Set<Integer> extra = actor instanceof Player player ? player.getVisualOverrides().getEffects() : actor instanceof Npc npc ? npc.getVisualEffects() : java.util.Set.of();
-		if (extra.isEmpty())
+		if (!(actor instanceof Player) || ((Player) actor).getVisualOverrides().getEffects().isEmpty())
 		{
-			return ids; // unused override: same array as before
+			return (actor instanceof Npc npc) && !npc.getVisualEffects().isEmpty() ? withExtra(ids, npc.getVisualEffects()) : ids; // unused override: same array as before
 		}
-		return withExtra(ids, extra);
+		return withExtra(ids, ((Player) actor).getVisualOverrides().getEffects());
 	}
 
 	static int[] withExtra(int[] ids, java.util.Collection<Integer> extra)

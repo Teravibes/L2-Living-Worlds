@@ -279,6 +279,14 @@ public final class P110BroochSlotsTest
 				}
 			}
 
+			// Taking the brooch off with two levels worn leaves no bonus behind.
+			final var both = inventory.getPaperdollItem(Inventory.PAPERDOLL_BROOCH);
+			p.useEquippableItem(high, false);
+			p.useEquippableItem(low, false);
+			p.useEquippableItem(both, false);
+			verify(!low.isEquipped() && !high.isEquipped() && p.getSkillLevel(FAMILY) <= 0 && p.getMaxHp() == none, "brooch off left a jewel bonus");
+			p.useEquippableItem(both, false);
+
 			// Without the Classic client nothing here can be equipped, and its packets do not change.
 			final var sixth = inventory.getPaperdollItem(Inventory.PAPERDOLL_BROOCH);
 			p.useEquippableItem(first, false);

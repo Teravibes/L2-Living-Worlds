@@ -65,6 +65,7 @@ import org.l2jmobius.gameserver.data.xml.ArmorSetData;
 import org.l2jmobius.gameserver.data.xml.BuyListData;
 import org.l2jmobius.gameserver.data.xml.CategoryData;
 import org.l2jmobius.gameserver.data.xml.ClassListData;
+import org.l2jmobius.gameserver.data.xml.CombinationData;
 import org.l2jmobius.gameserver.data.xml.CustomClassData;
 import org.l2jmobius.gameserver.data.xml.DoorData;
 import org.l2jmobius.gameserver.data.xml.DynamicExpRateData;
@@ -275,6 +276,7 @@ public class GameServer
 		FishingMonstersData.getInstance();
 		FishingRodsData.getInstance();
 		HennaData.getInstance();
+		CombinationData.getInstance();
 		PcCafePointsManager.getInstance();
 		ItemLifeTimeTaskManager.getInstance();
 		

@@ -393,7 +393,7 @@ dependency is an id only. Use plain ids for now; version predicates are a later 
 - `dependencies`, `conflicts`: startup validation, as above.
 - `resources`: your data directories, relative to your directory, given to the data loaders. Each entry is a
   folder (for example `data/items`), and the loader scans the `.xml` files in it. Glob patterns are not supported
-  in V1. The item, skill, npc, spawn, multisell, buylists, teleporters, enchantscrolls, hennas, pets, zones, routes, mapedits, classes, playertemplates, skilltrees and enchantskilltrees loaders read these today.
+  in V1. The item, skill, npc, spawn, multisell, buylists, teleporters, enchantscrolls, hennas, combinations, pets, zones, routes, mapedits, classes, playertemplates, skilltrees and enchantskilltrees loaders read these today.
   HTML is not wired as a resource root yet: build dialogue as a string in your script (`NpcHtmlMessage.setHtml`) for
   now. The data types below use the stock file formats:
   - `buylists`: one file per list, named by the list id like `data/buylists` (`1234.xml` or `0001234.xml`), with
@@ -404,6 +404,10 @@ dependency is an id only. Use plain ids for now; version predicates are a later 
     adds its places to that list (`module-places-merge`): a place whose name the list already has is skipped and logged, the
     one already there wins; a new list name is added whole.
   - `hennas`: `<henna dyeId ...>` rows like `data/stats/hennaList.xml`, any `.xml` name, subfolders scanned. Key: `dyeId`.
+  - `combinations`: recipes of the Classic client's item combine window, any `.xml` name, subfolders scanned:
+    `<list><item one two chance><reward id count type="ON_SUCCESS"/><reward id count type="ON_FAILURE"/></item></list>`.
+    Inputs are ordered (`one` goes in the first slot), `chance` is 0-100, both rewards are required, `count` defaults to 1.
+    Key: `one` + `two`. The stock datapack has none. An entry with an unknown item or a bad number is skipped with a log line.
   - `pets`: pet files like `data/stats/pets` (`<pets><pet id itemId>`, key: the pet npc id), flat folder. The same folder
     may hold pet skill files like `data/PetSkillData.xml` (`<list><skill npcId skillId skillLevel>`; key: npc id, skill
     id and level, so a module may add skills or levels to a stock pet but not change a stock row).

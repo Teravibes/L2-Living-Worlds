@@ -275,6 +275,7 @@ import org.l2jmobius.gameserver.network.enums.ChatType;
 import org.l2jmobius.gameserver.network.enums.HtmlActionScope;
 import org.l2jmobius.gameserver.network.holders.RequestPartner;
 import org.l2jmobius.gameserver.network.holders.TradeList;
+import org.l2jmobius.gameserver.network.protocol.classic110.P110CombinePackets;
 import org.l2jmobius.gameserver.network.serverpackets.AbstractHtmlPacket;
 import org.l2jmobius.gameserver.network.serverpackets.ActionFailed;
 import org.l2jmobius.gameserver.network.serverpackets.ChangeWaitType;
@@ -6171,6 +6172,7 @@ public class Player extends Playable
 	{
 		_activeTradeList = new TradeList(this);
 		_activeTradeList.setPartner(partner);
+		P110CombinePackets.clear(_client);
 		
 		final SystemMessage msg = new SystemMessage(SystemMessageId.YOU_BEGIN_TRADING_WITH_S1);
 		msg.addPcName(partner);
@@ -6332,6 +6334,10 @@ public class Player extends Playable
 	{
 		_privateStoreType = privateStoreType;
 		PrivateStoreMarket.touch(this);
+		if (privateStoreType != PrivateStoreType.NONE)
+		{
+			P110CombinePackets.clear(_client);
+		}
 		if (OfflineTradeConfig.OFFLINE_DISCONNECT_FINISHED && (privateStoreType == PrivateStoreType.NONE) && ((_client == null) || _client.isDetached()))
 		{
 			OfflineTraderTable.getInstance().removeTrader(getObjectId());

@@ -41,6 +41,7 @@ public enum ModuleResourceType
 	TELEPORTERS("teleporters"),
 	ENCHANT_SCROLLS("enchantscrolls"),
 	HENNAS("hennas"),
+	COMBINATIONS("combinations"),
 	PETS("pets"),
 	ZONES("zones"),
 	ROUTES("routes"),

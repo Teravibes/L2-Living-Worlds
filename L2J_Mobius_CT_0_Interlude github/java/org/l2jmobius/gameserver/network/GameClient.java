@@ -793,6 +793,8 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 		player = Player.load(objectId);
 		if (player != null)
 		{
+			player.getVariables(); // Loads the Classic look before anyone sees the character.
+			
 			// prevent some values for each login
 			player.setRunning(); // running is default
 			player.standUp(); // standing is default

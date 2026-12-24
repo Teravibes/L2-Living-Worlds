@@ -36,7 +36,7 @@ record P110CharacterAppearance(int race, boolean female, int rootClass, int acti
 		}
 		return new P110CharacterAppearance(player.getRace().ordinal(), appearance.isFemale(),
 			player.getBaseTemplate().getPlayerClass().getRootClass().getId(), player.getPlayerClass().getId(), gear,
-			appearance.getHairStyle(), appearance.getHairColor(), appearance.getFace(), gmSeeInvisible ? "Invisible" : appearance.getVisibleTitle(),
+			player.getVisualHair(), player.getVisualHairColor(), player.getVisualFace(), gmSeeInvisible ? "Invisible" : appearance.getVisibleTitle(),
 			appearance.getNameColor(), appearance.getTitleColor(), player.isSitting(), player.getPrivateStoreType().getId(),
 			player.isMounted() ? 0 : player.getEnchantEffect());
 	}

@@ -28,6 +28,10 @@ import org.l2jmobius.gameserver.model.item.WarehouseItem;
 import org.l2jmobius.gameserver.model.item.enums.ItemLocation;
 import org.l2jmobius.gameserver.model.item.instance.Item;
 import org.l2jmobius.gameserver.model.item.type.CrystalType;
+import org.l2jmobius.gameserver.model.multisell.Entry;
+import org.l2jmobius.gameserver.model.multisell.Ingredient;
+import org.l2jmobius.gameserver.model.multisell.ListContainer;
+import org.l2jmobius.gameserver.model.multisell.PreparedListContainer;
 import org.l2jmobius.gameserver.model.stats.Stat;
 import org.l2jmobius.gameserver.network.holders.TradeItem;
 import org.l2jmobius.gameserver.network.protocol.ProtocolProfile;
@@ -52,6 +56,7 @@ public final class P110EnsoulTest
 	private static Player player;
 	private static Recorder client;
 	private static int checks;
+	private static int queries;
 	/** The fake item_variables table: object id to rune value. */
 	private static final Map<Integer, String> ROWS = new HashMap<>();
 
@@ -109,6 +114,10 @@ public final class P110EnsoulTest
 				}
 				case "executeQuery" ->
 				{
+					if (query.startsWith("SELECT val FROM item_variables"))
+					{
+						queries++;
+					}
 					final String row = query.startsWith("SELECT val FROM item_variables") ? ROWS.get(values.get(1)) : null;
 					final boolean[] read = new boolean[1];
 					return proxy(java.sql.ResultSet.class, (q, t, z) ->
@@ -162,6 +171,109 @@ public final class P110EnsoulTest
 	private static int held(int id)
 	{
 		return player.getInventory().getInventoryItemCount(id, -1);
+	}
+
+	/** An item as restored from the items table: the only kind that asks the database for its runes. */
+	private static Item stored(int objectId, int itemId)
+	{
+		final Item item = new Item(objectId, ItemData.getInstance().getTemplate(itemId));
+		item.restoreRunesOnUse();
+		return item;
+	}
+
+	private static Item runed(int itemId, int... runes)
+	{
+		final Item item = add(itemId, 1);
+		for (int slot = 0; slot < runes.length; slot++)
+		{
+			item.setRune(slot, runes[slot]);
+		}
+		return item;
+	}
+
+	/** One multisell exchange through the client's purchase packet. */
+	private static void trade(int product, boolean keep, int... ingredients) throws Exception
+	{
+		final var list = new ListContainer(7);
+		list.allowNpc(-1);
+		list.setMaintainEnchantment(keep);
+		final var entry = new Entry(1);
+		entry.addProduct(new Ingredient(product, 1, 0, false, false));
+		for (int id : ingredients)
+		{
+			entry.addIngredient(new Ingredient(id, 1, 0, false, false));
+		}
+		list.getEntries().add(entry);
+		player.setMultiSell(new PreparedListContainer(list, false, player, null));
+		client.clear();
+		route(client, 0xB0, little(42).putInt(7).putInt(100000).putLong(1).array()).run();
+		verify(!client.closed && client.errors.isEmpty(), "multisell session " + client.errors);
+	}
+
+	private static Item only(int itemId)
+	{
+		final var found = player.getInventory().getAllItemsByItemId(itemId, false);
+		verify(found.size() == 1, "expected one of " + itemId + ", found " + found.size());
+		return found.get(0);
+	}
+
+	private static void clear(int... itemIds)
+	{
+		for (int id : itemIds)
+		{
+			player.getInventory().getItems().removeIf(i -> i.getId() == id);
+		}
+	}
+
+	/** Exchanges carry runes into products with slots and give the rest back. */
+	private static void exchange(Item mind) throws Exception
+	{
+		org.l2jmobius.gameserver.config.GeneralConfig.MULTISELL_AMOUNT_LIMIT = 100;
+		clear(SWORD, STAFF, FREE, PLAIN);
+
+		// Same number of slots: everything moves, nothing comes back.
+		runed(SWORD, 1, 0, 4);
+		int might = held(MIGHT);
+		trade(STAFF, true, SWORD);
+		verify(only(STAFF).getRunes(false).equals(List.of(1)) && only(STAFF).getRunes(true).equals(List.of(4)) && (held(SWORD) == 0) && (held(MIGHT) == might), "carried");
+		verify("1,0,4".equals(ROWS.get(only(STAFF).getObjectId())), "product not saved " + ROWS);
+		clear(STAFF);
+
+		// Fewer slots: what does not fit comes back as a rune.
+		runed(STAFF, 1, 3, 4);
+		int minds = held(MIND);
+		trade(SWORD, true, STAFF);
+		verify(only(SWORD).getRunes(false).equals(List.of(1)) && only(SWORD).getRunes(true).equals(List.of(4)) && (held(MIND) == (minds + 1)), "fewer slots");
+		clear(SWORD);
+
+		// Two weapons into one: a second level of the same ability does not fit beside the first.
+		runed(SWORD, 1);
+		runed(FREE, 2);
+		might = held(MIGHT);
+		trade(STAFF, true, SWORD, FREE);
+		verify(only(STAFF).getRunes(false).equals(List.of(1)) && (held(MIGHT) == (might + 1)), "dual");
+		clear(STAFF);
+
+		// No slot, or a list that keeps nothing: all come back.
+		for (boolean keep : new boolean[] { true, false })
+		{
+			runed(SWORD, 1);
+			might = held(MIGHT);
+			trade(keep ? PLAIN : STAFF, keep, SWORD);
+			verify((held(MIGHT) == (might + 1)) && (held(SWORD) == 0) && only(keep ? PLAIN : STAFF).getRunes(false).isEmpty(), "given back, keep=" + keep);
+			clear(PLAIN, STAFF);
+		}
+
+		// No room for the runes: nothing is taken.
+		final Item kept = runed(SWORD, 1);
+		org.l2jmobius.gameserver.config.PlayerConfig.INVENTORY_MAXIMUM_NO_DWARF = player.getInventory().getSize() + 1;
+		org.l2jmobius.gameserver.config.PlayerConfig.INVENTORY_MAXIMUM_DWARF = player.getInventory().getSize() + 1;
+		final String before = bag();
+		trade(PLAIN, true, SWORD);
+		verify(before.equals(bag()) && kept.getRunes(false).equals(List.of(1)), "exchange without room for the rune");
+		org.l2jmobius.gameserver.config.PlayerConfig.INVENTORY_MAXIMUM_NO_DWARF = 100;
+		org.l2jmobius.gameserver.config.PlayerConfig.INVENTORY_MAXIMUM_DWARF = 100;
+		clear(SWORD);
 	}
 
 	private static int load(String rows) throws Exception
@@ -357,6 +469,7 @@ public final class P110EnsoulTest
 		try
 		{
 			ServerConfig.DATAPACK_ROOT = new File(".");
+			org.l2jmobius.gameserver.config.FloodProtectorConfig.FLOOD_PROTECTOR_MULTISELL = new org.l2jmobius.gameserver.util.FloodProtectorSettings("MultiSell");
 			org.l2jmobius.gameserver.config.PlayerConfig.ALT_WEIGHT_LIMIT = 1;
 			final var factory = Class.forName("org.l2jmobius.gameserver.network.protocol.classic110.P110ActorWireTest").getDeclaredMethod("player");
 			factory.setAccessible(true);
@@ -471,16 +584,16 @@ public final class P110EnsoulTest
 			verify("3,0,4".equals(ROWS.get(sword.getObjectId())), "saved " + ROWS);
 			verify(Arrays.equals(Item.decodeRunes(Item.encodeRunes(new int[] { 7, 0, 9 })), new int[] { 7, 0, 9 }), "round trip");
 			verify(Arrays.equals(Item.decodeRunes("x,1,2"), new int[3]) && Arrays.equals(Item.decodeRunes(null), new int[3]), "bad value");
-			final Item restored = new Item(sword.getObjectId(), ItemData.getInstance().getTemplate(SWORD));
+			final Item restored = stored(sword.getObjectId(), SWORD);
 			verify(restored.getRunes(false).equals(List.of(3)) && restored.getRunes(true).equals(List.of(4)), "restored");
 			ROWS.put(777001, "99,0,4");
-			final Item unknown = new Item(777001, ItemData.getInstance().getTemplate(SWORD));
+			final Item unknown = stored(777001, SWORD);
 			verify(unknown.getRunes(false).isEmpty() && unknown.getRunes(true).equals(List.of(4)) && (unknown.getRuneId(0) == 99), "unknown ability");
 			unknown.setRune(2, 0);
 			verify("99,0,0".equals(ROWS.get(777001)), "unknown ability was deleted");
 
 			// Dropped and picked up again: the rows go and come back.
-			final Item dropped = new Item(sword.getObjectId(), ItemData.getInstance().getTemplate(SWORD));
+			final Item dropped = stored(sword.getObjectId(), SWORD);
 			field(dropped, "_existsInDb", true);
 			field(dropped, "_loc", ItemLocation.VOID);
 			dropped.updateDatabase(true);
@@ -531,11 +644,34 @@ public final class P110EnsoulTest
 
 			// A bot never gets an ability: a cold body (no client) wearing a runed weapon.
 			final Player body = Player.createDetached(player.getTemplate());
-			final Item carried = new Item(sword.getObjectId(), ItemData.getInstance().getTemplate(SWORD));
+			final Item carried = stored(sword.getObjectId(), SWORD);
 			verify(body.isBot() && !player.isBot(), "who is a bot");
 			carried.applyRunes(body);
 			verify(P110Fields.value(carried, "_runes") == null, "a bot read the runes");
 			
+			// A fresh item never asks; a stored one asks once.
+			final int asked = queries;
+			final Item fresh = new Item(sword.getObjectId(), ItemData.getInstance().getTemplate(SWORD));
+			verify(fresh.getRunes(false).isEmpty() && (queries == asked), "a fresh weapon read the database");
+			final Item once = stored(sword.getObjectId(), SWORD);
+			final int before1 = queries;
+			verify(once.getRunes(false).equals(List.of(3)) && once.getRunes(true).equals(List.of(4)) && (queries == (before1 + 1)), "stored weapon reads " + (queries - before1));
+
+			// Groups: same group refused whatever the names; without a group on either side the name decides.
+			final String grouped = data().replace("name=\"Might\"", "name=\"Might\" group=\"5\"").replace("name=\"Mind\"", "name=\"Mind\" group=\"5\"");
+			verify(load(grouped) == 0, "group attribute warned");
+			final Item pair = add(STAFF, 1);
+			final Item strong = add(MIGHT, 1);
+			refused("two abilities of one group", pair, new int[] { 1, 1, strong.getObjectId(), 1 }, new int[] { 1, 2, mind.getObjectId(), 3 });
+			load(data());
+
+			// A weapons row with unknown ids keeps the others, one line.
+			verify(load(data() + "<weapons normal=\"1\">999990 " + PLAIN + " 999991-999999</weapons>") == 1, "unknown ids not reported once");
+			verify(EnsoulData.getInstance().getSlots(PLAIN) != null, "known id of a mixed row lost");
+			load(data());
+
+			exchange(mind);
+
 			// Item blocks: exact bytes with and without runes; Archive bytes do not change.
 			final Item shown = add(SWORD, 1);
 			final byte[] plain = frame(list(shown), ProtocolProfile.CLASSIC_110);

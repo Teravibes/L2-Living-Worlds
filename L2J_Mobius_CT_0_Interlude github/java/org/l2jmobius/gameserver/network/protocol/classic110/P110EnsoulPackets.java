@@ -354,13 +354,17 @@ public final class P110EnsoulPackets
 			}
 			
 			// The same ability twice, at any level, is refused (the client hides it).
-			final Set<String> names = new HashSet<>();
+			final List<Ability> worn = new ArrayList<>();
 			for (int slot = 0; slot < result.length; slot++)
 			{
 				final Ability ability = data.getAbility(result[slot]);
-				if ((ability != null) && ((slot == EnsoulData.SPECIAL_SLOT) ? slots.special() > 0 : slot < slots.normal()) && !names.add(ability.name()))
+				if ((ability != null) && ((slot == EnsoulData.SPECIAL_SLOT) ? slots.special() > 0 : slot < slots.normal()))
 				{
-					return refuse(player, 4349);
+					if (worn.stream().anyMatch(ability::clashes))
+					{
+						return refuse(player, 4349);
+					}
+					worn.add(ability);
 				}
 			}
 			

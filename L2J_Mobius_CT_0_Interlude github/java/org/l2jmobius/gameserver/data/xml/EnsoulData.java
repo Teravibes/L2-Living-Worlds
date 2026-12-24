@@ -50,9 +50,14 @@ public class EnsoulData implements IXmlReader
 	/** Raw slot of an item: 0 and 1 are the normal slots, this one the special slot. */
 	public static final int SPECIAL_SLOT = 2;
 	
-	/** An ability: what it does and its name; two levels of one ability share the name. */
-	public record Ability(Options options, String name)
+	/** An ability: what it does, its name and its {@code group} (the client's option type), -1 for none. */
+	public record Ability(Options options, String name, int group)
 	{
+		/** @return whether the two cannot sit on one weapon: the groups decide when both have one, else the names */
+		public boolean clashes(Ability other)
+		{
+			return (group >= 0) && (other.group >= 0) ? group == other.group : name.equals(other.name);
+		}
 	}
 	
 	/** A rune item: 1 goes in a normal slot, 2 in the special slot. */
@@ -153,7 +158,7 @@ public class EnsoulData implements IXmlReader
 				case "option" ->
 				{
 					final int id = positive(parseInteger(attributes, "id"), "option id");
-					final Ability ability = new Ability(OptionData.parseOption(this, row.node()), parseString(attributes, "name", "option " + id));
+					final Ability ability = new Ability(OptionData.parseOption(this, row.node()), parseString(attributes, "name", "option " + id), parseInteger(attributes, "group", -1));
 					if (keep("rune option " + id, row.file()))
 					{
 						_abilities.put(id, ability);
@@ -250,6 +255,7 @@ public class EnsoulData implements IXmlReader
 		
 		final Slots slots = new Slots(normal, special, parseBoolean(attributes, "free", false));
 		final List<Integer> ids = new ArrayList<>();
+		final List<Integer> unknown = new ArrayList<>();
 		for (String part : row.node().getTextContent().trim().split("\\s+"))
 		{
 			final String[] range = part.split("-", 2);
@@ -261,8 +267,13 @@ public class EnsoulData implements IXmlReader
 			}
 			for (int id = first; id <= last; id++)
 			{
-				ids.add(item(id));
+				(ItemData.getInstance().getTemplate(id) == null ? unknown : ids).add(id);
 			}
+		}
+		
+		if (!unknown.isEmpty())
+		{
+			LOGGER.warning(getClass().getSimpleName() + ": Skipped " + unknown.size() + " unknown item ids of a weapons row in " + row.file() + ", first: " + unknown.subList(0, Math.min(5, unknown.size())));
 		}
 		
 		for (int id : ids)

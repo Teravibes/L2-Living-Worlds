@@ -21,19 +21,25 @@
 package org.l2jmobius.gameserver.network.clientpackets;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import org.l2jmobius.gameserver.config.GeneralConfig;
 import org.l2jmobius.gameserver.config.PlayerConfig;
+import org.l2jmobius.gameserver.data.xml.ItemData;
 import org.l2jmobius.gameserver.data.xml.MultisellData;
 import org.l2jmobius.gameserver.model.actor.Npc;
 import org.l2jmobius.gameserver.model.actor.Player;
+import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.item.instance.Item;
 import org.l2jmobius.gameserver.model.itemcontainer.PlayerInventory;
 import org.l2jmobius.gameserver.model.multisell.Entry;
 import org.l2jmobius.gameserver.model.multisell.Ingredient;
 import org.l2jmobius.gameserver.model.multisell.PreparedListContainer;
+import org.l2jmobius.gameserver.model.multisell.RuneCarry;
 import org.l2jmobius.gameserver.model.options.Augmentation;
 import org.l2jmobius.gameserver.network.PacketLogger;
 import org.l2jmobius.gameserver.network.SystemMessageId;
@@ -221,10 +227,86 @@ public class MultiSellChoose extends ClientPacket
 					}
 				}
 				
-				final List<Augmentation> augmentation = new ArrayList<>();
-				/** All ok, remove items and add final product */
+				// The pieces to destroy are chosen before anything is taken: their runes must be placed or given back.
+				final List<List<Item>> picks = new ArrayList<>(entry.getIngredients().size());
+				final List<Item> taken = new ArrayList<>();
 				for (Ingredient e : entry.getIngredients())
 				{
+					final List<Item> pick = new ArrayList<>();
+					picks.add(pick);
+					if ((e.getItemId() < 0) || e.isStackable() || (!PlayerConfig.ALT_BLACKSMITH_USE_RECIPES && e.getMaintainIngredient()))
+					{
+						continue;
+					}
+					
+					// With the exact enchant level when it matters, else the LOWEST enchanted first.
+					final List<Item> held;
+					if (list.getMaintainEnchantment() || (e.getEnchantLevel() > 0))
+					{
+						held = inv.getAllItemsByItemId(e.getItemId(), e.getEnchantLevel(), false);
+					}
+					else
+					{
+						held = inv.getAllItemsByItemId(e.getItemId(), false);
+						held.sort(Comparator.comparingInt(Item::getEnchantLevel));
+					}
+					held.removeAll(taken);
+					if (held.size() < (e.getItemCount() * _amount))
+					{
+						player.setMultiSell(null);
+						return;
+					}
+					pick.addAll(held.subList(0, e.getItemCount() * _amount));
+					taken.addAll(pick);
+				}
+				
+				// Runes follow the enchant level and augmentation into products with slots; the rest come back as rune items.
+				final RuneCarry runes = new RuneCarry(taken);
+				final List<int[]> productRunes = new ArrayList<>();
+				for (Ingredient e : entry.getProducts())
+				{
+					if ((e.getItemId() >= 0) && !e.isStackable() && (list.getMaintainEnchantment() || (e.getEnchantLevel() > 0)))
+					{
+						for (int i = 0; i < (e.getItemCount() * _amount); i++)
+						{
+							productRunes.add(runes.fill(e.getItemId()));
+						}
+					}
+				}
+				
+				final List<Integer> returned = runes.leftover();
+				if (!returned.isEmpty())
+				{
+					final Set<Integer> stacks = new HashSet<>();
+					for (int id : returned)
+					{
+						final ItemTemplate rune = ItemData.getInstance().getTemplate(id);
+						if (!rune.isStackable() || ((inv.getItemByItemId(id) == null) && stacks.add(id)))
+						{
+							slots++;
+						}
+						weight += rune.getWeight();
+					}
+					
+					if (!inv.validateWeight(weight))
+					{
+						player.sendPacket(SystemMessageId.YOU_HAVE_EXCEEDED_THE_WEIGHT_LIMIT);
+						return;
+					}
+					
+					if (!inv.validateCapacity(slots))
+					{
+						player.sendPacket(SystemMessageId.YOUR_INVENTORY_IS_FULL);
+						return;
+					}
+				}
+				
+				int productIndex = 0;
+				final List<Augmentation> augmentation = new ArrayList<>();
+				/** All ok, remove items and add final product */
+				for (int row = 0; row < entry.getIngredients().size(); row++)
+				{
+					final Ingredient e = entry.getIngredients().get(row);
 					if (e.getItemId() < 0)
 					{
 						if (!MultisellData.takeSpecialIngredient(e.getItemId(), e.getItemCount() * _amount, player))
@@ -263,97 +345,19 @@ public class MultiSellChoose extends ClientPacket
 							}
 							else
 							{
-								// for non-stackable items, one of two scenaria are possible:
-								// a) list maintains enchantment: get the instances that exactly match the requested enchantment level
-								// b) list does not maintain enchantment: get the instances with the LOWEST enchantment level
-								
-								// a) if enchantment is maintained, then get a list of items that exactly match this enchantment
-								if (list.getMaintainEnchantment() || (e.getEnchantLevel() > 0))
+								// for non-stackable items, the pieces chosen above, one by one
+								final boolean keepAugmentation = list.getMaintainEnchantment() || (e.getEnchantLevel() > 0);
+								for (Item item : picks.get(row))
 								{
-									// loop through this list and remove (one by one) each item until the required amount is taken.
-									final List<Item> inventoryContents = inv.getAllItemsByItemId(e.getItemId(), e.getEnchantLevel(), false);
-									for (int i = 0; i < (e.getItemCount() * _amount); i++)
+									if (keepAugmentation && item.isAugmented())
 									{
-										if (inventoryContents.get(i).isAugmented())
-										{
-											augmentation.add(inventoryContents.get(i).getAugmentation());
-										}
-										
-										if (!player.destroyItem(ItemProcessType.FEE, inventoryContents.get(i).getObjectId(), 1, player.getTarget(), true))
-										{
-											player.setMultiSell(null);
-											return;
-										}
+										augmentation.add(item.getAugmentation());
 									}
-								}
-								else
-								// b) enchantment is not maintained. Get the instances with the LOWEST enchantment level
-								{
-									// NOTE: There are 2 ways to achieve the above goal.
-									// 1) Get all items that have the correct itemId, loop through them until the lowest enchantment
-									// level is found. Repeat all this for the next item until proper count of items is reached.
-									// 2) Get all items that have the correct itemId, sort them once based on enchantment level,
-									// and get the range of items that is necessary.
-									// Method 1 is faster for a small number of items to be exchanged.
-									// Method 2 is faster for large amounts.
-									//
-									// EXPLANATION:
-									// Worst case scenario for algorithm 1 will make it run in a number of cycles given by:
-									// m*(2n-m+1)/2 where m is the number of items to be exchanged and n is the total
-									// number of inventory items that have a matching id.
-									// With algorithm 2 (sort), sorting takes n*log(n) time and the choice is done in a single cycle
-									// for case b (just grab the m first items) or in linear time for case a (find the beginning of items
-									// with correct enchantment, index x, and take all items from x to x+m).
-									// Basically, whenever m > log(n) we have: m*(2n-m+1)/2 = (2nm-m*m+m)/2 >
-									// (2nlogn-logn*logn+logn)/2 = nlog(n) - log(n*n) + log(n) = nlog(n) + log(n/n*n) =
-									// nlog(n) + log(1/n) = nlog(n) - log(n) = (n-1)log(n)
-									// So for m < log(n) then m*(2n-m+1)/2 > (n-1)log(n) and m*(2n-m+1)/2 > nlog(n)
-									//
-									// IDEALLY:
-									// In order to best optimize the performance, choose which algorithm to run, based on whether 2^m > n
-									// if ( (2<<(e.getItemCount()// _amount)) < inventoryContents.length )
-									// // do Algorithm 1, no sorting
-									// else
-									// // do Algorithm 2, sorting
-									//
-									// CURRENT IMPLEMENTATION:
-									// In general, it is going to be very rare for a person to do a massive exchange of non-stackable items
-									// For this reason, we assume that algorithm 1 will always suffice and we keep things simple.
-									// If, in the future, it becomes necessary that we optimize, the above discussion should make it clear
-									// what optimization exactly is necessary (based on the comments under "IDEALLY").
-									//
 									
-									// choice 1. Small number of items exchanged. No sorting.
-									for (int i = 1; i <= (e.getItemCount() * _amount); i++)
+									if (!player.destroyItem(ItemProcessType.FEE, item.getObjectId(), 1, player.getTarget(), true))
 									{
-										final List<Item> inventoryContents = inv.getAllItemsByItemId(e.getItemId(), false);
-										itemToTake = inventoryContents.get(0);
-										
-										// get item with the LOWEST enchantment level from the inventory...
-										// +0 is lowest by default...
-										if (itemToTake.isEnchanted())
-										{
-											for (Item item : inventoryContents)
-											{
-												if (item.getEnchantLevel() < itemToTake.getEnchantLevel())
-												{
-													itemToTake = item;
-													
-													// nothing will have enchantment less than 0. If a zero-enchanted
-													// item is found, just take it
-													if (itemToTake.getEnchantLevel() == 0)
-													{
-														break;
-													}
-												}
-											}
-										}
-										
-										if (!player.destroyItem(ItemProcessType.FEE, itemToTake.getObjectId(), 1, player.getTarget(), true))
-										{
-											player.setMultiSell(null);
-											return;
-										}
+										player.setMultiSell(null);
+										return;
 									}
 								}
 							}
@@ -390,6 +394,18 @@ public class MultiSellChoose extends ClientPacket
 									product.setEnchantLevel(e.getEnchantLevel());
 									product.updateDatabase();
 								}
+								
+								if (list.getMaintainEnchantment() || (e.getEnchantLevel() > 0))
+								{
+									final int[] carried = productRunes.get(productIndex++);
+									for (int slot = 0; (product != null) && (slot < carried.length); slot++)
+									{
+										if (carried[slot] != 0)
+										{
+											product.setRune(slot, carried[slot]);
+										}
+									}
+								}
 							}
 						}
 						
@@ -419,6 +435,20 @@ public class MultiSellChoose extends ClientPacket
 							player.sendPacket(sm);
 						}
 					}
+				}
+				
+				for (int id : returned)
+				{
+					inv.addItem(ItemProcessType.REWARD, id, 1, player, player.getTarget());
+					final SystemMessage sm = new SystemMessage(SystemMessageId.YOU_HAVE_EARNED_S1);
+					sm.addItemName(id);
+					player.sendPacket(sm);
+				}
+				
+				if (runes.lost() > 0)
+				{
+					player.sendMessage(runes.lost() + " rune abilities could not be kept: no rune holds them.");
+					PacketLogger.warning("Character: " + player.getName() + " lost " + runes.lost() + " rune abilities no rune holds, multisell " + _listId + ":" + _entryId);
 				}
 				
 				player.sendItemList(false);

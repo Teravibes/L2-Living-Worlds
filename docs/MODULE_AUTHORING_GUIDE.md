@@ -426,11 +426,13 @@ dependency is an id only. Use plain ids for now; version predicates are a later 
     with no template uses its mirror's. Key: class id (enchant rows: skill id and level).
   - `ensoul`: runes, the Classic client's soul crystals in one weapon (stock has none). `<list>` files, any `.xml` name,
     with `<fee crystalType="NONE|D|C|B|A|S">` holding `<insert|replace|remove slot itemId count/>` lines (slot 1 and 2
-    normal, 3 special; `remove` may repeat per slot), `<option id name>` abilities (body as an augmentation option; own
+    normal, 3 special; `remove` may repeat per slot), `<option id name [group]>` abilities (body as an augmentation option; own
     id space), `<stone id slotType="1|2"><option id/></stone>` rune items and
     `<weapons normal="0-2" special="0-1" [free="true"]>71 72 73-76</weapons>`. Keys: grade, option id, rune item id,
-    weapon item id. A weapon in no row has no slot; a row naming an unknown item or option, or a bad count, is skipped.
-    Two abilities with the same `name` never go on one weapon. Open the windows with
+    weapon item id. A weapon in no row has no slot; a row naming an unknown item or option, or a bad count, is skipped, except
+    that a `weapons` row skips only its unknown item ids.
+    Two abilities with the same `group` (a number: the client's option type) never go on one weapon; where either has
+    no `group`, the `name` decides. A multisell exchange moves runes to the product's slots and gives the rest back. Open the windows with
     `P110EnsoulPackets.open(player)` / `openExtraction(player)`, or the NPC links `show_ensoul_window` and
     `show_extract_ensoul_window`. Classic client only.
   - Class master (stock village masters): the html resource is not wired, so a module cannot replace a stock master's

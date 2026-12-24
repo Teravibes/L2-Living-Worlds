@@ -168,8 +168,11 @@ public class Item extends WorldObject
 	
 	private final List<Options> _enchantOptions = new ArrayList<>();
 	
-	/** Rune ability ids of normal slot 1, normal slot 2 and the special slot, 0 for empty; {@code null} until read. */
-	private volatile int[] _runes;
+	/** An item made here has no rune rows. Never written to. */
+	private static final int[] NO_RUNES = new int[3];
+	
+	/** Rune ability ids of normal slot 1, normal slot 2 and the special slot, 0 for empty; {@code null} for a stored item until read. */
+	private volatile int[] _runes = NO_RUNES;
 	private final List<Options> _wornRunes = new ArrayList<>();
 	private Player _runeWearer;
 	
@@ -1125,7 +1128,13 @@ public class Item extends WorldObject
 		_runeWearer = null;
 	}
 	
-	/** Read on first use, so every path that makes an item has them; only weapons with slots ask the database. */
+	/** For an item brought back from storage: its runes are read on first use. */
+	public void restoreRunesOnUse()
+	{
+		_runes = null;
+	}
+	
+	/** Read on first use, once; only stored weapons with slots ask the database. */
 	private int[] runes()
 	{
 		int[] runes = _runes;
@@ -1161,7 +1170,7 @@ public class Item extends WorldObject
 	private void saveRunes(Connection con) throws SQLException
 	{
 		final int[] runes = _runes;
-		if (runes == null)
+		if ((runes == null) || (runes == NO_RUNES))
 		{
 			return;
 		}
@@ -1535,6 +1544,7 @@ public class Item extends WorldObject
 		// Setup life time for shadow weapons
 		inst._mana = manaLeft;
 		inst._time = time;
+		inst.restoreRunesOnUse();
 		
 		// load augmentation and elemental enchant
 		if (inst.isEquipable())

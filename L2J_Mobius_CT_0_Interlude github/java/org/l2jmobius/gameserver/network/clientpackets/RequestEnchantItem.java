@@ -30,6 +30,7 @@ import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.model.item.enchant.EnchantResultType;
 import org.l2jmobius.gameserver.model.item.enchant.EnchantScroll;
+import org.l2jmobius.gameserver.model.item.enchant.EnchantSupportItem;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.item.instance.Item;
 import org.l2jmobius.gameserver.model.skill.CommonSkill;
@@ -48,13 +49,12 @@ public class RequestEnchantItem extends ClientPacket
 	protected static final Logger LOGGER_ENCHANT = Logger.getLogger("enchant.items");
 	
 	private int _objectId;
-	// private int _supportId;
+	protected int _supportId; // support item object id; only the Classic confirm sets it (the Interlude client has no such slot)
 	
 	@Override
 	protected void readImpl()
 	{
 		_objectId = readInt();
-		// _supportId = readInt();
 	}
 	
 	@Override
@@ -111,8 +111,38 @@ public class RequestEnchantItem extends ClientPacket
 			return;
 		}
 		
-		// Attempting to destroy scroll.
-		final Item destroyedScrollItem = player.getInventory().destroyItem(ItemProcessType.FEE, scroll.getObjectId(), 1, player, item);
+		// Support item: checked again here, whatever the window showed. A refusal takes nothing.
+		final Item support = _supportId == 0 ? null : player.getInventory().getItemByObjectId(_supportId);
+		final EnchantSupportItem supportTemplate = EnchantItemData.getInstance().getSupportItem(support);
+		if ((_supportId != 0) && ((supportTemplate == null) || !supportTemplate.fits(scrollTemplate, item) || (scrollTemplate.getChance(player, item) < 0)))
+		{
+			player.setActiveEnchantItemId(Player.ID_NONE);
+			player.sendPacket(P110EnchantPackets.outcome(player,0,2,0,0,0));
+			player.sendPacket(SystemMessageId.INAPPROPRIATE_ENCHANT_CONDITIONS);
+			return;
+		}
+		
+		// Attempting to destroy scroll (and the support item: both or neither).
+		Item destroyedScrollItem = null;
+		Item destroyedSupportItem = null;
+		if (support == null)
+		{
+			destroyedScrollItem = player.getInventory().destroyItem(ItemProcessType.FEE, scroll.getObjectId(), 1, player, item);
+		}
+		else
+		{
+			synchronized (scroll)
+			{
+				synchronized (support) // destroyItem locks the item, so neither can go between the check and the taking
+				{
+					if ((scroll != support) && (player.getInventory().getItemByObjectId(scroll.getObjectId()) == scroll) && (scroll.getCount() > 0) && (player.getInventory().getItemByObjectId(_supportId) == support) && (support.getCount() > 0))
+					{
+						destroyedScrollItem = player.getInventory().destroyItem(ItemProcessType.FEE, scroll.getObjectId(), 1, player, item);
+						destroyedSupportItem = destroyedScrollItem == null ? null : player.getInventory().destroyItem(ItemProcessType.FEE, _supportId, 1, player, item);
+					}
+				}
+			}
+		}
 		if (destroyedScrollItem == null)
 		{
 			player.setActiveEnchantItemId(Player.ID_NONE);
@@ -131,6 +161,17 @@ public class RequestEnchantItem extends ClientPacket
 		{
 			iu.addRemovedItem(destroyedScrollItem);
 		}
+		if (destroyedSupportItem != null)
+		{
+			if (destroyedSupportItem.getCount() > 0)
+			{
+				iu.addModifiedItem(destroyedSupportItem);
+			}
+			else
+			{
+				iu.addRemovedItem(destroyedSupportItem);
+			}
+		}
 		
 		synchronized (item)
 		{
@@ -143,7 +184,7 @@ public class RequestEnchantItem extends ClientPacket
 				return;
 			}
 			
-			final EnchantResultType resultType = scrollTemplate.calculateSuccess(player, item);
+			final EnchantResultType resultType = scrollTemplate.calculateSuccess(player, item, supportTemplate);
 			switch (resultType)
 			{
 				case ERROR:
@@ -280,7 +321,7 @@ public class RequestEnchantItem extends ClientPacket
 							player.sendPacket(unequipUpdate);
 						}
 						
-						if (scrollTemplate.isBlessed())
+						if (scrollTemplate.isBlessed() || ((supportTemplate != null) && supportTemplate.isBlessed()))
 						{
 							// Blessed enchant: Clear enchant value.
 							player.sendPacket(SystemMessageId.FAILED_IN_BLESSED_ENCHANT_THE_ENCHANT_VALUE_OF_THE_ITEM_BECAME_0);

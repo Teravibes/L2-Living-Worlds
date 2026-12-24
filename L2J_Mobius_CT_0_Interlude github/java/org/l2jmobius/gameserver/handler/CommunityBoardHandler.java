@@ -23,6 +23,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.logging.Logger;
 
+import org.l2jmobius.gameserver.communitybbs.gm.GmPanel;
 import org.l2jmobius.gameserver.config.GeneralConfig;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.network.SystemMessageId;
@@ -319,7 +320,13 @@ public class CommunityBoardHandler implements IHandler<IParseBoardHandler, Strin
 	public static void separateAndSend(String html, Player player)
 	{
 		// Project hook (FPC-798): a page built with the board kit gets the Interlude client's buttons and width when that client looks.
-		HtmlUtil.sendCBHtml(player, (html == null) ? null : CommunityBoardButtons.filter(org.l2jmobius.gameserver.communitybbs.BoardKit.forPlayer(html, player).replace("%moduleTabs%", getInstance().buildExtraTabs())));
+		HtmlUtil.sendCBHtml(player, (html == null) ? null : CommunityBoardButtons.filter(fillNavigation(org.l2jmobius.gameserver.communitybbs.BoardKit.forPlayer(html, player), player)));
+	}
+	
+	/** The navigation column's marker: the module buttons, then the GM Panel's for a player who may open it. */
+	private static String fillNavigation(String html, Player player)
+	{
+		return html.contains("%moduleTabs%") ? html.replace("%moduleTabs%", getInstance().buildExtraTabs() + GmPanel.navigationButton(player)) : html;
 	}
 	
 	public static CommunityBoardHandler getInstance()

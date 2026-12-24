@@ -63,6 +63,11 @@ public final class BoardKit
 	private static final String SUB_ON = "L2UI_NewTex.Button.SubTabButton_Selected";
 	private static final String SUB_OFF = "L2UI_NewTex.Button.SubTabButton";
 	public static final int TAB_W = 120;
+	/** A page with a side column ({@link #side}): the column, and what is left for the content beside its line. */
+	public static final int SIDE_W = 150;
+	public static final int CONTENT_W = WIDTH - SIDE_W - 25;
+	/** 30 px pieces of the upright line beside the side column (80 characters of page each). */
+	private static final int SIDE_LINES = 8;
 	private static final int TAB_H = 26;
 	private static final int SUB_H = 22;
 	private static final int BTN_H = 25;
@@ -118,13 +123,87 @@ public final class BoardKit
 		gap(html, GAP_S);
 	}
 
+	/** {@link #title} with a Home button at the top left, which runs {@code home} (a bypass without "bypass "). */
+	public static void title(StringBuilder html, String name, String status, String home)
+	{
+		html.append("<table border=0 cellpadding=0 cellspacing=0 width=").append(WIDTH).append("><tr><td width=90 height=27>").append(button("Home", home, 76, Style.BROWN)).append("</td><td width=").append(WIDTH - 180).append(" align=center><font name=\"hs12\" color=\"").append(GOLD).append("\">").append(clean(name)).append("</font></td><td width=90>&nbsp;</td></tr></table>");
+		html.append("<table border=0 cellpadding=0 cellspacing=0 width=").append(WIDTH).append('>');
+		if ((status != null) && !status.isEmpty())
+		{
+			html.append("<tr><td align=center height=18><font color=\"").append(STATUS).append("\">").append(clean(status)).append("</font></td></tr>");
+		}
+		html.append("<tr><td align=center height=").append(GAP_M).append("><img src=\"").append(UNDERLINE).append("\" width=360 height=2></td></tr></table>");
+		gap(html, GAP_S);
+	}
+
+	/**
+	 * A page with a side column: one button per item ({ label, bypass }, the picked one drawn selected) down a {@link #SIDE_W}
+	 * column, under a thin line the {@code foot} cells, then an upright thin line and the content in a {@link #CONTENT_W} cell.
+	 * The column and the content are each one table deep, so a table in the content is the second level.
+	 */
+	public static void side(StringBuilder html, String[][] items, int picked, String[] foot, CharSequence content)
+	{
+		html.append("<table border=0 cellpadding=0 cellspacing=0 width=").append(WIDTH).append("><tr><td width=").append(SIDE_W).append(" valign=top><table border=0 cellpadding=0 cellspacing=0 width=").append(SIDE_W).append('>');
+		for (int i = 0; i < items.length; i++)
+		{
+			sideCell(html, (i == picked) ? textured(items[i][0], items[i][1], SIDE_W, TAB_H, TAB_ON) : button(items[i][0], items[i][1], SIDE_W, Style.BROWN));
+		}
+		sideCell(html, "<img src=\"" + SQUARE + "\" width=" + SIDE_W + " height=1>");
+		for (String cell : foot)
+		{
+			sideCell(html, cell);
+		}
+		html.append("<tr><td height=").append(GAP_S).append("></td></tr></table></td><td width=12>&nbsp;</td><td width=1 valign=top><table border=0 cellpadding=0 cellspacing=0 width=1>");
+		for (int i = 0; i < SIDE_LINES; i++)
+		{
+			html.append("<tr><td width=1 height=30><img src=\"").append(SQUARE).append("\" width=1 height=30></td></tr>");
+		}
+		html.append("<tr><td height=").append(GAP_S).append("></td></tr></table></td><td width=12>&nbsp;</td><td width=").append(CONTENT_W).append(" valign=top>").append(content).append("</td></tr><tr><td colspan=5 height=20></td></tr></table>");
+	}
+
+	private static void sideCell(StringBuilder html, String cell)
+	{
+		html.append("<tr><td width=").append(SIDE_W).append(" height=32>").append(cell).append("</td></tr>");
+	}
+
+	/**
+	 * A table {@code width} wide of ready-made cells. Every row after the first is {@code rowHeight} high (0: as high as its
+	 * content), and an empty row ends it because the client measures a table one row short.
+	 */
+	public static void table(StringBuilder html, int width, int[] widths, List<String[]> rows, int rowHeight)
+	{
+		html.append("<table border=0 cellpadding=3 cellspacing=0 width=").append(width).append('>');
+		for (int r = 0; r < rows.size(); r++)
+		{
+			final String[] cells = rows.get(r);
+			html.append("<tr>");
+			for (int i = 0; i < cells.length; i++)
+			{
+				html.append("<td width=").append(widths[i]);
+				if ((i == 0) && (r > 0) && (rowHeight > 0))
+				{
+					html.append(" height=").append(rowHeight);
+				}
+				html.append('>').append(cells[i]).append("</td>");
+			}
+			html.append("</tr>");
+		}
+		html.append("<tr><td colspan=").append(widths.length).append(" height=").append(GAP_M).append("></td></tr></table>");
+	}
+
 	/** A centred row of page tabs: each item = { label, bypass }. */
 	public static void tabs(StringBuilder html, String[][] items, int picked)
+	{
+		tabs(html, items, picked, TAB_W);
+	}
+
+	/** {@link #tabs} with narrower tabs, for a row inside a {@link #side} page. */
+	public static void tabs(StringBuilder html, String[][] items, int picked, int width)
 	{
 		html.append("<table border=0 cellspacing=4 cellpadding=0><tr>");
 		for (int i = 0; i < items.length; i++)
 		{
-			html.append("<td>").append(tab(items[i][0], items[i][1], i == picked)).append("</td>");
+			html.append("<td>").append(textured(items[i][0], items[i][1], width, TAB_H, (i == picked) ? TAB_ON : TAB_OFF)).append("</td>");
 		}
 		html.append("</tr></table>");
 		gap(html, GAP_M);
@@ -262,8 +341,13 @@ public final class BoardKit
 	/** @return a page tab, the open one drawn selected */
 	public static String tab(String label, String bypass, boolean open)
 	{
-		final String texture = open ? TAB_ON : TAB_OFF;
-		return "<button value=\"" + label + "\" action=\"bypass " + bypass + "\" width=" + TAB_W + " height=" + TAB_H + " back=\"" + texture + "\" fore=\"" + texture + "\">";
+		return textured(label, bypass, TAB_W, TAB_H, open ? TAB_ON : TAB_OFF);
+	}
+
+	/** A button whose fore and back are one texture (tabs). */
+	private static String textured(String label, String bypass, int width, int height, String texture)
+	{
+		return "<button value=\"" + label + "\" action=\"bypass " + bypass + "\" width=" + width + " height=" + height + " back=\"" + texture + "\" fore=\"" + texture + "\">";
 	}
 
 	/** @return text safe in a page: no markup, no quotes */

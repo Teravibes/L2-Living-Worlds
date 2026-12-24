@@ -12,16 +12,17 @@ New-Item -ItemType Directory -Path $classes -Force | Out-Null
 $jars = @(Get-ChildItem (Join-Path $project 'dist/libs') -Filter '*.jar' | Where-Object Name -NotLike '*sources*' | ForEach-Object FullName)
 $classpath = (@($classes, (Join-Path $BuildDirectory 'bin')) + $jars) -join ';'
 $sources = @(Get-ChildItem (Join-Path $PSScriptRoot 'protocol') -Filter '*.java' | ForEach-Object FullName)
-$sources += Join-Path $project 'dist/game/data/scripts/handlers/skill/effects/HealOverTime.java'
-$sources += Join-Path $project 'dist/game/data/scripts/handlers/items/EnchantScrolls.java'
 $sources += Join-Path $project 'dist/game/data/scripts/handlers/skill/effects/AttackTrait.java'
 $sources += Join-Path $project 'dist/game/data/scripts/handlers/skill/effects/DefenceTrait.java'
 $sources += Join-Path $project 'dist/game/data/scripts/handlers/skill/effects/DispelBySlot.java'
 $sources += Join-Path $project 'dist/game/data/scripts/handlers/skill/effects/KnockBack.java'
 $sources += Join-Path $project 'dist/game/data/scripts/handlers/skill/effects/Stun.java'
+$sources += Join-Path $project 'dist/game/data/scripts/handlers/skill/effects/HealOverTime.java'
+$sources += Join-Path $project 'dist/game/data/scripts/handlers/items/EnchantScrolls.java'
 & javac -proc:none -encoding UTF-8 -cp $classpath -d $classes @sources
 if ($LASTEXITCODE -ne 0) { throw 'Protocol tests did not compile' }
 $tests = @(
+    'org.l2jmobius.gameserver.network.protocol.classic110.P110KnockDownTest',
     'P110RaidStatusTest',
     'P110PetTest',
     'P110PartyMatchingTest',
@@ -59,7 +60,6 @@ $tests = @(
     'P110AutoShotsTest', 'P110BoardLayoutTest', 'P110CommunityBoardTest', 'P110NpcShopTest', 'P110TransactionInputTest', 'P110ActionCatalogTest', 'P110OfflineShopTest', 'P110InventoryLifecycleTest', 'P110StoreInputTest',
     'P110ClanHallTest', 'P110ClanTest', 'P110ClanInputTest', 'P110ClanWarehouseTest', 'P110FamilyStateTest', 'P110PartySpelledTest', 'P110CrestTest', 'P110WorldRequestsTest', 'P110CrystallizeTest',
     'P110TargetEffectsTest', 'P110EffectTest',
-    'org.l2jmobius.gameserver.network.protocol.classic110.P110KnockDownTest',
     'org.l2jmobius.gameserver.network.protocol.classic110.P110CombatRecipientTest',
     'org.l2jmobius.gameserver.network.protocol.classic110.P110ActorWireTest',
     'org.l2jmobius.gameserver.network.protocol.classic110.P110ActorTest',

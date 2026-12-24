@@ -67,6 +67,7 @@ import handlers.bypass.communityboard.ClanBoard;
 import handlers.bypass.communityboard.DropSearchBoard;
 import handlers.bypass.communityboard.FavoriteBoard;
 import handlers.bypass.communityboard.FriendsBoard;
+import handlers.bypass.communityboard.GmPanelBoard;
 import handlers.bypass.communityboard.HomeBoard;
 import handlers.bypass.communityboard.HomepageBoard;
 import handlers.bypass.communityboard.MailBoard;
@@ -465,6 +466,7 @@ public class MasterHandler
 			DropSearchBoard.class,
 			FavoriteBoard.class,
 			FriendsBoard.class,
+			GmPanelBoard.class,
 			HomeBoard.class,
 			HomepageBoard.class,
 			MailBoard.class,

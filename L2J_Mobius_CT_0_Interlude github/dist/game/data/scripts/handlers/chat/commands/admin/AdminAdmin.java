@@ -24,6 +24,8 @@ import java.util.StringTokenizer;
 import java.util.logging.Logger;
 
 import org.l2jmobius.commons.time.TimeUtil;
+import org.l2jmobius.gameserver.communitybbs.gm.GmPanel;
+import org.l2jmobius.gameserver.config.GeneralConfig;
 import org.l2jmobius.gameserver.config.RatesConfig;
 import org.l2jmobius.gameserver.data.xml.AdminData;
 import org.l2jmobius.gameserver.handler.IAdminCommandHandler;
@@ -71,7 +73,11 @@ public class AdminAdmin implements IAdminCommandHandler
 	{
 		if (command.startsWith("admin_admin"))
 		{
-			showMainPage(activeChar, command);
+			// //admin is the GM Panel on the Community Board; with the board off, and for //admin1 and up, the stock menu.
+			if (!command.trim().equals("admin_admin") || !GeneralConfig.ENABLE_COMMUNITY_BOARD || !GmPanel.open(activeChar))
+			{
+				showMainPage(activeChar, command);
+			}
 		}
 		else if (command.equals("admin_config_server"))
 		{

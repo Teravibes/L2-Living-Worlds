@@ -167,24 +167,18 @@ public final class BoardKit
 	}
 
 	/**
-	 * A table {@code width} wide of ready-made cells. Every row after the first is {@code rowHeight} high (0: as high as its
-	 * content), and an empty row ends it because the client measures a table one row short.
+	 * A table {@code width} wide of ready-made cells, one list per row. An empty row ends it because the client measures a
+	 * table one row short.
 	 */
-	public static void table(StringBuilder html, int width, int[] widths, List<String[]> rows, int rowHeight)
+	public static void table(StringBuilder html, int width, int[] widths, List<String[]> rows)
 	{
 		html.append("<table border=0 cellpadding=3 cellspacing=0 width=").append(width).append('>');
-		for (int r = 0; r < rows.size(); r++)
+		for (String[] cells : rows)
 		{
-			final String[] cells = rows.get(r);
 			html.append("<tr>");
 			for (int i = 0; i < cells.length; i++)
 			{
-				html.append("<td width=").append(widths[i]);
-				if ((i == 0) && (r > 0) && (rowHeight > 0))
-				{
-					html.append(" height=").append(rowHeight);
-				}
-				html.append('>').append(cells[i]).append("</td>");
+				html.append("<td width=").append(widths[i]).append('>').append(cells[i]).append("</td>");
 			}
 			html.append("</tr>");
 		}

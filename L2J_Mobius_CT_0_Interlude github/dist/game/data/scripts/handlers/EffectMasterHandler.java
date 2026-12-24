@@ -37,6 +37,7 @@ public class EffectMasterHandler
 	
 	private static final Class<?>[] EFFECTS =
 	{
+		AbsorbDamage.class,
 		AddHate.class,
 		ApplySkillEffects.class,
 		AttackTrait.class,

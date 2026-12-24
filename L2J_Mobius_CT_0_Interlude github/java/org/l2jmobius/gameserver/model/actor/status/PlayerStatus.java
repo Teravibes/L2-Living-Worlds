@@ -34,6 +34,7 @@ import org.l2jmobius.gameserver.model.actor.enums.player.PrivateStoreType;
 import org.l2jmobius.gameserver.model.actor.holders.player.Duel;
 import org.l2jmobius.gameserver.model.actor.stat.PlayerStat;
 import org.l2jmobius.gameserver.model.script.QuestState;
+import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.skill.enums.SkillFinishType;
 import org.l2jmobius.gameserver.model.stats.Formulas;
 import org.l2jmobius.gameserver.model.stats.Stat;
@@ -48,6 +49,9 @@ import org.l2jmobius.gameserver.fermata.combatmeter.HealthCapture;
 public class PlayerStatus extends PlayableStatus
 {
 	private double _currentCp = 0; // Current CP of the Player
+	/** Jewel shield (AbsorbDamage): the damage it still takes, and the skill that put it up. */
+	private double _shield;
+	private volatile Skill _shieldSkill;
 	
 	public PlayerStatus(Player player)
 	{
@@ -58,6 +62,44 @@ public class PlayerStatus extends PlayableStatus
 	public void reduceCp(int value)
 	{
 		setCurrentCp(_currentCp > value ? _currentCp - value : 0);
+	}
+	
+	/** Puts up the shield of an AbsorbDamage effect; there is one, the last cast wins. */
+	public synchronized void startShield(Skill skill, double damage)
+	{
+		_shieldSkill = skill;
+		_shield = damage;
+	}
+	
+	/** Takes down the shield, if it still is this skill's. */
+	public synchronized void endShield(Skill skill)
+	{
+		if (_shieldSkill == skill)
+		{
+			_shieldSkill = null;
+			_shield = 0;
+		}
+	}
+	
+	/** @return what of the damage gets through the shield; a used up shield ends its effect */
+	private double absorb(double damage)
+	{
+		final Skill used;
+		final double through;
+		synchronized (this)
+		{
+			through = Math.max(0, damage - _shield);
+			_shield -= damage - through;
+			used = _shield > 0 ? null : _shieldSkill;
+		}
+		
+		if (used != null)
+		{
+			endShield(used);
+			getActiveChar().stopSkillEffects(SkillFinishType.REMOVED, used.getId());
+		}
+		
+		return through;
 	}
 	
 	@Override
@@ -115,6 +157,12 @@ public class PlayerStatus extends PlayableStatus
 		}
 		
 		double amount = value;
+		// The jewel shield takes hits before CP and HP, not damage over time or a skill's own HP cost.
+		if ((_shieldSkill != null) && !isDOT && !isHPConsumption)
+		{
+			amount = absorb(amount);
+		}
+		
 		if (!isHPConsumption && ModuleDamage.intercepting())
 		{
 			// Living World: modules see the hit before CP/HP change and before death is decided; CP only soaks hits from players.

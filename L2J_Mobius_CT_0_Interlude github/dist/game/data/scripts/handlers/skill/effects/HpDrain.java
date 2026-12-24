@@ -16,6 +16,7 @@
  */
 package handlers.skill.effects;
 
+import org.l2jmobius.commons.util.Rnd;
 import org.l2jmobius.gameserver.model.StatSet;
 import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.conditions.Condition;
@@ -25,6 +26,7 @@ import org.l2jmobius.gameserver.model.item.enums.ShotType;
 import org.l2jmobius.gameserver.model.skill.AbnormalType;
 import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.stats.Formulas;
+import org.l2jmobius.gameserver.model.stats.Stat;
 import org.l2jmobius.gameserver.modules.ModuleDamage;
 
 /**
@@ -96,13 +98,22 @@ public class HpDrain extends AbstractEffect
 				effected.breakCast();
 			}
 			
-			effector.sendDamageMessage(effected, damage, mcrit, false, false);
-			if (ModuleDamage.outcomeActive())
+			// Shield Deflect Magic: Reflect all damage on caster (rolled only when the target has the stat).
+			if (skill.isMagic() && Formulas.hasStat(effected, Stat.VENGEANCE_SKILL_MAGIC_DAMAGE) && (effected.getStat().calcStat(Stat.VENGEANCE_SKILL_MAGIC_DAMAGE, 0, effected, skill) > Rnd.get(100)))
 			{
-				ModuleDamage.outcome(effector, effected, skill, false, false, mcrit, shld);
+				effector.reduceCurrentHp(damage, effected, skill);
+				effector.notifyDamageReceived(damage, effected, skill, mcrit, false);
 			}
-			effected.reduceCurrentHp(damage, effector, skill);
-			effected.notifyDamageReceived(damage, effector, skill, mcrit, false);
+			else
+			{
+				effector.sendDamageMessage(effected, damage, mcrit, false, false);
+				if (ModuleDamage.outcomeActive())
+				{
+					ModuleDamage.outcome(effector, effected, skill, false, false, mcrit, shld);
+				}
+				effected.reduceCurrentHp(damage, effector, skill);
+				effected.notifyDamageReceived(damage, effector, skill, mcrit, false);
+			}
 		}
 	}
 }

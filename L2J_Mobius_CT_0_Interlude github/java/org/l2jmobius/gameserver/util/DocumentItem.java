@@ -197,8 +197,8 @@ public class DocumentItem extends DocumentBase implements IXmlReader
 							case CRITICAL_RATE:
 							case MAGIC_ATTACK:
 							{
-								// A weapon sets these; armor and jewels add to what the weapon (or the bare hands) gives.
-								_currentItem.item.attach(new FuncTemplate(null, null, _currentItem.item.isWeapon() ? "set" : "add", _currentItem.item.isWeapon() ? 0 : -1, type, value));
+								// A weapon sets these; armor and jewels add to what the weapon (or the bare hands) gives: order 1, after that set and before buffs.
+								_currentItem.item.attach(new FuncTemplate(null, null, _currentItem.item.isWeapon() ? "set" : "add", _currentItem.item.isWeapon() ? 0 : 1, type, value));
 								break;
 							}
 							case SHIELD_DEFENCE:
@@ -236,8 +236,8 @@ public class DocumentItem extends DocumentBase implements IXmlReader
 							}
 							default:
 							{
-								// Every other stat adds, as the list above does.
-								_currentItem.item.attach(new FuncTemplate(null, null, "add", -1, type, value));
+								// Every other stat adds, at the same order.
+								_currentItem.item.attach(new FuncTemplate(null, null, "add", 1, type, value));
 								break;
 							}
 						}

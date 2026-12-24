@@ -21,6 +21,8 @@
 package org.l2jmobius.gameserver.model.stats;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
 
@@ -58,6 +60,7 @@ import org.l2jmobius.gameserver.model.siege.Siege;
 import org.l2jmobius.gameserver.model.siege.SiegeClan;
 import org.l2jmobius.gameserver.model.skill.BuffInfo;
 import org.l2jmobius.gameserver.model.skill.Skill;
+import org.l2jmobius.gameserver.model.stats.functions.AbstractFunction;
 import org.l2jmobius.gameserver.model.stats.functions.formulas.FuncArmorSet;
 import org.l2jmobius.gameserver.model.stats.functions.formulas.FuncAtkAccuracy;
 import org.l2jmobius.gameserver.model.stats.functions.formulas.FuncAtkCritical;
@@ -548,6 +551,169 @@ public class Formulas
 		return (cut > 0) ? Math.max(1, damage - cut) : damage;
 	}
 	
+	/** @return true when anything sets this stat on the creature, so a creature without it gets no new roll and no rounding */
+	public static boolean hasStat(Creature creature, Stat stat)
+	{
+		final Calculator calculator = creature.getCalculators()[stat.ordinal()];
+		return (calculator != null) && (calculator.size() > 0);
+	}
+	
+	/** @return the skill power with the attacker's {@link Stat#SKILL_POWER_ADD} */
+	public static double skillPower(Creature attacker, Creature target, Skill skill, double power)
+	{
+		return power + attacker.calcStat(Stat.SKILL_POWER_ADD, 0, target, skill);
+	}
+	
+	/** @return the factor on the damage of a hit charged with a soulshot or spiritshot */
+	public static double shotsBonus(Creature attacker)
+	{
+		return Math.max(0, attacker.calcStat(Stat.SHOTS_BONUS, 1, null, null));
+	}
+	
+	/** @return a physical skill critical's damage with the attacker's {@link Stat#PHYSICAL_SKILL_CRIT_DMG}: upstream's 1 + stat in place of the 2 of an unmodified critical */
+	public static double physicalSkillCrit(Creature attacker, Creature target, Skill skill, double damage)
+	{
+		return damage * ((1 + attacker.calcStat(Stat.PHYSICAL_SKILL_CRIT_DMG, 1, target, skill)) / 2);
+	}
+	
+	/** @return the flat damage a magic critical adds (upstream calcCritDamageAdd) */
+	public static double magicCritAdd(Creature attacker, Creature target, Skill skill)
+	{
+		return Math.max(0, attacker.calcStat(Stat.MAGIC_CRIT_DMG_ADD, 0, target, skill) + target.calcStat(Stat.DEFENCE_MAGIC_CRITICAL_DAMAGE_ADD, 0, attacker, skill));
+	}
+	
+	/**
+	 * Upstream's skills are resisted as "physical" or "magic"; ours name the base stat that resists them, so STR, DEX and CON count as physical
+	 * and INT, WIT and MEN as magic.
+	 * @return the percent points off a land rate from the target's abnormal resistance
+	 */
+	private static double abnormalResist(Creature target, Skill skill)
+	{
+		switch (skill.getBasicProperty())
+		{
+			case STR:
+			case DEX:
+			case CON:
+			{
+				return target.calcStat(Stat.ABNORMAL_RESIST_PHYSICAL, 0, null, skill);
+			}
+			case INT:
+			case WIT:
+			case MEN:
+			{
+				return target.calcStat(Stat.ABNORMAL_RESIST_MAGICAL, 0, null, skill);
+			}
+			default:
+			{
+				return 0;
+			}
+		}
+	}
+	
+	/**
+	 * The failure multiplier magic evasion earns in a fight between players (upstream calcMagicSuccess's steps).
+	 * @param difference the caster's accMagic minus the target's mEvas
+	 * @return upstream's failure chance in percent before resists, or 0 when the difference reaches no step
+	 */
+	public static int magicEvasionFail(double difference)
+	{
+		return difference > -20 ? 0 : difference > -25 ? 30 : difference > -30 ? 60 : difference > -35 ? 90 : 100;
+	}
+	
+	/**
+	 * The share of damage drained this hit. absorbDam given together with an absorbDamChance (same item, skill or effect block) drains only on
+	 * that chance, several of them on their chances' average weighted by amount (upstream VampiricChanceFinalizer). Other absorbDam always drains.
+	 * @param attacker the creature draining
+	 * @param total the whole absorbDam percent
+	 * @return the percent to drain
+	 */
+	public static double drainPercent(Creature attacker, double total)
+	{
+		if (!hasStat(attacker, Stat.ABSORB_DAMAGE_CHANCE) || !hasStat(attacker, Stat.ABSORB_DAMAGE_PERCENT))
+		{
+			return total;
+		}
+		
+		final AbstractFunction[] chances = attacker.getCalculators()[Stat.ABSORB_DAMAGE_CHANCE.ordinal()].getFunctions();
+		final Set<Object> owners = Collections.newSetFromMap(new IdentityHashMap<>());
+		double chanced = 0;
+		double weighted = 0;
+		for (AbstractFunction function : chances)
+		{
+			final Object owner = function.getFuncOwner();
+			if (!owners.add(owner))
+			{
+				continue;
+			}
+			
+			double chance = 0;
+			int count = 0;
+			for (AbstractFunction other : chances)
+			{
+				if (other.getFuncOwner() == owner)
+				{
+					chance += other.calc(attacker, null, null, 0);
+					count++;
+				}
+			}
+			
+			double amount = 0;
+			for (AbstractFunction other : attacker.getCalculators()[Stat.ABSORB_DAMAGE_PERCENT.ordinal()].getFunctions())
+			{
+				if (other.getFuncOwner() == owner)
+				{
+					amount += other.calc(attacker, null, null, 0);
+				}
+			}
+			
+			chanced += amount;
+			weighted += amount * (chance / count);
+		}
+		
+		if (chanced <= 0)
+		{
+			return total;
+		}
+		
+		return Rnd.get(100) < (weighted / chanced) ? total : Math.max(0, total - chanced);
+	}
+	
+	/**
+	 * Damage taken after the hit's own formula: pvpDamageTaken for anything a player or summon deals, and pveDamageTaken for a monster's damage
+	 * over time (its direct hits take it in the damage formulas).
+	 * @param target the creature taking the damage
+	 * @param attacker the creature dealing it
+	 * @param amount the damage
+	 * @param isDOT damage over time
+	 * @param skill the skill, if any
+	 * @return the damage taken
+	 */
+	public static double damageTaken(Creature target, Creature attacker, double amount, boolean isDOT, Skill skill)
+	{
+		if ((attacker == null) || (attacker == target) || (amount <= 0))
+		{
+			return amount;
+		}
+		
+		final double factor;
+		if (attacker.isPlayable() && hasStat(target, Stat.PVP_DAMAGE_TAKEN))
+		{
+			factor = Math.max(0.2, target.calcStat(Stat.PVP_DAMAGE_TAKEN, 1, attacker, skill));
+		}
+		else if (isDOT && attacker.isAttackable() && target.isPlayable() && hasStat(target, Stat.PVE_DAMAGE_TAKEN))
+		{
+			factor = Math.max(0.1, target.calcStat(Stat.PVE_DAMAGE_TAKEN, 1, attacker, skill));
+		}
+		else
+		{
+			return amount;
+		}
+		
+		final double taken = amount * factor;
+		// A tick that was not going to kill (most damage over time may not) does not start killing because it was raised.
+		return isDOT && (amount < target.getCurrentHp()) ? Math.min(taken, Math.max(amount, target.getCurrentHp() - 1)) : taken;
+	}
+	
 	public static double calcBlowDamage(Creature attacker, Creature target, Skill skill, byte shld, boolean ss)
 	{
 		double defence = target.getPDef(attacker);
@@ -567,7 +733,7 @@ public class Formulas
 		
 		final boolean isPvP = attacker.isPlayable() && target.isPlayable();
 		final boolean isPvE = attacker.isPlayable() && target.isAttackable();
-		final double power = skill.getPower(isPvP, isPvE);
+		final double power = skillPower(attacker, target, skill, skill.getPower(isPvP, isPvE));
 		double damage = 0;
 		final double proximityBonus = attacker.isBehind(target) ? 1.2 : attacker.isInFrontOf(target) ? 1 : 1.1; // Behind: +20% - Side: +10% (TODO: values are unconfirmed, possibly custom, remove or update when confirmed);
 		final double ssboost = ss ? 1.458 : 1;
@@ -618,6 +784,10 @@ public class Formulas
 		damage *= generalTraitMod;
 		damage *= attributeMod;
 		damage *= weaponMod;
+		if (ss)
+		{
+			damage *= shotsBonus(attacker);
+		}
 		
 		return flatReduce(target, Math.max(damage, 1));
 	}
@@ -663,7 +833,7 @@ public class Formulas
 		}
 		
 		// Initial damage
-		final double baseMod = ((77 * (skill.getPower(isPvP, isPvE) + attacker.getPAtk(target))) / defence) * ssboost;
+		final double baseMod = ((77 * (skillPower(attacker, target, skill, skill.getPower(isPvP, isPvE)) + attacker.getPAtk(target))) / defence) * ssboost;
 		
 		// Critical
 		final double criticalMod = (attacker.calcStat(Stat.CRITICAL_DAMAGE, 1, target, skill));
@@ -683,6 +853,10 @@ public class Formulas
 		damage *= generalTraitMod;
 		damage *= attributeMod;
 		damage *= weaponMod;
+		if (ss)
+		{
+			damage *= shotsBonus(attacker);
+		}
 		
 		return flatReduce(target, Math.max(damage, 1));
 	}
@@ -741,11 +915,11 @@ public class Formulas
 		}
 		else if (soulshotDoublesSkillPower(skill))
 		{
-			damage = (damage + skill.getPower(attacker, target, isPvP, isPvE)) * ssBoost;
+			damage = (damage + skillPower(attacker, target, skill, skill.getPower(attacker, target, isPvP, isPvE))) * ssBoost;
 		}
 		else
 		{
-			damage = (damage * ssBoost) + skill.getPower(attacker, target, isPvP, isPvE);
+			damage = (damage * ssBoost) + skillPower(attacker, target, skill, skill.getPower(attacker, target, isPvP, isPvE));
 		}
 		if (crit)
 		{
@@ -775,11 +949,17 @@ public class Formulas
 				{
 					damage *= ClassBalanceConfig.PVE_PHYSICAL_SKILL_CRITICAL_DAMAGE_MULTIPLIERS[attacker.asPlayer().getPlayerClass().getId()];
 				}
+				damage = physicalSkillCrit(attacker, target, skill, damage);
 			}
 		}
 		else
 		{
 			damage = (76 * damage * proximityBonus) / defence;
+		}
+		
+		if (ss)
+		{
+			damage *= shotsBonus(attacker);
 		}
 		
 		damage *= calcAttackTraitBonus(attacker, target);
@@ -862,6 +1042,11 @@ public class Formulas
 			}
 		}
 		
+		if (crit && (skill != null) && (damage > 0))
+		{
+			damage += attacker.calcStat(Stat.PHYSICAL_SKILL_CRIT_DMG_ADD, 0, target, skill);
+		}
+		
 		if (attacker.isAttackable() && target.isPlayable())
 		{
 			damage *= Math.max(0.1, target.calcStat(Stat.PVE_DAMAGE_TAKEN, 1, attacker, skill)); // Living World: damage taken from monsters, which can depend on the monster (never below 10%)
@@ -909,7 +1094,12 @@ public class Formulas
 		mAtk *= bss ? 4 : sps ? 2 : 1;
 		
 		// MDAM Formula.
-		double damage = ((91 * Math.sqrt(mAtk)) / mDef) * skill.getPower(attacker, target, isPvP, isPvE);
+		double damage = ((91 * Math.sqrt(mAtk)) / mDef) * skillPower(attacker, target, skill, skill.getPower(attacker, target, isPvP, isPvE));
+		if (sps || bss)
+		{
+			damage *= shotsBonus(attacker);
+		}
+		double critAdd = 0;
 		
 		// Failure calculation
 		if (PlayerConfig.ALT_GAME_MAGICFAILURES && !calcMagicSuccess(attacker, target, skill))
@@ -961,6 +1151,7 @@ public class Formulas
 			{
 				damage *= target.isPlayable() ? ClassBalanceConfig.PVP_MAGICAL_SKILL_CRITICAL_DAMAGE_MULTIPLIERS[attacker.asPlayer().getPlayerClass().getId()] : ClassBalanceConfig.PVE_MAGICAL_SKILL_CRITICAL_DAMAGE_MULTIPLIERS[attacker.asPlayer().getPlayerClass().getId()];
 			}
+			critAdd = magicCritAdd(attacker, target, skill);
 		}
 		
 		// Weapon random damage.
@@ -999,6 +1190,7 @@ public class Formulas
 			}
 		}
 		
+		damage += critAdd;
 		if (attacker.isAttackable() && target.isPlayable())
 		{
 			damage *= Math.max(0.1, target.calcStat(Stat.PVE_DAMAGE_TAKEN, 1, attacker, skill)); // Living World: damage taken from monsters, which can depend on the monster (never below 10%)
@@ -1115,6 +1307,12 @@ public class Formulas
 		else
 		{
 			rate = attacker.getStat().calcStat(Stat.CRITICAL_RATE_POS, attacker.getStat().getCriticalHit(target, null), target, skill);
+		}
+		
+		if ((skill != null) && !skill.isMagic() && hasStat(attacker, Stat.PHYSICAL_SKILL_CRITICAL_RATE))
+		{
+			// The rate is out of 1000; the stat works in percent points.
+			rate = 10 * attacker.calcStat(Stat.PHYSICAL_SKILL_CRITICAL_RATE, rate / 10, target, skill);
 		}
 		
 		final boolean isPvP = attacker.isPlayable() && target.isPlayable();
@@ -1465,7 +1663,7 @@ public class Formulas
 			}
 		}
 		
-		final double baseMod = ((((((magicLevel - target.getLevel()) + 3) * skill.getLvlBonusRate()) + activateRate) + 30.0) - targetBaseStat);
+		final double baseMod = ((((((magicLevel - target.getLevel()) + 3) * skill.getLvlBonusRate()) + activateRate) + 30.0) - targetBaseStat) - abnormalResist(target, skill);
 		final double elementMod = calcAttributeBonus(attacker, target, skill);
 		final double traitMod = calcGeneralTraitBonus(attacker, target, skill.getTraitType(), false);
 		// Vulnerability is a percent of the normal land rate (100): "sub 30" gives 70%, "mul 0.9" (Prophecies, Chant of Victory) gives 90%.
@@ -1520,7 +1718,7 @@ public class Formulas
 		}
 		
 		// Calculate BaseRate.
-		final double baseRate = activateRate > 0 ? activateRate : skill.getPower();
+		final double baseRate = (activateRate > 0 ? activateRate : skill.getPower()) - abnormalResist(target, skill);
 		final double statMod = skill.getBasicProperty().calcBonus(target);
 		double rate = (baseRate / statMod);
 		
@@ -1555,7 +1753,16 @@ public class Formulas
 		
 		// general magic resist
 		final double resModifier = target.calcStat(Stat.MAGIC_SUCCESS_RES, 1, null, skill);
-		final int rate = 100 - Math.round((float) (lvlModifier * resModifier));
+		double fail = lvlModifier * resModifier;
+		
+		// Magic accuracy and evasion, between players only (as upstream): a monster's or a monster-bound spell never looks at them.
+		if (!attacker.isAttackable() && !target.isAttackable() && hasStat(target, Stat.MAGIC_EVASION_RATE))
+		{
+			final int evaded = magicEvasionFail(attacker.calcStat(Stat.ACCURACY_MAGIC, 0, target, skill) - target.calcStat(Stat.MAGIC_EVASION_RATE, 0, attacker, skill));
+			fail = Math.max(fail, evaded * resModifier);
+		}
+		
+		final int rate = 100 - Math.round((float) fail);
 		
 		return (Rnd.get(100) < rate);
 	}
@@ -1584,6 +1791,10 @@ public class Formulas
 		
 		// Bonus Spiritshot
 		mAtk *= bss ? 4 : sps ? 2 : 1;
+		if (sps || bss)
+		{
+			mAtk *= shotsBonus(attacker);
+		}
 		
 		double damage = (Math.sqrt(mAtk) * skill.getPower(attacker, target, isPvP, isPvE) * (mp / 97)) / mDef;
 		damage *= calcGeneralTraitBonus(attacker, target, skill.getTraitType(), false);
@@ -1988,7 +2199,7 @@ public class Formulas
 	 */
 	public static boolean calcProbability(double baseChance, Creature attacker, Creature target, Skill skill)
 	{
-		return Rnd.get(100) < ((((((skill.getMagicLevel() + baseChance) - target.getLevel()) + 30) - target.getINT()) * calcAttributeBonus(attacker, target, skill)) * calcGeneralTraitBonus(attacker, target, skill.getTraitType(), false));
+		return Rnd.get(100) < ((((((skill.getMagicLevel() + baseChance) - target.getLevel()) + 30) - target.getINT() - abnormalResist(target, skill)) * calcAttributeBonus(attacker, target, skill)) * calcGeneralTraitBonus(attacker, target, skill.getTraitType(), false));
 	}
 	
 	/**

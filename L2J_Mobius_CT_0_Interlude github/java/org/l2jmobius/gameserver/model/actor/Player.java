@@ -852,9 +852,6 @@ public class Player extends Playable
 	
 	private long _notMoveUntil = 0;
 	
-	/** Map containing all custom skills of this player. */
-	private Map<Integer, Skill> _customSkills = null;
-	
 	private volatile int _actionMask;
 	
 	private Map<Stat, Double> _servitorShare;
@@ -8279,13 +8276,6 @@ public class Player extends Playable
 		return _isIn7sDungeon;
 	}
 	
-	@Override
-	public Skill addSkill(Skill newSkill)
-	{
-		addCustomSkill(newSkill);
-		return super.addSkill(newSkill);
-	}
-	
 	/**
 	 * Add a skill to the Player _skills and its Func objects to the calculator set of the Player and save update in the character_skills table of the database. <b><u>Concept</u>:</b> All skills own by a Player are identified in <b>_skills</b> <b><u> Actions</u>:</b>
 	 * <li>Replace oldSkill by newSkill or Add the newSkill</li>
@@ -8312,13 +8302,11 @@ public class Player extends Playable
 	@Override
 	public Skill removeSkill(Skill skill, boolean store)
 	{
-		removeCustomSkill(skill);
 		return store ? removeSkill(skill) : super.removeSkill(skill, true);
 	}
 	
 	public Skill removeSkill(Skill skill, boolean store, boolean cancelEffect)
 	{
-		removeCustomSkill(skill);
 		return store ? removeSkill(skill) : super.removeSkill(skill, cancelEffect);
 	}
 	
@@ -8332,8 +8320,6 @@ public class Player extends Playable
 	 */
 	public Skill removeSkill(Skill skill)
 	{
-		removeCustomSkill(skill);
-		
 		// Remove a skill from the Creature and its Func objects from calculator set of the Creature
 		final Skill oldSkill = super.removeSkill(skill, true);
 		if (oldSkill != null)
@@ -8362,7 +8348,7 @@ public class Player extends Playable
 		{
 			for (Shortcut sc : _shortcuts.getAllShortcuts())
 			{
-				if ((sc != null) && (sc.getId() == skill.getId()) && (sc.getType() == ShortcutType.SKILL) && ((skill.getId() < 3080) || (skill.getId() > 3259)))
+				if ((sc != null) && ((sc.getId() == skill.getId()) || ((sc.getId() == skill.getDisplayId()) && (getShownSkill(sc.getId()) == null))) && (sc.getType() == ShortcutType.SKILL) && ((skill.getId() < 3080) || (skill.getId() > 3259)))
 				{
 					deleteShortcut(sc.getSlot(), sc.getPage());
 				}
@@ -11916,6 +11902,8 @@ public class Player extends Playable
 			return; // event teammates cannot hurt each other, however the hit got through
 		}
 		
+		value = Formulas.damageTaken(this, attacker, value, isDOT, skill);
+		
 		// Living World: preserve native CP, shields, transfer and rejection rules before notifying modules.
 		try (ModuleDamage.Scope ignored = ModuleDamage.captureDamage(attacker, this, skill, isDOT);
 			var classicText = org.l2jmobius.gameserver.network.protocol.classic110.P110CombatText.enter(getObjectId(), attacker == null ? 0 : attacker.getObjectId(), isDOT))
@@ -14539,43 +14527,31 @@ public class Player extends Playable
 	}
 	
 	/**
-	 * @param skillId the display skill Id
-	 * @return the custom skill
+	 * @param skillId a skill id as the client sends it
+	 * @return the known skill of that id or, for an id the player does not have, the one known skill shown under it
 	 */
-	public Skill getCustomSkill(int skillId)
+	public Skill getShownSkill(int skillId)
 	{
-		return (_customSkills != null) ? _customSkills.get(skillId) : null;
+		final Skill skill = getKnownSkill(skillId);
+		return skill != null ? skill : onlyShownAs(getAllSkills(), skillId);
 	}
 	
-	/**
-	 * Add a skill level to the custom skills map.
-	 * @param skill the skill to add
-	 */
-	private void addCustomSkill(Skill skill)
+	/** @return the one skill of these whose displayId is {@code shownId}, or {@code null} when none or several are */
+	public static Skill onlyShownAs(Collection<Skill> skills, int shownId)
 	{
-		if ((skill == null) || (skill.getDisplayId() == skill.getId()))
+		Skill found = null;
+		for (Skill skill : skills)
 		{
-			return;
+			if (skill.getDisplayId() == shownId)
+			{
+				if (found != null)
+				{
+					return null;
+				}
+				found = skill;
+			}
 		}
-		
-		if (_customSkills == null)
-		{
-			_customSkills = new ConcurrentHashMap<>();
-		}
-		
-		_customSkills.put(skill.getDisplayId(), skill);
-	}
-	
-	/**
-	 * Remove a skill level from the custom skill map.
-	 * @param skill the skill to remove
-	 */
-	private void removeCustomSkill(Skill skill)
-	{
-		if ((skill != null) && (_customSkills != null) && (skill.getDisplayId() != skill.getId()))
-		{
-			_customSkills.remove(skill.getDisplayId());
-		}
+		return found;
 	}
 	
 	/**

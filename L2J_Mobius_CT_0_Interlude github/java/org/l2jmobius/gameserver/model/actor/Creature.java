@@ -5305,7 +5305,7 @@ public abstract class Creature extends WorldObject
 				if (!target.isRaid() || (asPlayer() == null) || (asPlayer().getLevel() <= (target.getLevel() + 8)))
 				{
 					// Reduce HP of the target and calculate reflection damage to reduce HP of attacker if necessary
-					final double reflectPercent = target.getStat().calcStat(Stat.REFLECT_DAMAGE_PERCENT, 0, null, null);
+					final double reflectPercent = target.getStat().calcStat(Stat.REFLECT_DAMAGE_PERCENT, 0, null, null) - _stat.calcStat(Stat.REFLECT_DAMAGE_PERCENT_DEFENSE, 0, null, null);
 					if (reflectPercent > 0)
 					{
 						reflectedDamage = (int) ((reflectPercent / 100.) * damage);
@@ -5335,11 +5335,11 @@ public abstract class Creature extends WorldObject
 			if (!isBow) // Do not absorb if weapon is of type bow
 			{
 				// Absorb HP from the damage inflicted
-				double absorbPercent = _stat.calcStat(Stat.ABSORB_DAMAGE_PERCENT, 0, null, null);
+				double absorbPercent = Formulas.drainPercent(this, _stat.calcStat(Stat.ABSORB_DAMAGE_PERCENT, 0, null, null));
 				if (absorbPercent > 0)
 				{
 					final int maxCanAbsorb = (int) (_stat.getMaxRecoverableHp() - _status.getCurrentHp());
-					int absorbDamage = (int) ((absorbPercent / 100.) * damage);
+					int absorbDamage = (int) ((absorbPercent / 100.) * damage * Math.max(0, target.getStat().calcStat(Stat.ABSORB_DAMAGE_DEFENCE, 1, null, null)));
 					if (absorbDamage > maxCanAbsorb)
 					{
 						absorbDamage = maxCanAbsorb; // Can't absord more than max hp
@@ -6722,6 +6722,8 @@ public abstract class Creature extends WorldObject
 		{
 			amount = 0;
 		}
+		
+		amount = Formulas.damageTaken(this, attacker, amount, isDOT, skill);
 		
 		// Living World: measure committed HP/CP changes; native status handling still owns all damage rules.
 		try (ModuleDamage.Scope ignored = ModuleDamage.captureDamage(attacker, this, skill, isDOT);

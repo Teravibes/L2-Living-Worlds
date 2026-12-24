@@ -44,6 +44,7 @@ $tests = @(
     'P110GmMenuTest',
     'P110Nov30Test',
     'P110RaidPaginationTest',
+    'P110CombatStatsTest',
     'P110MacroLifecycleTest',
     'P110SocialMacroTest',
     'P110PotionLifecycleTest',

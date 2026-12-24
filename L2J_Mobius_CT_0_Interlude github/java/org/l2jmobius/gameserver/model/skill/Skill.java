@@ -85,6 +85,8 @@ public class Skill
 	private final int _magic;
 	private final TraitType _traitType;
 	private final boolean _staticReuse;
+	/** Lands on an invulnerable target, to take the invulnerability off. */
+	private final boolean _ignoreInvul;
 	/** MP consumption. */
 	private final int _mpConsume;
 	/** Initial MP consumption. */
@@ -221,6 +223,7 @@ public class Skill
 		_magic = set.getInt("isMagic", 0);
 		_traitType = set.getEnum("trait", TraitType.class, TraitType.NONE);
 		_staticReuse = set.getBoolean("staticReuse", false);
+		_ignoreInvul = set.getBoolean("ignoreInvul", false);
 		_mpConsume = set.getInt("mpConsume", 0);
 		_mpInitialConsume = set.getInt("mpInitialConsume", 0);
 		_mpPerChanneling = set.getInt("mpPerChanneling", _mpConsume);
@@ -1383,7 +1386,7 @@ public class Skill
 		}
 		
 		// Check negative effect skills against target.
-		if ((effector != effected) && hasNegativeEffect() && (effected.isInvul() || (effector.isGM() && !effector.getAccessLevel().canGiveDamage())))
+		if ((effector != effected) && hasNegativeEffect() && ((effected.isInvul() && !_ignoreInvul) || (effector.isGM() && !effector.getAccessLevel().canGiveDamage())))
 		{
 			return;
 		}

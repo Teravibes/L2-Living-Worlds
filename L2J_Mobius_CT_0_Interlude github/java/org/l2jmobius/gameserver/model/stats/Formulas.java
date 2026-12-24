@@ -565,10 +565,13 @@ public class Formulas
 		return power + attacker.calcStat(Stat.SKILL_POWER_ADD, 0, target, skill);
 	}
 	
-	/** @return the factor on the damage of a hit charged with a soulshot or spiritshot */
-	public static double shotsBonus(Creature attacker)
+	/** @return the factor on the damage of a hit charged with a soulshot, or with a spiritshot when {@code spirit} */
+	public static double shotsBonus(Creature attacker, boolean spirit)
 	{
-		return Math.max(0, attacker.calcStat(Stat.SHOTS_BONUS, 1, null, null));
+		final double bonus = Math.max(0, attacker.calcStat(Stat.SHOTS_BONUS, 1, null, null));
+		final Stat stat = spirit ? Stat.SPIRITSHOTS_BONUS : Stat.SOULSHOTS_BONUS;
+		final Creature wearer = !spirit && attacker.isSummon() ? attacker.asPlayer() : attacker; // Beast Soulshots are the owner's
+		return hasStat(wearer, stat) ? bonus * Math.max(0, wearer.calcStat(stat, 1, null, null)) : bonus;
 	}
 	
 	/** @return a physical skill critical's damage with the attacker's {@link Stat#PHYSICAL_SKILL_CRIT_DMG}: upstream's 1 + stat in place of the 2 of an unmodified critical */
@@ -787,7 +790,7 @@ public class Formulas
 		damage *= weaponMod;
 		if (ss)
 		{
-			damage *= shotsBonus(attacker);
+			damage *= shotsBonus(attacker, false);
 		}
 		
 		return flatReduce(target, Math.max(damage, 1));
@@ -856,7 +859,7 @@ public class Formulas
 		damage *= weaponMod;
 		if (ss)
 		{
-			damage *= shotsBonus(attacker);
+			damage *= shotsBonus(attacker, false);
 		}
 		
 		return flatReduce(target, Math.max(damage, 1));
@@ -960,7 +963,7 @@ public class Formulas
 		
 		if (ss)
 		{
-			damage *= shotsBonus(attacker);
+			damage *= shotsBonus(attacker, false);
 		}
 		
 		damage *= calcAttackTraitBonus(attacker, target);
@@ -1098,7 +1101,7 @@ public class Formulas
 		double damage = ((91 * Math.sqrt(mAtk)) / mDef) * skillPower(attacker, target, skill, skill.getPower(attacker, target, isPvP, isPvE));
 		if (sps || bss)
 		{
-			damage *= shotsBonus(attacker);
+			damage *= shotsBonus(attacker, true);
 		}
 		double critAdd = 0;
 		
@@ -1794,7 +1797,7 @@ public class Formulas
 		mAtk *= bss ? 4 : sps ? 2 : 1;
 		if (sps || bss)
 		{
-			mAtk *= shotsBonus(attacker);
+			mAtk *= shotsBonus(attacker, true);
 		}
 		
 		double damage = (Math.sqrt(mAtk) * skill.getPower(attacker, target, isPvP, isPvE) * (mp / 97)) / mDef;

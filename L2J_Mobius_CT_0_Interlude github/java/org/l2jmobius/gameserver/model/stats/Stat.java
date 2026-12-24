@@ -225,7 +225,9 @@ public enum Stat
 	PVP_DAMAGE_TAKEN("pvpDamageTaken"), // mul (base 1, never below 0.2): all damage from players, damage over time included
 	ACCURACY_MAGIC("accMagic"), // add: against players only, offsets the target's mEvas
 	MAGIC_EVASION_RATE("mEvas"), // add: against players only; upstream's steps, so it starts to count at 20 above the caster's accMagic
-	SHOTS_BONUS("shotsBonus"); // mul (base 1): damage of a hit charged with a soulshot or spiritshot
+	SHOTS_BONUS("shotsBonus"), // mul (base 1): damage of a hit charged with a soulshot or spiritshot
+	SOULSHOTS_BONUS("soulshotsBonus"), // mul (base 1): the same for soulshots only; a summon's Beast Soulshot hits take its owner's
+	SPIRITSHOTS_BONUS("spiritshotsBonus"); // mul (base 1): the same for spiritshots only
 	
 	public static final int NUM_STATS = values().length;
 	

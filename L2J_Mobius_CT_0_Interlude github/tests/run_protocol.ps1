@@ -16,6 +16,7 @@ $sources += Join-Path $project 'dist/game/data/scripts/handlers/skill/effects/He
 $sources += Join-Path $project 'dist/game/data/scripts/handlers/items/EnchantScrolls.java'
 $sources += Join-Path $project 'dist/game/data/scripts/handlers/skill/effects/TalismanSlot.java'
 $sources += Join-Path $project 'dist/game/data/scripts/handlers/skill/effects/JewelSlot.java'
+$sources += Join-Path $project 'dist/game/data/scripts/handlers/skill/effects/AbsorbDamage.java'
 & javac -proc:none -encoding UTF-8 -cp $classpath -d $classes @sources
 if ($LASTEXITCODE -ne 0) { throw 'Protocol tests did not compile' }
 $tests = @(
@@ -44,7 +45,7 @@ $tests = @(
     'P110GmMenuTest',
     'P110Nov30Test',
     'P110RaidPaginationTest',
-    'P110CombatStatsTest',
+    'P110CombatStatsTest', 'P110JewelEffectsTest',
     'P110MacroLifecycleTest',
     'P110SocialMacroTest',
     'P110PotionLifecycleTest',

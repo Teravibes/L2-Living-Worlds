@@ -82,6 +82,11 @@ public final class P110EnchantSupportTest
             var cArmor=add(p,register(199021,new Armor(cSet),"_armors"),1);
             verify(!fits(p,PLAIN,956,legs,2)&&fits(p,PLAIN,956,legs,3)&&fits(p,PLAIN,956,legs,9)&&!fits(p,PLAIN,956,legs,10),"level range");
             verify(!fits(p,PLAIN,956,full,3)&&fits(p,PLAIN,956,full,4)&&fits(p,PLAIN,956,full,9)&&!fits(p,PLAIN,956,full,10),"one-piece level range");
+            // An Improved stone (+10 to +15) starts at 10 on one-piece armor too.
+            data.parseFile(xml(temp.resolve("stock"),"improved.xml","<support id=\""+PLAIN+"\" targetGrade=\"D\" minEnchant=\"10\" maxEnchant=\"16\" bonusRate=\"20\" />"));
+            verify(!fits(p,PLAIN,956,full,9)&&fits(p,PLAIN,956,full,10),"one-piece improved level range");
+            data.load(); // back to the module rows
+            scrolls=(Map<Integer,EnchantScroll>)P110Fields.value(data,"_scrolls");scrolls.put(SAFE,new EnchantScroll(safeData));
             verify(!fits(p,PLAIN,956,cArmor,3),"wrong grade");
             verify(!fits(p,WEAPON,956,legs,3)&&!fits(p,PLAIN,955,legs,3),"weapon/armor mismatch");
             verify(fits(p,BLESSED,956,legs,3)&&!fits(p,PLAIN,6576,legs,3)&&!fits(p,BLESSED,6576,legs,3),"a plain or blessed stone needs a normal scroll");

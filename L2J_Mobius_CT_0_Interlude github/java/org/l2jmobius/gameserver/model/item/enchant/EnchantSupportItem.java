@@ -53,12 +53,12 @@ public class EnchantSupportItem extends AbstractEnchantItem
 	}
 	
 	/**
-	 * One-piece armor needs one level more than the minimum.
+	 * With a minimum set, one-piece armor also has to be at its safe level, +4, or above.
 	 */
 	@Override
 	public boolean isValid(Item itemToEnchant)
 	{
-		return super.isValid(itemToEnchant) && ((_minEnchantLevel == 0) || (itemToEnchant.getEnchantLevel() >= (_minEnchantLevel + (itemToEnchant.getTemplate().getBodyPart() == BodyPart.FULL_ARMOR ? 1 : 0))));
+		return super.isValid(itemToEnchant) && ((_minEnchantLevel == 0) || (itemToEnchant.getEnchantLevel() >= (itemToEnchant.getTemplate().getBodyPart() == BodyPart.FULL_ARMOR ? Math.max(_minEnchantLevel, 4) : _minEnchantLevel)));
 	}
 	
 	/**

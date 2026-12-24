@@ -20,6 +20,8 @@
  */
 package org.l2jmobius.gameserver.network.holders;
 
+import java.util.List;
+
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.model.item.instance.Item;
 
@@ -34,6 +36,9 @@ public class TradeItem
 	private int _count;
 	private int _storeCount;
 	private int _price;
+	/** Rune abilities of the item, for the Classic store and trade windows. */
+	private List<Integer> _runes = List.of();
+	private List<Integer> _specialRunes = List.of();
 	
 	public TradeItem(Item item, int count, int price)
 	{
@@ -45,6 +50,8 @@ public class TradeItem
 		_type2 = item.getCustomType2();
 		_count = count;
 		_price = price;
+		_runes = item.getRunes(false);
+		_specialRunes = item.getRunes(true);
 	}
 	
 	public TradeItem(ItemTemplate item, int count, int price)
@@ -71,6 +78,13 @@ public class TradeItem
 		_count = count;
 		_storeCount = count;
 		_price = price;
+		_runes = item.getRunes(false);
+		_specialRunes = item.getRunes(true);
+	}
+	
+	public List<Integer> getRunes(boolean special)
+	{
+		return special ? _specialRunes : _runes;
 	}
 	
 	public void setObjectId(int objectId)

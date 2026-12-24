@@ -467,6 +467,7 @@ public final class P110ClientPackets
 				case 0x26, 0x27, 0x28, 0x3E, 0x3F, 0x40 -> P110AugmentationPackets.request(opcode);
 				case 0x8E -> P110CrystallizePackets.estimate(); // RequestCrystallizeEstimate: preview window before 0x2F.
 				case 0x8F -> P110CrystallizePackets.cancel(); // RequestCrystallizeItemCancel: preview closed.
+				case 0x108, 0x128 -> P110EnsoulPackets.request(opcode); // Rune windows: put in, take out.
 				default -> P110ClanInput.extended(opcode);
 			};
 			if(packet!=null)

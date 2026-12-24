@@ -98,10 +98,24 @@ public final class P110SkillWindowTest
                 P110LearnSkillPackets.setSkillWindowLearning(null);calls.clear();run(c,0x7c,id,level,0);verify(calls.isEmpty()&&p.getSkillLevel(id)<level&&p.getSp()==10000000&&c.packets.isEmpty(),"hook off: non-teaching Folk request changed state");P110LearnSkillPackets.setSkillWindowLearning(hook);
                 // Class change in progress sends an empty list.
                 field(p,"_subclassLock",true);p.setLastFolkNPC(null);c.clear();p.sendSkillList();settle(pool);var e=frame(c,0x90);verify((e.get()&255)==0x90&&e.getShort()==0&&!e.hasRemaining(),"changing class must send an empty list");field(p,"_subclassLock",false);
+                // setLearnAnywhere wins over the hook: the native checks, charges and messages run with no trainer.
+                calls.clear();p.setLastFolkNPC(null);p.setSp(10000000);var allow=new boolean[]{false};P110LearnSkillPackets.setLearnAnywhere(pl->allow[0]);
+                // The jail check loads the punishments once: give that load a database that refuses, then record again.
+                databaseField.set(null,new com.zaxxer.hikari.HikariDataSource(){@Override public java.sql.Connection getConnection()throws java.sql.SQLException{throw new java.sql.SQLException("no punishments fixture");}});
+                org.l2jmobius.gameserver.managers.PunishmentManager.getInstance();P110SocialMacroTest.recordDatabase();
+                selected.getRequiredItems().add(new ItemHolder(1099,2));
+                c.clear();p.sendSkillList();settle(pool);run(c,0x7c,id,level,0);verify(!sent90(c)&&calls.isEmpty()&&p.getSkillLevel(id)<level&&p.getSp()==10000000,"predicate false: must offer and learn nothing");
+                allow[0]=true;c.clear();run(c,0x7c,id,level,0);verify(p.getSkillLevel(id)<level&&p.getSp()==10000000&&!c.packets.isEmpty(),"missing item: native refusal message, no charge");
+                selected.getRequiredItems().clear();
+                c.clear();run(c,0x7c,id,level+7,0);verify(c.packets.isEmpty()&&p.getSp()==10000000,"unoffered level learned without trainer");
+                p.setPrivateStoreType(org.l2jmobius.gameserver.model.actor.enums.player.PrivateStoreType.SELL);c.clear();run(c,0x7c,id,level,0);verify(p.getSkillLevel(id)<level&&p.getSp()==10000000&&c.packets.size()==1,"store mode must refuse with a message");p.setPrivateStoreType(org.l2jmobius.gameserver.model.actor.enums.player.PrivateStoreType.NONE);
+                c.clear();run(c,0x7c,id,level,0);settle(pool);verify(p.getSkillLevel(id)==level&&p.getSp()==10000000-cost&&calls.isEmpty()&&sent90(c),"trainerless learn: skill, one SP charge, refreshed window");
+                P110LearnSkillPackets.setLearnAnywhere(null);
+
                 // Interlude client never gets 0x90.
                 databaseField.set(null,emptyDatabase);var old=P110LearnSkillsTest.player(first,0);var legacy=client();old.setClient(legacy);P110LearnSkillPackets.skillListSent(old);verify(legacy.sent.isEmpty(),"Interlude client got a skill window packet");
                 verify((body(org.l2jmobius.gameserver.network.serverpackets.AcquireSkillDone.STATIC_PACKET,legacy).get()&255)==0x8e,"Interlude bytes changed");
-            }finally{selected.getRequiredItems().clear();P110LearnSkillPackets.setSkillWindowLearning(null);}
+            }finally{selected.getRequiredItems().clear();P110LearnSkillPackets.setSkillWindowLearning(null);P110LearnSkillPackets.setLearnAnywhere(null);}
             System.out.println("PASS Classic skill window list, class info and learning hook, off by default: "+checks+" checks");
         }finally{pool.shutdownNow();}
     }

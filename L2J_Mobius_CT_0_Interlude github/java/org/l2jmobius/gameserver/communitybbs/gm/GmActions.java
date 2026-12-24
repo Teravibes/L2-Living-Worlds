@@ -281,6 +281,25 @@ public final class GmActions
 			case "quests":
 				player(gm, a);
 				return window(gm, "admin_charquestmenu");
+			// ---- Target: account (player() first: the account is the shown target's)
+			case "premium1":
+				player(gm, a);
+				return window(gm, "admin_premium_add1 " + account(gm.targetAccount()));
+			case "premium2":
+				player(gm, a);
+				return window(gm, "admin_premium_add2 " + account(gm.targetAccount()));
+			case "premium3":
+				player(gm, a);
+				return window(gm, "admin_premium_add3 " + account(gm.targetAccount()));
+			case "premiuminfo":
+				player(gm, a);
+				return window(gm, "admin_premium_info " + account(gm.targetAccount()));
+			case "premiumremove":
+				player(gm, a);
+				return window(gm, "admin_premium_remove " + account(gm.targetAccount()));
+			case "pcpoints":
+				player(gm, a);
+				return window(gm, "admin_pccafepoints");
 			// ---- Punish (player() first: the command takes the shown target's name)
 			case "chatban":
 				return punish(gm, a, "CHAT_BAN");
@@ -417,6 +436,21 @@ public final class GmActions
 				return window(gm, "admin_mammon_find " + number(a, 0, 1, 2, "No such Mammon."));
 			case "mammonwhen":
 				return window(gm, "admin_mammon_respawn");
+			// ---- World: tools
+			case "instances":
+				return window(gm, "admin_html instancezone.htm");
+			case "fences":
+				return window(gm, "admin_listfence");
+			case "manor":
+				return window(gm, "admin_manor");
+			case "cursed":
+				return window(gm, "admin_cw_info_menu");
+			case "geoedit":
+				return window(gm, "admin_geoedit");
+			case "zonebuild":
+				return window(gm, "admin_zone_build");
+			case "zonecheck":
+				return window(gm, "admin_zone_check");
 			// ---- Server
 			case "announce":
 			{

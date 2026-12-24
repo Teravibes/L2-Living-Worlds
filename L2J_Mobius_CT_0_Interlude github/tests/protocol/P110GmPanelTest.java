@@ -273,6 +273,24 @@ public final class P110GmPanelTest
 		t.living = false;
 		t.clan = t.className = t.hp = "";
 		page("target plain player", p -> p.target(t, 0, false));
+		final String items = classic().target(t, 2, false);
+		check("Items tab: nothing of premium or PC points while both are off", !items.contains("Premium") && !items.contains("do premium") && !items.contains("do pcpoints"));
+		t.premium = t.pcCafe = true;
+		page("target items premium and pc", p -> p.target(t, 2, false));
+		final String both = classic().target(t, 2, false);
+		for (String key : new String[] {"premium1", "premium2", "premium3", "premiuminfo", "premiumremove", "pcpoints"})
+		{
+			check("Items tab button " + key, both.contains("_bbs_gm do " + key + " " + t.id + "\""));
+		}
+		t.pcCafe = false;
+		page("target items premium", p -> p.target(t, 2, false));
+		check("premium without PC points", classic().target(t, 2, false).contains("do premium1") && !classic().target(t, 2, false).contains("do pcpoints"));
+		t.premium = false;
+		t.pcCafe = true;
+		page("target items pc", p -> p.target(t, 2, false));
+		check("PC points without premium", classic().target(t, 2, false).contains("do pcpoints") && !classic().target(t, 2, false).contains("Premium"));
+		t.pcCafe = false;
+		check("the Items tab is as before with both off", classic().target(t, 2, false).equals(items));
 		t.player = false;
 		t.npcId = 29019;
 		page("target monster", p -> p.target(t, 0, false));
@@ -312,6 +330,24 @@ public final class P110GmPanelTest
 			page("bots " + tab + " kept", p -> p.bots(bots, tab, rows(GmPages.BOT_ROWS, name, "80", doing, true), name, 2, 99));
 			page("bots " + tab, p -> p.bots(bots, tab, rows(GmPages.BOT_ROWS, name, "80", doing, false), "", 2, 99));
 			page("bots " + tab + " empty", p -> p.bots(bots, tab, rows(0, "", "", "", false), "", 1, 1));
+		}
+
+		// All: live and cold rows mixed, the longest names
+		final List<GmPages.Row> mixed = rows(GmPages.BOT_ROWS, name, "80", "hunting in the Wall of Argos, a long way from town", false);
+		mixed.get(0).on = true;
+		mixed.get(1).cold = mixed.get(3).cold = true;
+		page("bots all mixed", p -> p.bots(bots, 1, mixed, name, 2, 99));
+		final String every = classic().bots(bots, 1, mixed, "", 1, 1);
+		check("All tab label and colours", every.contains("value=\"All (99999)\"") && every.contains("<font color=" + BoardKit.DIM + ">Hunting") && every.contains("<font color=" + BoardKit.GREEN + ">Hunting"));
+		check("All tab buttons", every.contains("do bgoto " + name) && every.contains("do bwatch " + name) && every.contains("do bcold " + name) && every.contains("do bkeep " + name));
+		check("Live tab: a search without a hit points to All", classic().bots(bots, 0, rows(0, "", "", "", false), "x", 1, 1).contains("No live bot. Try the All tab."));
+		check("Live tab: no search, no hint", !classic().bots(bots, 0, rows(0, "", "", "", false), "", 1, 1).contains("Try the All tab"));
+
+		page("tools", p -> p.tools());
+		final String tools = classic().tools();
+		for (String key : new String[] {"instances", "fences", "manor", "cursed", "geoedit", "zonebuild", "zonecheck"})
+		{
+			check("Tools button " + key, tools.contains("_bbs_gm do " + key + "\""));
 		}
 
 		page("grand bosses", p -> p.grandBosses(rows(8, name, "", "Dead, Back In 11d 23h", true)));
@@ -357,19 +393,21 @@ public final class P110GmPanelTest
 		int target = 100;
 		String player = "Kaelith";
 		boolean npc;
+		String account = "kaelacc";
+		String said = "";
 
 		public boolean allowed() { return allowed; }
 		public String name() { return "Boss"; }
 		public int ownId() { return 1; }
 		public int targetId() { return target; }
 		public String playerTarget() { return player; }
-		public String targetAccount() { return "kaelacc"; }
+		public String targetAccount() { return account; }
 		public boolean npcTarget() { return npc; }
 		public void stock(String command) { done.add(command); }
 		public boolean confirms(String command) { return command.equals("admin_server_restart") || command.equals("admin_deleteNpcByObjectId"); }
 		public boolean may(String command) { return rights; }
 		public void audit(String action) { done.add("audit " + action); }
-		public void say(String text) { done.add("say"); }
+		public void say(String text) { done.add("say"); said = text; }
 		public void toggleSilence() { done.add("silence"); }
 		public void toggleDiet() { done.add("diet"); }
 		public void toggleTradeRefusal() { done.add("trades"); }
@@ -403,7 +441,7 @@ public final class P110GmPanelTest
 	{
 		final Fake gm = new Fake();
 		gm.allowed = false;
-		for (String key : new String[] {"invul", "kill", "shutdown", "giveme", "speed", "stockmenu"})
+		for (String key : new String[] {"invul", "kill", "shutdown", "giveme", "speed", "stockmenu", "instances", "fences", "manor", "cursed", "geoedit", "zonebuild", "zonecheck", "premium1", "premium2", "premium3", "premiuminfo", "premiumremove", "pcpoints"})
 		{
 			check("non-GM: " + key + " does nothing, not even a message", run(gm, key, "100").isEmpty());
 		}
@@ -449,6 +487,25 @@ public final class P110GmPanelTest
 		check("account ban takes the account, not the character", run(gm, "banacc", "100").equals("admin_ban_acc kaelacc"));
 		check("title keeps spaces, loses markup", run(gm, "title", "100 The <b> $x Great").equals("admin_settitle The b x Great"));
 		check("announce", run(gm, "announce", "screen Server restarts soon").equals("admin_announce_screen Server restarts soon"));
+		final String[][] tools = {{"instances", "admin_html instancezone.htm"}, {"fences", "admin_listfence"}, {"manor", "admin_manor"}, {"cursed", "admin_cw_info_menu"}, {"geoedit", "admin_geoedit"}, {"zonebuild", "admin_zone_build"}, {"zonecheck", "admin_zone_check"}};
+		for (String[] tool : tools)
+		{
+			check(tool[0], run(gm, tool[0], "").equals(tool[1]));
+		}
+		final String[][] account = {{"premium1", "admin_premium_add1 kaelacc"}, {"premium2", "admin_premium_add2 kaelacc"}, {"premium3", "admin_premium_add3 kaelacc"}, {"premiuminfo", "admin_premium_info kaelacc"}, {"premiumremove", "admin_premium_remove kaelacc"}, {"pcpoints", "admin_pccafepoints"}};
+		for (String[] key : account)
+		{
+			check(key[0], run(gm, key[0], "100").equals(key[1]));
+			check(key[0] + " refused when the target changed", run(gm, key[0], "99").equals("say"));
+		}
+		gm.account = null;
+		for (String key : new String[] {"premium1", "premium2", "premium3", "premiuminfo", "premiumremove"})
+		{
+			gm.done.clear();
+			GmActions.perform(gm, key, "100");
+			check(key + " without an account", gm.done.equals(java.util.Collections.singletonList("say")) && gm.said.equals("No account name for that."));
+		}
+		gm.account = "kaelacc";
 		check("add exp is done here, with audit", run(gm, "exp", "100 500").equals("audit admin_add_exp_sp; expsp 500 0"));
 		check("give me: one when the box is empty", run(gm, "giveme", "57").equals("audit admin_create_item; give 57 1"));
 		check("go to a town", run(gm, "town", "0").equals("admin_move_to 1 2 3"));
@@ -464,6 +521,10 @@ public final class P110GmPanelTest
 		gm.player = null;
 		check("mount", run(gm, "wyvern", "").equals("admin_ride_wyvern"));
 		check("punish needs a player target", run(gm, "jail", "100").equals("say"));
+		for (String[] key : account)
+		{
+			check(key[0] + " needs a player target", run(gm, key[0], "100").equals("say"));
+		}
 		gm.rights = false;
 		check("no access right, nothing done", run(gm, "silence", "").equals("say"));
 		check("redraw after a change, not while a confirm prompt is up or for a stock window", GmActions.perform(gm, "invul", "") && !GmActions.perform(gm, "restart", "60") && !GmActions.perform(gm, "grandboss", "29019"));

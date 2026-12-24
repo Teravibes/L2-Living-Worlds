@@ -34,6 +34,7 @@ import org.l2jmobius.gameserver.communitybbs.BoardKit;
 import org.l2jmobius.gameserver.config.GeneralConfig;
 import org.l2jmobius.gameserver.config.PlayerConfig;
 import org.l2jmobius.gameserver.config.custom.CommunityBoardConfig;
+import org.l2jmobius.gameserver.config.custom.PremiumSystemConfig;
 import org.l2jmobius.gameserver.data.xml.AdminData;
 import org.l2jmobius.gameserver.data.xml.ClassListData;
 import org.l2jmobius.gameserver.data.xml.ItemData;
@@ -202,6 +203,8 @@ public final class GmPanel
 						return pages.olympiad(olympiad());
 					case "signs":
 						return pages.signs(signs());
+					case "tools":
+						return pages.tools();
 					default:
 						return pages.grandBosses(grandBosses());
 				}
@@ -297,6 +300,8 @@ public final class GmPanel
 		t.patk = (long) other.getPAtk(null);
 		t.pdef = (long) other.getPDef(null);
 		t.speed = (long) other.getRunSpeed();
+		t.premium = PremiumSystemConfig.PREMIUM_SYSTEM_ENABLED;
+		t.pcCafe = PremiumSystemConfig.PC_CAFE_ENABLED;
 		final LivingPopulationManager population = LivingPopulationManager.getInstance();
 		if (population.isRunning() && population.isLivingBot(other.getObjectId()))
 		{
@@ -439,7 +444,7 @@ public final class GmPanel
 		bots.speed = LivingClock.speed();
 		bots.export = population.analysisExportOn();
 		final String wanted = find.toLowerCase(Locale.ROOT);
-		if (tab == 2)
+		if (tab == 3)
 		{
 			for (CustomBots.Design design : population.customDesigns())
 			{
@@ -454,38 +459,52 @@ public final class GmPanel
 		}
 		else
 		{
-			for (String[] bot : (tab == 0) ? hot : stuck)
+			for (String[] bot : (tab == 2) ? stuck : hot)
 			{
 				if (!bot[0].toLowerCase(Locale.ROOT).contains(wanted))
 				{
 					continue;
 				}
 				final GmPages.Row row;
-				if (tab == 0)
-				{
-					row = new GmPages.Row(0, bot[0], bot[1], bot[2]);
-					row.on = !bot[3].isEmpty();
-				}
-				else
+				if (tab == 2)
 				{
 					final LivingPopulationManager.Watched watched = population.watched(bot[0]);
 					row = new GmPages.Row(0, bot[0], (watched == null) ? "" : Integer.toString(watched.level()), bot[1] + "s " + bot[2]);
 				}
+				else
+				{
+					row = new GmPages.Row(0, bot[0], bot[1], bot[2]);
+					row.on = !bot[3].isEmpty();
+				}
 				all.add(row);
 			}
-			// Find also reaches a cold bot, by its exact name
-			if ((tab == 0) && all.isEmpty() && !find.isEmpty())
+			if (tab == 1)
 			{
-				final LivingPopulationManager.Watched cold = population.watched(find);
-				if (cold != null)
+				for (String[] bot : population.coldBots())
 				{
-					all.add(new GmPages.Row(0, cold.name(), Integer.toString(cold.level()), cold.doing()));
+					if (bot[0].toLowerCase(Locale.ROOT).contains(wanted))
+					{
+						final GmPages.Row row = new GmPages.Row(0, bot[0], bot[2], "");
+						row.cold = true;
+						all.add(row);
+					}
 				}
+				all.sort(Comparator.comparing((GmPages.Row row) -> row.name, String.CASE_INSENSITIVE_ORDER));
 			}
 		}
 		final int count = pages(all.size(), GmPages.BOT_ROWS);
 		final int at = clamp(page, count);
-		return pages.bots(bots, tab, slice(all, at, GmPages.BOT_ROWS), find, at, count);
+		final List<GmPages.Row> shown = slice(all, at, GmPages.BOT_ROWS);
+		for (GmPages.Row row : shown)
+		{
+			if (row.cold)
+			{
+				// for the shown rows only: watched() walks the whole bot list
+				final LivingPopulationManager.Watched watched = population.watched(row.name);
+				row.info = (watched == null) ? "" : watched.doing();
+			}
+		}
+		return pages.bots(bots, tab, shown, find, at, count);
 	}
 
 	private static List<GmPages.Row> grandBosses()

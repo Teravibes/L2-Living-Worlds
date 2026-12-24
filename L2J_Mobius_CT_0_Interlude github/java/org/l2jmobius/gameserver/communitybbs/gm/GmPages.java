@@ -37,8 +37,8 @@ public final class GmPages
 	static final String[] GO_TABS = {"Towns", "Raids", "Players", "Bots", "Position"};
 	static final String[] GO_LABELS = {"Towns", "Raid Bosses", "Players", "Bots", "Position"};
 	static final String[] CREATE_TABS = {"Items", "Monsters"};
-	static final String[] BOT_TABS = {"Live", "Stuck", "Custom"};
-	static final String[] WORLD_TABS = {"Bosses", "Castles", "Olympiad", "Signs"};
+	static final String[] BOT_TABS = {"Live", "All", "Stuck", "Custom"};
+	static final String[] WORLD_TABS = {"Bosses", "Castles", "Olympiad", "Signs", "Tools"};
 	/** Raid boss level brackets; the first one also holds every boss below it. */
 	static final String[] BRACKETS = {"20-29", "30-39", "40-49", "50-59", "60-69", "70+"};
 	static final int RAID_ROWS = 8;
@@ -105,6 +105,10 @@ public final class GmPages
 		boolean living;
 		boolean kept;
 		String doing = "";
+		/** The server's premium system is on. */
+		boolean premium;
+		/** PC Cafe points are on. */
+		boolean pcCafe;
 	}
 
 	/** A list row: a town, a raid boss, a player, an item, a monster, a bot, a design, a castle. Unused fields stay empty. */
@@ -118,6 +122,8 @@ public final class GmPages
 		boolean on;
 		/** Grand boss that can be respawned from here. */
 		boolean respawn;
+		/** Bot without a character in the world, on the All tab. */
+		boolean cold;
 
 		Row(int id, String name, String level, String info)
 		{
@@ -229,6 +235,7 @@ public final class GmPages
 			case 2:
 				heading(b, "Items", "Opens stock windows");
 				grid(b, 3, onTarget("Item Window", "itemwindow", t, "", 170, Style.BROWN), onTarget("Enchant", "enchant", t, "", 170, Style.BLUE), view("Give Items", "create items", 170));
+				premium(b, t);
 				break;
 			case 3:
 				heading(b, "Quests", "Opens a stock window");
@@ -244,6 +251,26 @@ public final class GmPages
 				break;
 		}
 		return page(status, 1, b);
+	}
+
+	/** The Items tab's account buttons; nothing while the premium system and PC Cafe points are both off. */
+	private static void premium(StringBuilder b, Target t)
+	{
+		final List<String> buttons = new ArrayList<>();
+		if (t.premium)
+		{
+			heading(b, "Premium", "");
+			buttons.add(onTarget("Add 1 Month", "premium1", t, "", 170, Style.GREEN));
+			buttons.add(onTarget("Add 2 Months", "premium2", t, "", 170, Style.GREEN));
+			buttons.add(onTarget("Add 3 Months", "premium3", t, "", 170, Style.GREEN));
+			buttons.add(onTarget("Info", "premiuminfo", t, "", 170, Style.BROWN));
+			buttons.add(onTarget("Remove", "premiumremove", t, "", 170, Style.RED));
+		}
+		if (t.pcCafe)
+		{
+			buttons.add(onTarget("PC Points", "pcpoints", t, "", 170, Style.BROWN));
+		}
+		grid(b, 3, buttons.toArray(new String[0]));
 	}
 
 	private void overview(StringBuilder b, Target t)
@@ -387,10 +414,10 @@ public final class GmPages
 			line(b, "The Living Population is not running.");
 			return page("Bots", 4, b);
 		}
-		tabs(b, "bots", BOT_TABS, new String[] {"Live (" + bots.live + ")", "Stuck (" + bots.stuck + ")", "Custom"}, tab, BoardKit.TAB_W);
+		tabs(b, "bots", BOT_TABS, new String[] {"Live (" + bots.live + ")", "All (" + bots.total + ")", "Stuck (" + bots.stuck + ")", "Custom"}, tab, BoardKit.TAB_W);
 		boxRow(b, "q", 160, view("Find", "bots " + BOT_TABS[tab].toLowerCase(Locale.ROOT) + " 1 $q", 96));
 		final List<String[]> list = new ArrayList<>();
-		if (tab == 2)
+		if (tab == 3)
 		{
 			final int[] w = {148, 145, 100, 57, 120};
 			list.add(new String[] {dim("Design"), dim("Class"), dim("Start Level"), dim("State"), "&nbsp;"});
@@ -407,9 +434,10 @@ public final class GmPages
 			for (Row r : rows)
 			{
 				final String doing = cut(capital(r.info), w[2]);
-				list.add(new String[] {gold(cut(r.name, w[0])), text(cut(r.level, w[1])), r.on ? green(doing) : text(doing), action("Go To", "bgoto " + BoardKit.clean(r.name), 66, Style.BROWN), action("Watch", "bwatch " + BoardKit.clean(r.name), 66, Style.BROWN), r.on ? action("Cold", "bcold " + BoardKit.clean(r.name), 66, Style.BLUE) : action("Keep", "bkeep " + BoardKit.clean(r.name), 66, Style.GREEN)});
+				list.add(new String[] {gold(cut(r.name, w[0])), text(cut(r.level, w[1])), r.cold ? dim(doing) : r.on ? green(doing) : text(doing), action("Go To", "bgoto " + BoardKit.clean(r.name), 66, Style.BROWN), action("Watch", "bwatch " + BoardKit.clean(r.name), 66, Style.BROWN), r.on ? action("Cold", "bcold " + BoardKit.clean(r.name), 66, Style.BLUE) : action("Keep", "bkeep " + BoardKit.clean(r.name), 66, Style.GREEN)});
 			}
-			table(b, w, list, (tab == 0) ? "No live bot." : "No bot is stuck.");
+			final String live = find.isEmpty() ? "No live bot." : "No live bot. Try the All tab.";
+			table(b, w, list, (tab == 0) ? live : (tab == 1) ? "No bot." : "No bot is stuck.");
 		}
 		pager(b, "bots " + BOT_TABS[tab].toLowerCase(Locale.ROOT) + " ", find.isEmpty() ? "" : " " + find, page, pages);
 		heading(b, "Sim Speed", "Bots stay cold above 1x");
@@ -482,6 +510,15 @@ public final class GmPages
 		return page("World", 5, b);
 	}
 
+	String tools()
+	{
+		final StringBuilder b = new StringBuilder();
+		worldTabs(b, 4);
+		heading(b, "Tools", "Opens stock windows");
+		grid(b, 3, action("Instances", "instances", 170, Style.BROWN), action("Fences", "fences", 170, Style.BROWN), action("Manor", "manor", 170, Style.BROWN), action("Cursed Weapons", "cursed", 170, Style.BROWN), action("Geodata Editor", "geoedit", 170, Style.BROWN), action("Zone Builder", "zonebuild", 170, Style.BROWN), action("Zone Check", "zonecheck", 170, Style.BROWN));
+		return page("World", 5, b);
+	}
+
 	String server(ServerInfo s)
 	{
 		final StringBuilder b = new StringBuilder();
@@ -525,7 +562,7 @@ public final class GmPages
 
 	private static void worldTabs(StringBuilder b, int lit)
 	{
-		tabs(b, "world", WORLD_TABS, new String[] {"Grand Bosses", "Castles", "Olympiad", "Seven Signs"}, lit, BoardKit.TAB_W);
+		tabs(b, "world", WORLD_TABS, new String[] {"Bosses", "Castles", "Olympiad", "Seven Signs", "Tools"}, lit, TAB_W);
 	}
 
 	/** A strip of page tabs; tab i opens the view "{@code section} {@code keys[i]}". */

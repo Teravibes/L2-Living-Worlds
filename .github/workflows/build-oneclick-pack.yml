@@ -135,6 +135,9 @@ jobs:
   # The Linux download pack and the Linux launcher (dist/launcher/build-linux-pack.sh). It reuses the
   # Windows full pack built above (server jars, data, configs) and swaps in a Linux JDK 25, the portable
   # MariaDB for Linux and the Linux launcher. The patch zip is the same for both systems.
+  # When publishing, this job also publishes the whole release: it already holds the Windows full pack and the
+  # Linux pack, so only the small patch and launcher artifacts are downloaded again (the separate publish job
+  # below spent minutes downloading every build from the server first).
   build-linux:
     needs: build-pack
     if: ${{ success() && (inputs.build != 'patch' || inputs.launcher == true || inputs.launcher == 'true') }}
@@ -143,8 +146,14 @@ jobs:
       run:
         working-directory: "L2J_Mobius_CT_0_Interlude github"
     steps:
-      - name: Check out repository
+      # Only the launcher folders are needed here: the scripts, the Linux launcher and the shared launcher code.
+      - name: Check out the launcher folders
         uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            L2J_Mobius_CT_0_Interlude github/dist/launcher
+            L2J_Mobius_CT_0_Interlude github/dist/launcher-linux
+            L2J_Mobius_CT_0_Interlude github/dist/launcher-app/Core
 
       - name: Set up JDK 25 for Linux (bundled in the pack)
         uses: actions/setup-java@v4
@@ -201,13 +210,66 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      # ---- publish (see the publish job below for the settings it needs) ----
+      - name: Collect the release files
+        if: inputs.publish == true || inputs.publish == 'true'
+        run: |
+          mkdir -p ../assets
+          for f in winpack/L2J-Offline-OneClick.zip L2J-Offline-OneClick-Linux.tar.gz \
+                   LivingWorld-launcher-linux.zip launcher-linux-version.txt; do
+            if [ -f "$f" ]; then mv "$f" ../assets/; fi
+          done
+
+      # Exact names: "LivingWorld-launcher" does not match "LivingWorld-launcher-linux". A pattern that matches
+      # nothing (no patch on a full-only build, no launcher build) downloads nothing and does not fail.
+      - name: Download the patch zip
+        if: inputs.publish == true || inputs.publish == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: L2J-Offline-Patch
+          path: assets
+          merge-multiple: true
+
+      - name: Download the Windows launcher release
+        if: inputs.publish == true || inputs.publish == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: LivingWorld-launcher
+          path: assets
+          merge-multiple: true
+
+      - name: Set up Python (for the aws CLI)
+        if: inputs.publish == true || inputs.publish == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install the aws CLI
+        if: inputs.publish == true || inputs.publish == 'true'
+        run: pip install --quiet awscli
+
+      - name: Publish to R2 and announce
+        if: inputs.publish == true || inputs.publish == 'true'
+        env:
+          VERSION: ${{ inputs.version }}
+          NOTES: ${{ inputs.notes }}
+          ASSET_DIR: ../assets
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+          UPDATES_BASE_URL: ${{ vars.UPDATES_BASE_URL }}
+          DISCORD_RELEASE_WEBHOOK: ${{ secrets.DISCORD_RELEASE_WEBHOOK }}
+        run: bash dist/launcher/publish-release.sh
+
   # Publishes the build to the update CDN the launcher reads (see dist/launcher/publish-release.sh).
-  # Runs on the Linux runner after the Windows build. Needs these Actions settings on the repo:
+  # Runs on the Linux runner after the Windows build, only when build-linux was skipped (a patch-only release
+  # without a launcher); otherwise build-linux publishes. Needs these Actions settings on the repo:
   #   secrets: R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, DISCORD_RELEASE_WEBHOOK (optional)
   #   variables: R2_BUCKET, UPDATES_BASE_URL (e.g. https://updates.l2livingworlds.space)
   publish:
     needs: [build-pack, build-linux]
-    if: ${{ !cancelled() && needs.build-pack.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.build-linux.result) && (inputs.publish == true || inputs.publish == 'true') }}
+    if: ${{ !cancelled() && needs.build-pack.result == 'success' && needs.build-linux.result == 'skipped' && (inputs.publish == true || inputs.publish == 'true') }}
     runs-on: ubuntu-latest
     steps:
       - name: Check out the publish script

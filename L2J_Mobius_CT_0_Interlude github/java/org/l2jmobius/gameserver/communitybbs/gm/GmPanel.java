@@ -231,7 +231,9 @@ public final class GmPanel
 				{
 					rows.add(new GmPages.Row(i, towns.get(i), "", ""));
 				}
-				return pages.towns(rows);
+				final int count = pages(rows.size(), GmPages.TOWN_ROWS);
+				final int at = clamp(number(p, 2, 1), count);
+				return pages.towns(slice(rows, at, GmPages.TOWN_ROWS), at, count);
 		}
 	}
 

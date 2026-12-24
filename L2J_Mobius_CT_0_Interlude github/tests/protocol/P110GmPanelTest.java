@@ -110,6 +110,10 @@ public final class P110GmPanelTest
 				{
 					cell.filled = cell.content = true;
 					check(name + " line too long: " + s, s.length() <= BoardKit.LINE);
+					// every text fits its column; a cell without a width is as wide as its table
+					final int width = (cell.width > 0) ? cell.width : open.peek().width;
+					final int length = s.replaceAll("&[a-z]+;", " ").trim().length();
+					check(name + " text does not fit " + width + ": " + s, (width == 0) || (length <= (((width - 6) * 10) / 66)));
 				}
 				continue;
 			}
@@ -200,6 +204,9 @@ public final class P110GmPanelTest
 		truths(name + " (Interlude)", interlude);
 		check(name + " Interlude keeps a Classic texture", !interlude.contains("L2UI_NewTex"));
 		check(name + " Home button", classic.contains("value=\"Home\" action=\"bypass _bbshome\""));
+		final String space = "<table><tr><td height=20></td></tr></table>";
+		check(name + " Classic starts under the tab strip", classic.startsWith("<html><body><!--kit--><br><center>" + space));
+		check(name + " Interlude has no extra space", !interlude.contains(space));
 		System.out.println(name + " " + classic.length() + " / " + interlude.length());
 	}
 
@@ -270,8 +277,16 @@ public final class P110GmPanelTest
 		t.npcId = 29019;
 		page("target monster", p -> p.target(t, 0, false));
 
-		page("towns", p -> p.towns(rows(20, "Dark Elven Village", "", "", false)));
-		page("towns empty", p -> p.towns(rows(0, "", "", "", false)));
+		// 60 towns: 27 a page, on the first, a middle and the last page
+		for (int i = 1; i <= 3; i++)
+		{
+			final int at = i;
+			final int shown = Math.min(GmPages.TOWN_ROWS, 60 - ((i - 1) * GmPages.TOWN_ROWS));
+			page("towns " + i, p -> p.towns(rows(shown, "Dark Elven Village Number", "", "", false), at, 3));
+		}
+		final String second = classic().towns(rows(GmPages.TOWN_ROWS, "Giran", "", "", false), 2, 3);
+		check("towns pager", second.contains("_bbs_gm go towns 1\"") && second.contains("_bbs_gm go towns 3\"") && second.contains("Page 2 of 3"));
+		page("towns empty", p -> p.towns(rows(0, "", "", "", false), 1, 1));
 		page("raids", p -> p.raids(rows(GmPages.RAID_ROWS, "Longhorn Golkonda the Terrible One", "79", "Back In 11d 23h", false), 5, "", 2, 9));
 		page("raids alive find", p -> p.raids(rows(GmPages.RAID_ROWS, "Longhorn Golkonda", "79", "Alive", true), 5, "golkonda the", 9, 9));
 		page("raids empty", p -> p.raids(rows(0, "", "", "", false), 0, "", 1, 1));
@@ -280,7 +295,7 @@ public final class P110GmPanelTest
 		page("position", p -> p.position(-400000, -400000, -30000));
 
 		final String item = "Draconic Bow - Critical Slow Sealed Edition";
-		page("items", p -> p.items(rows(GmPages.FOUND_ROWS, item, "S", "", false), "draconic bow", 2, 99));
+		page("items", p -> p.items(rows(GmPages.FOUND_ROWS, item, "S", "", false), "draconic bow", 1, 9999));
 		page("items empty", p -> p.items(rows(0, "", "", "", false), "", 1, 1));
 		page("monsters", p -> p.monsters(rows(GmPages.FOUND_ROWS, item, "80", "", false), "draconic bow", 2, 99));
 		page("monsters none", p -> p.monsters(rows(0, "", "", "", false), "zz", 1, 1));
@@ -299,9 +314,9 @@ public final class P110GmPanelTest
 			page("bots " + tab + " empty", p -> p.bots(bots, tab, rows(0, "", "", "", false), "", 1, 1));
 		}
 
-		page("grand bosses", p -> p.grandBosses(rows(8, "Queen Ant", "", "Dead, Back In 11d 23h", true)));
+		page("grand bosses", p -> p.grandBosses(rows(8, name, "", "Dead, Back In 11d 23h", true)));
 		page("grand bosses empty", p -> p.grandBosses(rows(0, "", "", "", false)));
-		page("castles", p -> p.castles(rows(9, "Schuttgart", "2026-12-31 20:00", name, false)));
+		page("castles", p -> p.castles(rows(9, name, "2026-12-31 20:00", name, false)));
 		page("castles empty", p -> p.castles(rows(0, "", "", "", false)));
 		final GmPages.Olympiad o = new GmPages.Olympiad();
 		page("olympiad empty", p -> p.olympiad(o));

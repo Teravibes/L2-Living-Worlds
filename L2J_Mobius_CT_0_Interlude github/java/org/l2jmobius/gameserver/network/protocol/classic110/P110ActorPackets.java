@@ -292,7 +292,7 @@ public final class P110ActorPackets
 		}
 		if (!(actor instanceof Player) || ((Player) actor).getVisualOverrides().getEffects().isEmpty())
 		{
-			return ids; // unused override: same array as before
+			return (actor instanceof Npc npc) && !npc.getVisualEffects().isEmpty() ? withExtra(ids, npc.getVisualEffects()) : ids; // unused override: same array as before
 		}
 		return withExtra(ids, ((Player) actor).getVisualOverrides().getEffects());
 	}

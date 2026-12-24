@@ -10999,6 +10999,12 @@ public class Player extends Playable
 				}
 			}
 			
+			final Item weapon = _inventory.getPaperdollItem(Inventory.PAPERDOLL_RHAND);
+			if (weapon != null)
+			{
+				weapon.removeRunes();
+			}
+			
 			// abort any kind of cast.
 			abortCast();
 			

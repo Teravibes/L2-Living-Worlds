@@ -265,6 +265,8 @@ public abstract class Inventory extends ItemContainer
 				item.getAugmentation().removeBonus(player);
 			}
 			
+			item.removeRunes();
+			
 			// Remove skills bestowed from +4 armor
 			if (item.getEnchantLevel() >= 4)
 			{
@@ -379,6 +381,11 @@ public abstract class Inventory extends ItemContainer
 			if (item.isAugmented())
 			{
 				item.getAugmentation().applyBonus(player);
+			}
+			
+			if (item.isWeapon())
+			{
+				item.applyRunes(player);
 			}
 			
 			// Add skills bestowed from +4 armor

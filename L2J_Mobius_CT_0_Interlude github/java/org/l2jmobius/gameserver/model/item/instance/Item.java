@@ -40,11 +40,13 @@ import org.l2jmobius.gameserver.config.GeneralConfig;
 import org.l2jmobius.gameserver.config.OlympiadConfig;
 import org.l2jmobius.gameserver.config.PlayerConfig;
 import org.l2jmobius.gameserver.config.custom.TransmogConfig;
+import org.l2jmobius.gameserver.data.xml.EnsoulData;
 import org.l2jmobius.gameserver.data.xml.ItemData;
 import org.l2jmobius.gameserver.geoengine.GeoEngine;
 import org.l2jmobius.gameserver.managers.IdManager;
 import org.l2jmobius.gameserver.managers.ItemsOnGroundManager;
 import org.l2jmobius.gameserver.managers.MercTicketManager;
+import org.l2jmobius.gameserver.managers.PhantomManager;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.WorldObject;
@@ -166,6 +168,13 @@ public class Item extends WorldObject
 	private int _shotsMask = 0;
 	
 	private final List<Options> _enchantOptions = new ArrayList<>();
+	
+	/** Rune ability ids of normal slot 1, normal slot 2 and the special slot, 0 for empty; {@code null} until read. */
+	private volatile int[] _runes;
+	private final List<Options> _wornRunes = new ArrayList<>();
+	private Player _runeWearer;
+	
+	private static final String RUNES_VARIABLE = "runes";
 	
 	/**
 	 * Constructor of the Item from the objectId and the itemId.
@@ -1031,6 +1040,179 @@ public class Item extends WorldObject
 		}
 	}
 	
+	/** @return the stored ability id of a raw slot (0, 1 normal; {@link EnsoulData#SPECIAL_SLOT}), known to the data or not */
+	public int getRuneId(int slot)
+	{
+		return runes()[slot];
+	}
+	
+	/** @return the raw slots holding an ability the data knows and this weapon has room for, in the order the client shows */
+	public List<Integer> getRuneSlots(boolean special)
+	{
+		final EnsoulData.Slots slots = EnsoulData.getInstance().getSlots(_itemId);
+		if (slots == null)
+		{
+			return List.of();
+		}
+		
+		final int[] runes = runes();
+		final List<Integer> result = new ArrayList<>(2);
+		final int first = special ? EnsoulData.SPECIAL_SLOT : 0;
+		for (int slot = first; slot < (first + (special ? slots.special() : slots.normal())); slot++)
+		{
+			if (EnsoulData.getInstance().getAbility(runes[slot]) != null)
+			{
+				result.add(slot);
+			}
+		}
+		return result;
+	}
+	
+	/** @return the ability ids the client shows in the normal or special slots */
+	public List<Integer> getRunes(boolean special)
+	{
+		return getRuneSlots(special).stream().map(this::getRuneId).toList();
+	}
+	
+	/** Stores an ability (0 empties the slot) and saves at once. The caller takes the worn abilities off first. */
+	public void setRune(int slot, int abilityId)
+	{
+		final int[] runes = runes().clone();
+		runes[slot] = abilityId;
+		_runes = runes;
+		try (Connection con = DatabaseFactory.getConnection())
+		{
+			saveRunes(con);
+		}
+		catch (SQLException e)
+		{
+			LOGGER.log(Level.SEVERE, "Could not save runes of item: " + this, e);
+		}
+	}
+	
+	/** Gives the wearer the abilities of this weapon, once. Bots never get them. */
+	public void applyRunes(Player player)
+	{
+		if (!_wornRunes.isEmpty())
+		{
+			return;
+		}
+		
+		final List<Integer> ids = new ArrayList<>(getRunes(false));
+		ids.addAll(getRunes(true));
+		if (ids.isEmpty() || ((player.getClient() == null) && PhantomManager.getInstance().isPhantom(player)))
+		{
+			return;
+		}
+		
+		_runeWearer = player;
+		for (int id : ids)
+		{
+			final Options options = EnsoulData.getInstance().getAbility(id).options();
+			options.apply(player);
+			_wornRunes.add(options);
+		}
+	}
+	
+	/** Takes back what {@link #applyRunes} gave. */
+	public void removeRunes()
+	{
+		for (Options options : _wornRunes)
+		{
+			options.remove(_runeWearer);
+		}
+		_wornRunes.clear();
+		_runeWearer = null;
+	}
+	
+	/** Read on first use, so every path that makes an item has them; only weapons with slots ask the database. */
+	private int[] runes()
+	{
+		int[] runes = _runes;
+		if (runes != null)
+		{
+			return runes;
+		}
+		if (EnsoulData.getInstance().getSlots(_itemId) == null)
+		{
+			return new int[3];
+		}
+		
+		try (Connection con = DatabaseFactory.getConnection();
+			PreparedStatement ps = con.prepareStatement("SELECT val FROM item_variables WHERE id = ? AND var = ?"))
+		{
+			ps.setInt(1, getObjectId());
+			ps.setString(2, RUNES_VARIABLE);
+			try (ResultSet rs = ps.executeQuery())
+			{
+				runes = decodeRunes(rs.next() ? rs.getString(1) : null);
+			}
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.SEVERE, "Could not restore runes of item: " + this, e);
+			return new int[3];
+		}
+		
+		_runes = runes;
+		return runes;
+	}
+	
+	private void saveRunes(Connection con) throws SQLException
+	{
+		final int[] runes = _runes;
+		if (runes == null)
+		{
+			return;
+		}
+		
+		try (PreparedStatement ps = con.prepareStatement("DELETE FROM item_variables WHERE id = ? AND var = ?"))
+		{
+			ps.setInt(1, getObjectId());
+			ps.setString(2, RUNES_VARIABLE);
+			ps.executeUpdate();
+		}
+		
+		if ((runes[0] | runes[1] | runes[2]) != 0)
+		{
+			try (PreparedStatement ps = con.prepareStatement("INSERT INTO item_variables (id, var, val) VALUES (?, ?, ?)"))
+			{
+				ps.setInt(1, getObjectId());
+				ps.setString(2, RUNES_VARIABLE);
+				ps.setString(3, encodeRunes(runes));
+				ps.executeUpdate();
+			}
+		}
+	}
+	
+	public static String encodeRunes(int[] runes)
+	{
+		return runes[0] + "," + runes[1] + "," + runes[2];
+	}
+	
+	/** @return three slots; anything that does not read as three numbers is empty */
+	public static int[] decodeRunes(String value)
+	{
+		final String[] parts = value == null ? new String[0] : value.split(",");
+		if (parts.length == 3)
+		{
+			try
+			{
+				return new int[]
+				{
+					Integer.parseInt(parts[0]),
+					Integer.parseInt(parts[1]),
+					Integer.parseInt(parts[2])
+				};
+			}
+			catch (NumberFormatException e)
+			{
+				LOGGER.warning("Unreadable rune value: " + value);
+			}
+		}
+		return new int[3];
+	}
+	
 	public void restoreAttributes()
 	{
 		try (Connection con = DatabaseFactory.getConnection();
@@ -1499,6 +1681,8 @@ public class Item extends WorldObject
 			{
 				updateItemAttributes(con);
 			}
+			
+			saveRunes(con); // Only if read: a dropped item lost its rows.
 		}
 		catch (Exception e)
 		{
@@ -1515,6 +1699,8 @@ public class Item extends WorldObject
 		{
 			return;
 		}
+		
+		runes(); // Read before the rows go: a dropped item can be picked up again.
 		
 		try (Connection con = DatabaseFactory.getConnection())
 		{

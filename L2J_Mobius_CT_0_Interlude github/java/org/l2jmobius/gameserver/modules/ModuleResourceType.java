@@ -48,7 +48,8 @@ public enum ModuleResourceType
 	CLASSES("classes"),
 	PLAYER_TEMPLATES("playertemplates"),
 	SKILL_TREES("skilltrees"),
-	ENCHANT_SKILL_TREES("enchantskilltrees");
+	ENCHANT_SKILL_TREES("enchantskilltrees"),
+	ENSOUL("ensoul");
 
 	private final String _key;
 

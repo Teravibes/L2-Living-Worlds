@@ -2,8 +2,8 @@
 <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
 	<xs:element name="list">
 		<xs:complexType>
-			<xs:sequence minOccurs="1" maxOccurs="1">
-				<xs:element name="enchant" minOccurs="1" maxOccurs="unbounded">
+			<xs:choice minOccurs="1" maxOccurs="unbounded">
+				<xs:element name="enchant">
 					<xs:complexType>
 						<xs:sequence minOccurs="1" maxOccurs="1">
 							<xs:element name="step" maxOccurs="unbounded" minOccurs="0">
@@ -50,7 +50,35 @@
 						<xs:attribute name="scrollGroupId" type="xs:int" use="optional" />
 					</xs:complexType>
 				</xs:element>
-			</xs:sequence>
+				<xs:element name="support">
+					<xs:complexType>
+						<xs:attribute name="id" type="xs:positiveInteger" use="required" />
+						<xs:attribute name="targetGrade">
+							<xs:simpleType>
+								<xs:restriction base="xs:token">
+									<xs:enumeration value="A" />
+									<xs:enumeration value="B" />
+									<xs:enumeration value="C" />
+									<xs:enumeration value="D" />
+									<xs:enumeration value="S" />
+								</xs:restriction>
+							</xs:simpleType>
+						</xs:attribute>
+						<xs:attribute name="minEnchant" type="xs:unsignedShort" />
+						<xs:attribute name="maxEnchant" type="xs:unsignedShort" />
+						<xs:attribute name="bonusRate">
+							<xs:simpleType>
+								<xs:restriction base="xs:decimal">
+									<xs:minInclusive value="1.0" />
+									<xs:maxInclusive value="100.0" />
+								</xs:restriction>
+							</xs:simpleType>
+						</xs:attribute>
+						<xs:attribute name="blessed" type="xs:boolean" />
+						<xs:attribute name="forBlessed" type="xs:boolean" />
+					</xs:complexType>
+				</xs:element>
+			</xs:choice>
 		</xs:complexType>
 	</xs:element>
 </xs:schema>

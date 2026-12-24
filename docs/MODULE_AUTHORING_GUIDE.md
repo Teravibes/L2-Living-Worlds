@@ -427,7 +427,8 @@ dependency is an id only. Use plain ids for now; version predicates are a later 
   - `ensoul`: runes, the Classic client's soul crystals in one weapon (stock has none). `<list>` files, any `.xml` name,
     with `<fee crystalType="NONE|D|C|B|A|S">` holding `<insert|replace|remove slot itemId count/>` lines (slot 1 and 2
     normal, 3 special; `remove` may repeat per slot), `<option id name [group]>` abilities (body as an augmentation option; own
-    id space), `<stone id slotType="1|2"><option id/></stone>` rune items and
+    id space; the stat `healPower`, also usable elsewhere, is a flat amount added to the wearer's own `Heal` effects),
+    `<stone id slotType="1|2"><option id/></stone>` rune items and
     `<weapons normal="0-2" special="0-1" [free="true"]>71 72 73-76</weapons>`. Keys: grade, option id, rune item id,
     weapon item id. A weapon in no row has no slot; a row naming an unknown item or option, or a bad count, is skipped, except
     that a `weapons` row skips only its unknown item ids.

@@ -38,6 +38,7 @@ public enum Stat
 	REGENERATE_MP_RATE("regMp"),
 	MANA_CHARGE("manaCharge"),
 	HEAL_EFFECT("healEffect"),
+	HEAL_POWER("healPower"), // Flat HP added to the caster's own Heal effects.
 	
 	// ATTACK & DEFENCE
 	POWER_DEFENCE("pDef"),

@@ -91,6 +91,7 @@ public class Heal extends AbstractEffect
 		{
 			amount += staticShotBonus + Math.sqrt(mAtkMul * effector.getMAtk(effector, null));
 			amount = effected.calcStat(Stat.HEAL_EFFECT, amount, null, null);
+			amount += effector.calcStat(Stat.HEAL_POWER, 0, null, null);
 			
 			if (effector.isPlayable() && (skill.getItemConsumeCount() <= 0))
 			{

@@ -276,6 +276,32 @@ public final class P110EnsoulTest
 		clear(SWORD);
 	}
 
+	/** What one Heal of power 1 restores to the caster. */
+	private static double heal() throws Exception
+	{
+		player.getStatus().setCurrentHp(1, false);
+		final var params = new StatSet();
+		params.set("power", 1);
+		final var set = new StatSet();
+		set.set("name", "Heal");
+		new handlers.skill.effects.Heal(null, null, set, params).onStart(player, player, (org.l2jmobius.gameserver.model.skill.Skill) InterludeWireFixtures.allocate(org.l2jmobius.gameserver.model.skill.Skill.class));
+		return player.getCurrentHp() - 1;
+	}
+
+	/** A healPower ability adds its flat amount to the wearer's own Heal, and only while applied. */
+	private static void healPower() throws Exception
+	{
+		Arrays.fill(org.l2jmobius.gameserver.config.custom.ClassBalanceConfig.PLAYER_HEALING_SKILL_MULTIPLIERS, 1f);
+		verify(load(data() + option(9, "Heal", "healPower", 20)) == 0, "healPower stat unknown");
+		final var ability = EnsoulData.getInstance().getAbility(9).options();
+		final double plain = heal();
+		ability.apply(player);
+		final double with = heal();
+		ability.remove(player);
+		verify((plain > 0) && (Math.abs(with - plain - 20) < 0.001) && (Math.abs(heal() - plain) < 0.001), "heal power " + plain + " to " + with);
+		load(data());
+	}
+
 	private static int load(String rows) throws Exception
 	{
 		final File file = File.createTempFile("ensoul", ".xml");
@@ -671,6 +697,7 @@ public final class P110EnsoulTest
 			load(data());
 
 			exchange(mind);
+			healPower();
 
 			// Item blocks: exact bytes with and without runes; Archive bytes do not change.
 			final Item shown = add(SWORD, 1);

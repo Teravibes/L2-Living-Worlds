@@ -686,3 +686,20 @@ game/data/scripts/handlers/chat/commands/admin/AdminLogin.java
 game/data/scripts/handlers/chat/commands/admin/AdminMenu.java
 game/data/scripts/handlers/chat/commands/admin/AdminPledge.java
 game/data/scripts/handlers/chat/commands/admin/AdminSiege.java
+# Classic gear systems and module hooks (public PRs 290, 293-303 minus 291/292): scripts and data the new jar uses.
+game/data/scripts/handlers/items/EnchantScrolls.java
+game/data/scripts/handlers/items/PetFood.java
+game/data/scripts/handlers/EffectMasterHandler.java
+game/data/scripts/handlers/chat/commands/admin/AdminEnchant.java
+game/data/html/admin/enchant.htm
+game/data/scripts/handlers/skill/effects/TalismanSlot.java
+game/data/scripts/handlers/skill/effects/JewelSlot.java
+game/data/scripts/handlers/skill/effects/RideMount.java
+game/data/scripts/handlers/skill/effects/SummonAgathion.java
+game/data/scripts/handlers/skill/effects/KnockBack.java
+game/data/scripts/handlers/skill/effects/DispelBySlot.java
+game/data/scripts/handlers/skill/effects/AbsorbDamage.java
+game/data/scripts/handlers/skill/effects/ChangeFace.java
+game/data/scripts/handlers/skill/effects/ChangeHairColor.java
+game/data/scripts/handlers/skill/effects/ChangeHairStyle.java
+game/data/xsd/enchantItemData.xsd

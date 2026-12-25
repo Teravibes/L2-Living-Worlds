@@ -9,6 +9,15 @@ of the unchanged native Interlude enchant system. Deploy GameServer.jar only.
 Native enchant levels are route 1 = 101..130, route 2 = 141..170, route 3 = 201..230. Classic carries them as
 (base level, sub level = route * 1000 + enchant 1..30). Any other value is rejected.
 
+## How a Classic player enchants (P110-INT-059)
+
+The Classic client opens skill enchanting from its own skill window (Alt+K), not from the trainer's list, like Mobius
+Classic 2.5 Zaken, which never sends ExEnchantSkillList. The enchant button shows only on skills that SkillList marks
+CanEnchant. The P110 SkillList codec sets that flag for every skill with a native enchant step the player can take now
+(3rd class, level 76, next step in the enchant tree). The info, detail and enchant requests still need the player next
+to their class trainer after talking to them, like Interlude. On Classic the trainer's "Enchant skill" link answers with
+a short note pointing to Alt+K and sends the skill list again, instead of the Interlude list the client ignores.
+
 ## Converted
 
 - ExEnchantSkillList (FE:29): native next-step rows become Classic rows (id, base level, current sub level), one per skill.
@@ -28,8 +37,5 @@ Native enchant levels are route 1 = 101..130, route 2 = 141..170, route 3 = 201.
 ## Needs a live Classic check
 
 - The enchant type numbering: only type 0 is treated as normal; confirm the Classic client sends 0 for normal.
-- Whether the client window opens from the trainer's EnchantSkillList bypass (FE:29) or only from its own skill window.
-- The Classic client must know the base skill level it is told; native enchanted levels (101+) are still sent to
-  the client as plain skill levels in SkillList (sub level 0).
 - ExEnchantSkillResult is only sent when the native outcome is visible (level changed, or SP spent with
   EnchantSkillKeepLevelOnFail). A failed first-step enchant that costs nothing sends no result packet.

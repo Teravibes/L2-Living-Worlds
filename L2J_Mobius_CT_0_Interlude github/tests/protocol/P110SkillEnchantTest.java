@@ -39,6 +39,69 @@ public final class P110SkillEnchantTest
     private static byte[] enchant(int type, int id, int level, int sub) { return le(12).putInt(type).putInt(id).putShort((short) level).putShort((short) sub).array(); }
     private static boolean failed(Recorder c) { return c.frames.size() == 1 && (c.frames.getFirst()[2] & 255) == 0x1F; }
 
+    /** One Classic SkillList row: {level, sub level, id, canEnchant}. */
+    private static List<int[]> skillRows(Recorder c)
+    {
+        verify(c.frames.size() == 1 && c.errors.isEmpty() && !c.closed, "skill list not written " + c.errors);
+        var b = ByteBuffer.wrap(c.frames.getFirst(), 2, c.frames.getFirst().length - 2).order(ByteOrder.LITTLE_ENDIAN);
+        verify((b.get() & 255) == 0x5F, "skill list opcode");
+        var rows = new java.util.ArrayList<int[]>();
+        for (int i = b.getInt(); i > 0; i--)
+        {
+            b.getInt(); int level = b.getShort(); int sub = b.getShort(); int id = b.getInt(); b.getInt(); b.get();
+            rows.add(new int[] {level, sub, id, b.get()});
+        }
+        return rows;
+    }
+
+    private static boolean canEnchant(Recorder c, int id) throws Exception
+    {
+        c.clear(); var list = new SkillList(); list.addSkill(id, c.getPlayer().getSkillLevel(id), false, false); list.addSkill(239, 1, true, false); c.sendPacket(list);
+        var rows = skillRows(c); verify(rows.size() == 2 && rows.get(1)[2] == 239 && rows.get(1)[3] == 0, "a skill with no enchant step is never flagged");
+        return rows.get(0)[3] == 1;
+    }
+
+    /** The Classic client opens enchanting from its skill window, only for skills flagged CanEnchant; the trainer link points there. */
+    private static void canEnchantFlag(Player dwarf) throws Exception
+    {
+        org.l2jmobius.gameserver.config.ServerConfig.DATAPACK_ROOT = new java.io.File(".");
+        var data = org.l2jmobius.gameserver.data.xml.EnchantSkillTreeData.getInstance();
+        @SuppressWarnings("unchecked") var tree = (List<org.l2jmobius.gameserver.model.skill.holders.EnchantSkillLearn>) P110Fields.value(data, "_enchantSkillTrees");
+        verify(tree.stream().noneMatch(l -> l.getId() == 239), "fixture skill 239 must have no enchant tree");
+        var step = tree.stream().filter(l -> (l.getMinSkillLevel() == l.getBaseLevel()) && (org.l2jmobius.gameserver.data.xml.SkillData.getInstance().getSkill(l.getId(), l.getBaseLevel()) != null)).findFirst().orElseThrow();
+        var skills = org.l2jmobius.gameserver.data.xml.SkillData.getInstance();
+        var ctor = Player.class.getDeclaredConstructor(int.class, org.l2jmobius.gameserver.model.actor.templates.PlayerTemplate.class, String.class, org.l2jmobius.gameserver.model.actor.appearance.PlayerAppearance.class); ctor.setAccessible(true);
+        var maestro = ctor.newInstance(dwarf.getObjectId() + 7, org.l2jmobius.gameserver.data.xml.PlayerTemplateData.getInstance().getTemplate(118), "Maestro", new org.l2jmobius.gameserver.model.actor.appearance.PlayerAppearance((byte) 0, (byte) 0, (byte) 0, false));
+        maestro.setBaseClass(118); maestro.getStatus().disableRegeneration(); field(maestro, "_accessLevel", dwarf.getAccessLevel());
+        maestro.addSkill(skills.getSkill(step.getId(), step.getBaseLevel())); maestro.addSkill(skills.getSkill(239, 1));
+        var c = new Recorder(maestro);
+        maestro.getStat().setLevel((byte) 76);
+        verify(canEnchant(c, step.getId()), "3rd class level 76 skill with a first enchant step not flagged CanEnchant");
+        maestro.getStat().setLevel((byte) 75);
+        verify(!canEnchant(c, step.getId()), "flagged below level 76");
+        // 2nd class (the Warsmith fixture) at level 76: Interlude needs the 3rd class change first.
+        dwarf.addSkill(skills.getSkill(step.getId(), step.getBaseLevel())); dwarf.getStat().setLevel((byte) 76);
+        verify(!canEnchant(new Recorder(dwarf), step.getId()), "flagged before the 3rd class change");
+        // Fully enchanted on a route: no further step, no button.
+        maestro.getStat().setLevel((byte) 76);
+        var last = tree.stream().filter(l -> (l.getId() == step.getId()) && (P110SkillEnchantPackets.subLevel(l.getLevel()) % 1000 == 30)).findFirst();
+        if (last.isPresent() && (skills.getSkill(step.getId(), last.get().getLevel()) != null))
+        {
+            maestro.addSkill(skills.getSkill(step.getId(), last.get().getLevel()));
+            verify(!canEnchant(c, step.getId()), "flagged at the top of a route");
+            maestro.addSkill(skills.getSkill(step.getId(), step.getBaseLevel()));
+        }
+        // The trainer's Enchant skill link: a note pointing at the skill window, never the Interlude list.
+        org.l2jmobius.gameserver.managers.IdManager.getInstance();
+        var set = new org.l2jmobius.gameserver.model.StatSet(); set.set("id", 30057); set.set("name", "TrainerFixture"); set.set("type", "Folk"); set.set("baseHpMax", 100); set.set("baseMpMax", 100);
+        var template = new org.l2jmobius.gameserver.model.actor.templates.NpcTemplate(set); template.setSkills(java.util.Map.of()); template.addTeachInfo(List.of(maestro.getPlayerClass()));
+        var trainer = new org.l2jmobius.gameserver.model.actor.instance.Folk(template); trainer.getStatus().disableRegeneration();
+        c.clear(); trainer.showEnchantSkillList(maestro);
+        verify(c.errors.isEmpty() && !c.closed, "trainer link broke the Classic session " + c.errors);
+        verify(c.packets.stream().anyMatch(x -> x instanceof NpcHtmlMessage), "trainer link did not answer with the note"); // The skill list refresh is scheduled on the thread pool.
+        verify(c.packets.stream().noneMatch(x -> x instanceof ExEnchantSkillList), "trainer link still sends the list the Classic client ignores");
+    }
+
     public static void main(String[] args) throws Exception
     {
         // Native level <-> Classic route/enchant sub level.
@@ -107,6 +170,7 @@ public final class P110SkillEnchantTest
         }
         var badSub = new Recorder(player); var raw = le(15).put((byte) 0xD0).putShort((short) 0xF).put(enchant(0, 1, 37, 1031)).flip();
         verify(P110ClientPackets.handle(ReadableBuffer.of(raw), badSub) == null && badSub.closed, "out-of-range sub level accepted");
+        canEnchantFlag(player);
         System.out.println("PASS Classic skill enchant layouts, request mapping and unsupported-type rejection: " + checks + " checks");
     }
 }

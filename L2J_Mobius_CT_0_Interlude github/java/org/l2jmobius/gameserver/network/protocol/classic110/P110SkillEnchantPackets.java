@@ -5,6 +5,7 @@ import static org.l2jmobius.gameserver.network.protocol.classic110.P110Fields.*;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -23,6 +24,7 @@ import org.l2jmobius.gameserver.network.clientpackets.RequestExEnchantSkill;
 import org.l2jmobius.gameserver.network.serverpackets.ActionFailed;
 import org.l2jmobius.gameserver.network.serverpackets.ExEnchantSkillInfo;
 import org.l2jmobius.gameserver.network.serverpackets.ExEnchantSkillList;
+import org.l2jmobius.gameserver.network.serverpackets.NpcHtmlMessage;
 
 /**
  * Classic skill enchanting (level 76+) around the native Interlude enchant system.
@@ -66,6 +68,32 @@ public final class P110SkillEnchantPackets
 		for (EnchantSkillLearn learn : EnchantSkillTreeData.getInstance().getAvailableEnchantSkills(player))
 			if ((learn.getId() == id) && (learn.getLevel() == level)) return learn;
 		return null;
+	}
+
+	/**
+	 * Skills the player can take a native enchant step of right now (3rd class, level 76, next step in the tree).
+	 * The Classic client opens skill enchanting from its own skill window (Alt+K), and only for skills that SkillList
+	 * marks with CanEnchant, like Mobius Classic 2.5 Zaken. It ignores ExEnchantSkillList.
+	 */
+	public static Set<Integer> enchantableSkills(Player player)
+	{
+		if ((player == null) || (player.getPlayerClass().level() < 3)) return Set.of();
+		final Set<Integer> ids = new HashSet<>();
+		for (EnchantSkillLearn learn : EnchantSkillTreeData.getInstance().getAvailableEnchantSkills(player))
+			ids.add(learn.getId());
+		return ids;
+	}
+
+	/**
+	 * The trainer's "Enchant skill" link for a Classic player: the client cannot show the Interlude list, so the trainer says
+	 * where the Classic enchant window is, and the skill list is sent again so the enchant buttons are current.
+	 */
+	public static void showTrainerHint(Npc trainer, Player player)
+	{
+		final NpcHtmlMessage html = new NpcHtmlMessage(trainer.getObjectId());
+		html.setHtml("<html><body>" + trainer.getName() + ":<br>Open your skill window (Alt+K) and press the enchant button on the skill you want to enchant.<br>Stay close to me while you do it, I am the one who teaches you.</body></html>");
+		player.sendPacket(html);
+		player.sendSkillList();
 	}
 
 	private static void opcode(WritableBuffer buffer, int opcode)

@@ -35,7 +35,7 @@ import org.l2jmobius.gameserver.model.item.ItemTemplate;
  * <p>Drawn in the look of the Living Services pages (the Item Codex and the rest): a gold title with a status line and an underline,
  * flat brown page tabs, sub-tab buttons for a choice (role, level, adena share, raid loot), coloured buttons for an action (green to
  * add, red to remove, blue to look), list columns with gold names, and dim help lines at the foot. The page is built for the Classic
- * client, 750 wide; {@link #forClient} turns it into the Interlude form (sek.cbui buttons, 610 wide). One text line per cell (the client
+ * client, 750 wide; {@link #forClient} turns it into the Interlude form (the client's L2UI_CH3 buttons, 610 wide). One text line per cell (the client
  * does not wrap a cell for us), and every page stays under the board's three packets (12,270 characters): eight rows a page.
  * Pure: the population answers through {@link Host}.
  */
@@ -847,7 +847,7 @@ final class ClanDeskBoard
 	/**
 	 * The page for the player's client. The page is drawn for the Classic client (its L2UI_NewTex buttons, tabs and underline, as the
 	 * Living Services pages draw them, 750 wide). The Interlude client has none of that art, so there every button becomes the board's
-	 * sek.cbui one (21 high; the picked tab or choice drawn pressed), the underline a grey line, and the widths shrink to its 610.
+	 * sek.cbui one and then the client's own L2UI_CH3 button ({@link BoardKit#interludeButtons}; the picked tab or choice drawn pressed), the underline a grey line, and the widths shrink to its 610.
 	 * @param html a page of {@link #page}
 	 * @param classic whether the player plays the Classic client
 	 * @return the page to send

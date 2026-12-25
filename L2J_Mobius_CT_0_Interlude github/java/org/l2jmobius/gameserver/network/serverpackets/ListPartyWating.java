@@ -31,8 +31,12 @@ import org.l2jmobius.gameserver.network.ServerPackets;
  */
 public class ListPartyWating extends ServerPacket
 {
-	/** Rooms per page: the Interlude client copies room titles and leader names into stack tables of 20 rows and never checks the count, so a 21st room crashes it (FPC-854). */
-	public static final int ROOMS_PER_PAGE = 20;
+	/**
+	 * Rooms per page. The Interlude client reads the list into an L2ParamStack built for 140 values (engine.dll ListPartyWatingPacket), 2 for the
+	 * header and 8 per room, so 18 rooms already overrun it and crash NConsoleWnd::OnListPartyWating (FPC-866). Its title and leader tables hold
+	 * 20 rooms (FPC-854). 16 rooms (130 values) stay inside both with room to spare.
+	 */
+	public static final int ROOMS_PER_PAGE = 16;
 	
 	private final Player _player;
 	private final int _loc;

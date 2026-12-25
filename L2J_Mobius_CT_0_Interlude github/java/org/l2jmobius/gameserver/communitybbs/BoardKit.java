@@ -89,9 +89,9 @@ public final class BoardKit
 		{ 47, 21, "L2UI_ch3.smallbutton1", "L2UI_ch3.smallbutton1_down" },
 		// @formatter:on
 	};
-	/** The Interlude board font's width of a letter, and the button's own margin, in px (measured on a client screenshot). */
-	private static final int LETTER_PX = 5;
-	private static final int LABEL_MARGIN = 10;
+	/** The Interlude board font: about 4.8 px a letter (24 px for 5), and the button's own margin, in px (measured on client screenshots). */
+	private static final int LETTERS_5_PX = 24;
+	private static final int LABEL_MARGIN = 8;
 	/** Marks a page built with this kit, so {@link #forPlayer} touches no other page. */
 	private static final String MARK = "<!--kit-->";
 
@@ -326,14 +326,18 @@ public final class BoardKit
 	}
 
 	/**
-	 * The board send hook: a kit page as the player's client draws it; any other page as it is.
+	 * The board send hook: for the Interlude client a kit page in its own form and any other page with no sek.cbui button wider than its art; the Classic client gets every page as it is.
 	 * @param html a page
 	 * @param player who gets it
 	 * @return the page to send
 	 */
 	public static String forPlayer(String html, Player player)
 	{
-		return ((html == null) || !html.contains(MARK)) ? html : forClient(html, classic(player));
+		if ((html == null) || classic(player))
+		{
+			return html;
+		}
+		return html.contains(MARK) ? forClient(html, false) : wideInterludeButtons(html);
 	}
 
 	/**
@@ -355,11 +359,87 @@ public final class BoardKit
 
 	/**
 	 * Gives every sek.cbui button of an Interlude page the client's own L2UI_CH3 button (FPC-873): the widest one that fits the space
-	 * the Classic layout gave it, one size up when its label needs it, and a link when even the widest is too narrow for the label. The
+	 * the Classic layout gave it, one size up when its label needs it, and the widest with the middle of the label cut when even that one is too narrow. The
 	 * picked tab or choice is drawn pressed.
 	 * @param page an Interlude page
 	 * @return the page with the client's own buttons
 	 */
+	private static int labelPx(String label)
+	{
+		return ((label.length() * LETTERS_5_PX) / 5) + LABEL_MARGIN;
+	}
+
+	/**
+	 * A label cut to fit a button: words dropped from the end of the part before " - " (a piece's variant, as in "Art of Battle Axe - Rsk.
+	 * Focus", stays whole), else from the end, with ".." where they were.
+	 * @param label the label
+	 * @param width the button width
+	 * @return the label, cut to fit
+	 */
+	static String shorten(String label, int width)
+	{
+		final int dash = label.lastIndexOf(" - ");
+		final String tail = (dash > 0) ? label.substring(dash) : "";
+		String head = (dash > 0) ? label.substring(0, dash) : label;
+		while (head.contains(" "))
+		{
+			head = head.substring(0, head.lastIndexOf(' '));
+			final String text = head + ".." + tail;
+			if (labelPx(text) <= width)
+			{
+				return text;
+			}
+		}
+		String text = label;
+		while ((text.length() > 3) && (labelPx(text + "..") > width))
+		{
+			text = text.substring(0, text.length() - 1);
+		}
+		return text.trim() + "..";
+	}
+
+	/** The sek.cbui art's width: a wider sek.cbui button shows the art and a piece of it again (FPC-873). */
+	private static final int SEK_ART_W = 102;
+	/** The stock navigation and Gatekeeper button (L2UI_CH3 bigbutton2), drawn at its art size. */
+	private static final String NAV_BUTTON = " width=114 height=30 back=\"L2UI_CH3.Button.bigbutton2_down\" fore=\"L2UI_CH3.Button.bigbutton2\">";
+
+	/**
+	 * The board send hook for every other page an Interlude client gets (FPC-873): a sek.cbui button wider than its art (a module page
+	 * drawn for Classic and turned grey for Interlude, such as the Living Services home and its menu column) becomes the client's own
+	 * button: the stock menu and Gatekeeper one (114 x 30) when it is that wide and its label fits, else the widest L2UI_CH3 button that
+	 * fits. sek.cbui buttons the art covers, as the stock pages draw them, stay as they are.
+	 * @param page a page
+	 * @return the page with no sek.cbui button wider than its art
+	 */
+	public static String wideInterludeButtons(String page)
+	{
+		if ((page == null) || !page.contains("sek.cbui"))
+		{
+			return page;
+		}
+		final Matcher m = SEK_BUTTON.matcher(page);
+		final StringBuffer out = new StringBuffer(page.length());
+		while (m.find())
+		{
+			final int width = Integer.parseInt(m.group(3));
+			final String button;
+			if (width <= SEK_ART_W)
+			{
+				button = m.group();
+			}
+			else if ((width >= 114) && (labelPx(m.group(1)) <= 114))
+			{
+				button = "<button value=\"" + m.group(1) + "\" action=\"bypass " + m.group(2) + "\"" + NAV_BUTTON;
+			}
+			else
+			{
+				button = ch3Button(m.group(1), m.group(2), width, "sek.cbui94".equals(m.group(4)));
+			}
+			m.appendReplacement(out, Matcher.quoteReplacement(button));
+		}
+		return m.appendTail(out).toString();
+	}
+
 	public static String interludeButtons(String page)
 	{
 		final Matcher m = SEK_BUTTON.matcher(page);
@@ -376,11 +456,11 @@ public final class BoardKit
 	 * @param bypass the command, without "bypass "
 	 * @param width the width the Classic layout gave the button, scaled to Interlude
 	 * @param picked whether the button is the picked tab or choice
-	 * @return the Interlude button, or a link when no button holds the label
+	 * @return the Interlude button
 	 */
 	static String ch3Button(String label, String bypass, int width, boolean picked)
 	{
-		final int need = (label.length() * LETTER_PX) + LABEL_MARGIN;
+		final int need = labelPx(label);
 		int pick = CH3_BUTTONS.length - 1;
 		for (int i = 0; i < CH3_BUTTONS.length; i++)
 		{
@@ -394,16 +474,18 @@ public final class BoardKit
 		{
 			pick--; // one size up for the label
 		}
+		String text = label;
 		if ((Integer) CH3_BUTTONS[pick][0] < need)
 		{
-			return "<a action=\"bypass " + bypass + "\">" + label + "</a>";
+			text = shorten(label, (Integer) CH3_BUTTONS[0][0]);
+			pick = 0;
 		}
 		final Object[] b = CH3_BUTTONS[pick];
 		final String normal = (String) b[2];
 		final String pressed = (String) b[3];
 		// Narrower than the smallest button: that one, cropped to the space (the stock pages do the same at 38).
 		final int drawn = ((pick == (CH3_BUTTONS.length - 1)) && (width < (Integer) b[0]) && (need <= width)) ? width : (Integer) b[0];
-		return "<button value=\"" + label + "\" action=\"bypass " + bypass + "\" width=" + drawn + " height=" + b[1] + " back=\"" + (picked ? normal : pressed) + "\" fore=\"" + (picked ? pressed : normal) + "\">";
+		return "<button value=\"" + text + "\" action=\"bypass " + bypass + "\" width=" + drawn + " height=" + b[1] + " back=\"" + (picked ? normal : pressed) + "\" fore=\"" + (picked ? pressed : normal) + "\">";
 	}
 
 	/** Every width=N but a 32 px icon's, scaled from the Classic page width to {@code width}. */

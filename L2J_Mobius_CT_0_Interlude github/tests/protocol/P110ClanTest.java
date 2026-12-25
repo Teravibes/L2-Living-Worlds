@@ -79,6 +79,8 @@ public final class P110ClanTest
    if(!Arrays.equals(before,InterludeWireFixtures.wire(shared,nativeClient,false)))throw new AssertionError("Classic mutated shared native clan packet");
   }
   System.out.println("PASS clan privileges, invitation, member info, subpledge roster and empty war layouts");
+  // FPC-872: FE:13D ExPledgeCount for Classic's bottom bar (Mobius Classic 2.5 Zaken layout: one int, the online number).
+  P110GameplayWireTest.assertWire(org.l2jmobius.gameserver.network.protocol.classic110.P110ClanPackets.onlineCount(clan),"fe3d0100000000");
   System.out.println("PASS clan login skill, roster, status, info, skill add and online/offline update layouts");
  }
  private static String roster(boolean populated) {

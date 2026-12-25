@@ -464,6 +464,7 @@ public final class LivingClans
 	private List<String> _crestSets;
 	private List<String> _allyCrestSets;
 	private final Map<String, Integer> _allyCrestIds = new HashMap<>(); // ally crest set -> its registered crest id
+	private final Map<Integer, Integer> _barCounts = new HashMap<>(); // clan -> online number last sent to Classic bottom bars (FPC-872)
 	final ClanRules.Pending _pending = new ClanRules.Pending(); // the tithe not yet in a warehouse
 	private final ClanWars _wars; // wars, peaces, skirmishes and alliances (Phase 6)
 	final Map<Long, Flight> _inFlight = new ConcurrentHashMap<>(); // hot bots whose founding or join waits on the game thread
@@ -729,6 +730,7 @@ public final class LivingClans
 		{
 			reconcile(bots);
 			OFF_CHARS = offChars(bots, now);
+			barCounts();
 			if (now < _nextPassAt)
 			{
 				return;
@@ -1099,6 +1101,35 @@ public final class LivingClans
 		}
 	}
 
+	/**
+	 * Classic shows the clan's online number on its bottom bar (FE:13D); a living bot going on or off a break changes what the clan
+	 * window shows without any member packet, so a changed number is sent to the clan's Classic players (FPC-872). Interlude has no bar.
+	 */
+	private void barCounts()
+	{
+		for (Clan clan : ClanTable.getInstance().getClans())
+		{
+			final List<Player> online = clan.getOnlineMembers(0);
+			if (online.isEmpty())
+			{
+				_barCounts.remove(clan.getId());
+				continue;
+			}
+			final int count = org.l2jmobius.gameserver.network.protocol.classic110.P110ClanPackets.shownOnline(clan);
+			final Integer sent = _barCounts.put(clan.getId(), count);
+			if ((sent == null) || (sent != count))
+			{
+				for (Player member : online)
+				{
+					if ((member.getClient() != null) && (member.getClient().getProtocolProfile() == org.l2jmobius.gameserver.network.protocol.ProtocolProfile.CLASSIC_110))
+					{
+						member.sendPacket(org.l2jmobius.gameserver.network.protocol.classic110.P110ClanPackets.onlineCount(clan));
+					}
+				}
+			}
+		}
+	}
+	
 	/**
 	 * Keeps the level and class each offline bot shows in its clan's member list current: the roster holds what the character row
 	 * said when it joined or when the server started, and a cold bot levels and changes class without a player instance (FPC-559).

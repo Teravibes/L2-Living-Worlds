@@ -185,6 +185,40 @@ public final class P110PartyMatchingTest
 			PartyMatchRoomList.getInstance().getRooms().remove(room);
 			PartyMatchWaitingList.getInstance().getPlayers().remove(joiner);
 		}
+		// FPC-874: Classic Disband sends the room id and one unused DWORD (or only the id); Exit and Disband use the player's real room.
+		var leader = joiner; // the fuller fixture (one per JVM): stock room code broadcasts user info to the leader
+		var guest = player(12012, "Guest");
+		var exitRoom = new PartyMatchRoom(27011, "Exit", 0, 1, 80, 9, leader);
+		PartyMatchRoomList.getInstance().addPartyMatchRoom(exitRoom.getId(), exitRoom);
+		leader.setPartyRoom(exitRoom.getId());
+		try
+		{
+			var exits = new Recorder();
+			check(route(exits, 0x1000A, ints(exitRoom.getId(), 0)) != null, "Classic 8-byte disband refused");
+			check(route(exits, 0x1000A, ints(exitRoom.getId())) != null, "Classic 4-byte disband refused");
+			exitRoom.addMember(guest);
+			guest.setPartyRoom(exitRoom.getId());
+			exits.setPlayer(guest);
+			route(exits, 0x1000A, ints(exitRoom.getId(), 0)).run();
+			check(PartyMatchRoomList.getInstance().getRoom(exitRoom.getId()) == exitRoom, "a member disbanded someone else's room");
+			route(exits, 0x1000B, ints(exitRoom.getId())).run();
+			check(!exitRoom.getPartyMembers().contains(guest) && guest.getPartyRoom() == 0, "member Exit did not leave the room");
+			check(PartyMatchRoomList.getInstance().getRoom(exitRoom.getId()) == exitRoom, "member Exit closed the room");
+			exits.setPlayer(leader);
+			route(exits, 0x1000B, ints(999999)).run(); // a stale room number: the leader's real room is used
+			check(PartyMatchRoomList.getInstance().getRoom(exitRoom.getId()) == null && leader.getPartyRoom() == 0, "lone leader Exit left the room open");
+			healthy(exits);
+			var again = new PartyMatchRoom(27012, "Disband", 0, 1, 80, 9, leader);
+			PartyMatchRoomList.getInstance().addPartyMatchRoom(again.getId(), again);
+			leader.setPartyRoom(again.getId());
+			route(exits, 0x1000A, ints(again.getId(), 0)).run();
+			check(PartyMatchRoomList.getInstance().getRoom(again.getId()) == null && leader.getPartyRoom() == 0, "leader Disband did not close the room");
+			healthy(exits);
+		}
+		finally
+		{
+			PartyMatchRoomList.getInstance().getRooms().removeIf(r -> r.getId() == 27011 || r.getId() == 27012);
+		}
 		var unauthenticated = new Recorder();
 		unauthenticated.setProtocolOk(false);
 		route(unauthenticated, 0x81, new byte[1]);

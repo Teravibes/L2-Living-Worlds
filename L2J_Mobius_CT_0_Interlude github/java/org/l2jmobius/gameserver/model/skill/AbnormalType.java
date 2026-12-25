@@ -413,7 +413,8 @@ public enum AbnormalType
 	WEAPON_MASTERY,
 	WILL,
 	WIND_DOT,
-	WP_CHANGE_EVENT;
+	WP_CHANGE_EVENT,
+	KNOCKDOWN;
 	
 	/**
 	 * Get the enumerate for the given String.

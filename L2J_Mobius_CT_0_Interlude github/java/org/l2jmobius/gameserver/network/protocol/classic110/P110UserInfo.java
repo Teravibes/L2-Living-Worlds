@@ -3,6 +3,7 @@ package org.l2jmobius.gameserver.network.protocol.classic110;
 import org.l2jmobius.commons.network.WritableBuffer;
 import org.l2jmobius.gameserver.data.xml.ExperienceData;
 import org.l2jmobius.gameserver.model.actor.Player;
+import org.l2jmobius.gameserver.model.stats.Stat;
 import org.l2jmobius.gameserver.network.serverpackets.ServerPacket;
 
 /** Full P110 UserInfo. Each CT0 UserInfo update contains the complete native player state. */
@@ -61,13 +62,13 @@ final class P110UserInfo
 		b.writeByte(0);
 		// APPAREANCE
 		b.writeShort(15);
-		b.writeInt(appearance.getHairStyle());
-		b.writeInt(appearance.getHairColor());
-		b.writeInt(appearance.getFace());
+		b.writeInt(p.getVisualHair());
+		b.writeInt(p.getVisualHairColor());
+		b.writeInt(p.getVisualFace());
 		b.writeByte(true);
 		// STATUS
 		b.writeShort(6);
-		b.writeByte(p.getMountType().ordinal());
+		b.writeByte(p.getClientMountType().ordinal());
 		b.writeByte(p.getPrivateStoreType().getId());
 		b.writeByte(p.hasDwarvenCraft() || p.getSkillLevel(248) > 0);
 		b.writeByte(0x00);
@@ -83,9 +84,9 @@ final class P110UserInfo
 		b.writeInt((int) p.getMAtk(null, null));
 		b.writeInt(p.getMAtkSpd());
 		b.writeInt((int) p.getPAtkSpd()); // Seems like atk speed - 1
-		b.writeInt(0);
+		b.writeInt((int) p.calcStat(Stat.MAGIC_EVASION_RATE, 0, null, null)); // magic evasion bonus
 		b.writeInt((int) p.getMDef(null, null));
-		b.writeInt(0);
+		b.writeInt((int) p.calcStat(Stat.ACCURACY_MAGIC, 0, null, null)); // magic accuracy bonus
 		b.writeInt(p.getMCriticalHit(null, null));
 		// ELEMENTALS
 		b.writeShort(14);
@@ -147,8 +148,8 @@ final class P110UserInfo
 		b.writeInt(0);
 		// SLOTS
 		b.writeShort(9);
-		b.writeByte(0);
-		b.writeByte(0);
+		b.writeByte(p.getInventory().getTalismanSlots());
+		b.writeByte(p.getInventory().getBroochJewelSlots());
 		b.writeByte(p.getTeam().getId());
 		b.writeByte(0x00); // (1 = Red, 2 = White, 3 = White Pink) dotted ring on the floor
 		b.writeByte(0x00);

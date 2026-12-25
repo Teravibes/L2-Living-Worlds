@@ -38,6 +38,7 @@ import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.model.item.enums.ItemLocation;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.item.instance.Item;
+import org.l2jmobius.gameserver.modules.ServerRules;
 import org.l2jmobius.gameserver.model.variables.ItemVariables;
 import org.l2jmobius.gameserver.network.serverpackets.InventoryUpdate;
 
@@ -228,7 +229,7 @@ public abstract class ItemContainer
 		if ((olditem != null) && olditem.isStackable())
 		{
 			final int count = newItem.getCount();
-			olditem.changeCount(process, count, actor, reference);
+			changeCount(olditem, process, count, actor, reference);
 			olditem.setLastChange(Item.MODIFIED);
 			
 			// And destroys the item
@@ -266,7 +267,7 @@ public abstract class ItemContainer
 		// If stackable item is found in inventory just add to current quantity
 		if ((item != null) && item.isStackable())
 		{
-			item.changeCount(process, count, actor, reference);
+			changeCount(item, process, count, actor, reference);
 			item.setLastChange(Item.MODIFIED);
 		}
 		else // If item hasn't be found in inventory, create new one
@@ -326,6 +327,28 @@ public abstract class ItemContainer
 	 */
 	public Item transferItem(ItemProcessType process, int objectId, int countValue, ItemContainer target, Player actor, Object reference)
 	{
+		// A transfer only changes where adena is; a payment passes another process type.
+		final boolean move = (process == ItemProcessType.TRANSFER) && ServerRules.watchingAdena();
+		if (move)
+		{
+			ServerRules.movingAdena(true);
+		}
+		
+		try
+		{
+			return moveItem(process, objectId, countValue, target, actor, reference);
+		}
+		finally
+		{
+			if (move)
+			{
+				ServerRules.movingAdena(false);
+			}
+		}
+	}
+	
+	private Item moveItem(ItemProcessType process, int objectId, int countValue, ItemContainer target, Player actor, Object reference)
+	{
 		if (target == null)
 		{
 			return null;
@@ -364,7 +387,7 @@ public abstract class ItemContainer
 			{
 				if (sourceitem.getCount() > count) // If possible, only update counts
 				{
-					sourceitem.changeCount(process, -count, actor, reference);
+					changeCount(sourceitem, process, -count, actor, reference);
 				}
 				else // Otherwise destroy old item
 				{
@@ -374,7 +397,7 @@ public abstract class ItemContainer
 				
 				if (targetitem != null) // If possible, only update counts
 				{
-					targetitem.changeCount(process, count, actor, reference);
+					target.changeCount(targetitem, process, count, actor, reference);
 				}
 				else // Otherwise add new item
 				{
@@ -393,6 +416,8 @@ public abstract class ItemContainer
 			{
 				sourceitem.getAugmentation().removeBonus(actor);
 			}
+			
+			sourceitem.removeRunes();
 			
 			refreshWeight();
 			target.refreshWeight();
@@ -430,7 +455,7 @@ public abstract class ItemContainer
 			// Adjust item quantity
 			if (item.getCount() > count)
 			{
-				item.changeCount(process, -count, actor, reference);
+				changeCount(item, process, -count, actor, reference);
 				item.setLastChange(Item.MODIFIED);
 				refreshWeight();
 			}
@@ -516,6 +541,19 @@ public abstract class ItemContainer
 		}
 		
 		return 0;
+	}
+	
+	/** Changes the count of an item this container holds. */
+	protected void changeCount(Item item, ItemProcessType process, int count, Player actor, Object reference)
+	{
+		final int before = item.getCount();
+		item.changeCount(process, count, actor, reference);
+		countChanged(item, item.getCount() - before);
+	}
+	
+	/** The count of a held item changed by {@code delta}. */
+	protected void countChanged(Item item, int delta)
+	{
 	}
 	
 	/**

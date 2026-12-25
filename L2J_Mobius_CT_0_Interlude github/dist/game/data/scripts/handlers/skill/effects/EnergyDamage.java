@@ -131,7 +131,7 @@ public class EnergyDamage extends AbstractEffect
 			// charge count should be the count before casting the skill but since its reduced before calling effects
 			// we add skill consume charges to current charges
 			final double energyChargesBoost = (((attacker.getCharges() + skill.getChargeConsumeCount()) - 1) * 0.2) + 1;
-			attack += _power;
+			attack += Formulas.skillPower(attacker, effected, skill, _power);
 			attack *= ssBoost;
 			attack *= energyChargesBoost;
 			attack *= weaponTypeBoost;
@@ -162,6 +162,12 @@ public class EnergyDamage extends AbstractEffect
 				damage += critAdd; // Absolute (applies to both mobs and players).
 				// (optional retail) Additive resistance of the target.
 				damage += effected.calcStat(Stat.DEFENCE_CRITICAL_DAMAGE_ADD, 0, effected, skill);
+				damage = Formulas.physicalSkillCrit(attacker, effected, skill, damage) + attacker.calcStat(Stat.PHYSICAL_SKILL_CRIT_DMG_ADD, 0, effected, skill);
+			}
+			
+			if (ss)
+			{
+				damage *= Formulas.shotsBonus(attacker, false);
 			}
 			
 			if (attacker.isPlayable())

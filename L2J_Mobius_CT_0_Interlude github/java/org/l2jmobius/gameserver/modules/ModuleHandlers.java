@@ -22,6 +22,7 @@ package org.l2jmobius.gameserver.modules;
 
 import java.util.Arrays;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 import java.util.logging.Logger;
 
 import org.l2jmobius.gameserver.handler.AdminCommandHandler;
@@ -150,6 +151,18 @@ public class ModuleHandlers
 	public void registerBoardTab(String label, String bypass)
 	{
 		CommunityBoardHandler.getInstance().addNavigationTab(label, bypass);
+		_handles.record("community board tab " + label);
+	}
+
+	/**
+	 * Adds a navigation button that shows only while the module's feature is on (FPC-869).
+	 * @param label the button text
+	 * @param bypass the board command the button runs; register its handler with {@link #registerBoard}
+	 * @param shown asked each time the column is drawn: false hides the button
+	 */
+	public void registerBoardTab(String label, String bypass, BooleanSupplier shown)
+	{
+		CommunityBoardHandler.getInstance().addNavigationTab(label, bypass, shown);
 		_handles.record("community board tab " + label);
 	}
 

@@ -8,6 +8,7 @@ import java.util.Map;
 import org.l2jmobius.commons.network.WritableBuffer;
 import org.l2jmobius.gameserver.config.GeneralConfig;
 import org.l2jmobius.gameserver.managers.CursedWeaponsManager;
+import org.l2jmobius.gameserver.model.skill.AbnormalVisualEffect;
 import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.WorldObject;
 import org.l2jmobius.gameserver.model.actor.Creature;
@@ -30,7 +31,11 @@ public final class P110ActorPackets
 		Inventory.PAPERDOLL_RFINGER, Inventory.PAPERDOLL_LFINGER, Inventory.PAPERDOLL_HEAD, Inventory.PAPERDOLL_RHAND,
 		Inventory.PAPERDOLL_LHAND, Inventory.PAPERDOLL_GLOVES, Inventory.PAPERDOLL_CHEST, Inventory.PAPERDOLL_LEGS,
 		Inventory.PAPERDOLL_FEET, Inventory.PAPERDOLL_CLOAK, Inventory.PAPERDOLL_RHAND, Inventory.PAPERDOLL_HAIR,
-		Inventory.PAPERDOLL_HAIR2
+		Inventory.PAPERDOLL_HAIR2, Inventory.PAPERDOLL_RBRACELET, Inventory.PAPERDOLL_LBRACELET,
+		Inventory.PAPERDOLL_DECO1, Inventory.PAPERDOLL_DECO2, Inventory.PAPERDOLL_DECO3,
+		Inventory.PAPERDOLL_DECO4, Inventory.PAPERDOLL_DECO5, Inventory.PAPERDOLL_DECO6, Inventory.PAPERDOLL_BELT,
+		Inventory.PAPERDOLL_BROOCH, Inventory.PAPERDOLL_JEWEL1, Inventory.PAPERDOLL_JEWEL2, Inventory.PAPERDOLL_JEWEL3,
+		Inventory.PAPERDOLL_JEWEL4, Inventory.PAPERDOLL_JEWEL5, Inventory.PAPERDOLL_JEWEL6
 	};
 	private static final int WIRE_SLOT_COUNT = 33;
 	private static final int[] AUGMENT_SLOTS = { Inventory.PAPERDOLL_RHAND, Inventory.PAPERDOLL_LHAND, Inventory.PAPERDOLL_RHAND };
@@ -195,7 +200,7 @@ public final class P110ActorPackets
 		b.writeByte(actor.isInCombat());
 		b.writeByte(actor.isAlikeDead() && (p == null || !p.isInOlympiadMode()));
 		b.writeByte(actor.isInvisible());
-		b.writeByte(p == null ? 0 : p.getMountType().ordinal());
+		b.writeByte(p == null ? 0 : p.getClientMountType().ordinal());
 		b.writeByte(appearance.store());
 		final Integer[] cubics = p == null ? new Integer[0] : p.getCubics().keySet().toArray(Integer[]::new);
 		b.writeShort(cubics.length);
@@ -225,8 +230,8 @@ public final class P110ActorPackets
 		b.writeInt(appearance.titleColor());
 		b.writeByte(p == null ? 0 : cursedLevel(p));
 		b.writeInt(clan == null ? 0 : clan.getReputationScore());
-		b.writeInt(0); // transformation
-		b.writeInt(holder == null ? 0 : holder.getAgathionId());
+		b.writeInt(p == null ? 0 : p.getRideTransformationId()); // transformation
+		b.writeInt(p != null ? p.getAgathionId() : holder.getAgathionId());
 		b.writeByte(0);
 		b.writeInt(p == null ? 0 : (int) Math.round(p.getCurrentCp()));
 		b.writeInt(actor.getMaxHp());
@@ -269,12 +274,25 @@ public final class P110ActorPackets
 		b.writeShort(flyWalk);
 	}
 
+	/** Classic client id of the lying-down look. */
+	private static final int KNOCKDOWN_ID = 51;
+
 	static int[] effects(Creature actor, boolean invisible)
 	{
-		final int[] ids = abnormalIds(actor.getAbnormalVisualEffects(), actor.getAbnormalVisualEffectSpecial(), invisible);
+		int normal = actor.getAbnormalVisualEffects();
+		final boolean knockedDown = actor.hasAbnormalVisualEffect(AbnormalVisualEffect.KNOCKDOWN);
+		if (knockedDown && !actor.hasAbnormalVisualEffect(AbnormalVisualEffect.STUN))
+		{
+			normal &= ~AbnormalVisualEffect.STUN.getMask(); // only there for Interlude clients
+		}
+		int[] ids = abnormalIds(normal, actor.getAbnormalVisualEffectSpecial(), invisible);
+		if (knockedDown)
+		{
+			ids = withExtra(ids, java.util.List.of(KNOCKDOWN_ID));
+		}
 		if (!(actor instanceof Player) || ((Player) actor).getVisualOverrides().getEffects().isEmpty())
 		{
-			return ids; // unused override: same array as before
+			return (actor instanceof Npc npc) && !npc.getVisualEffects().isEmpty() ? withExtra(ids, npc.getVisualEffects()) : ids; // unused override: same array as before
 		}
 		return withExtra(ids, ((Player) actor).getVisualOverrides().getEffects());
 	}
@@ -396,7 +414,7 @@ public final class P110ActorPackets
 				b.writeByte(0xFE);
 				b.writeShort(0x158);
 				b.writeInt(player.getObjectId());
-				b.writeInt(0);
+				b.writeInt(player.getRideTransformationId());
 				writeEffects(b, effects(player, player.isInvisible()));
 			}
 		};
@@ -407,6 +425,7 @@ public final class P110ActorPackets
 	{
 		final int objectId = player.getObjectId();
 		final int[] ids = player.getCubics().keySet().stream().mapToInt(Integer::intValue).sorted().toArray();
+		final int agathionId = player.getAgathionId();
 		return new P110ServerPacket()
 		{
 			@Override public void writeImpl(GameClient client, WritableBuffer buffer)
@@ -414,7 +433,7 @@ public final class P110ActorPackets
 				buffer.writeByte(0xFE); buffer.writeShort(0x157);
 				buffer.writeInt(objectId); buffer.writeShort(ids.length);
 				for (int id : ids) buffer.writeShort(id);
-				buffer.writeInt(0); // Native Interlude has no agathion.
+				buffer.writeInt(agathionId);
 			}
 		};
 	}

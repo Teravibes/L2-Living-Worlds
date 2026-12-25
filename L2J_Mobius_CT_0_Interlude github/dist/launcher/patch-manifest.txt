@@ -651,3 +651,59 @@ game/data/scripts/ai/others/CastleDefendTeleporter/third_group_4.html
 game/data/scripts/ai/others/CastleDefendTeleporter/third_group_5.html
 game/data/scripts/ai/others/CastleDefendTeleporter/third_group_no.html
 # Combat recorder 0.1.7 (FPC-863): no more "Seal of Ruler cannot be used" on every hit. module.json and CombatRecorderModule.java are already listed above.
+# Admin menu repairs: dead buttons and pages, cut-off pages, clan dismiss prompt, missing command access rows.
+game/data/scripts/handlers/MasterHandler.java
+game/data/scripts/handlers/bypass/communityboard/GmPanelBoard.java
+game/config/AdminCommands.xml
+game/data/html/admin/accountinfo.htm
+game/data/html/admin/castlesiegetime.htm
+game/data/html/admin/char_menu.htm
+game/data/html/admin/charinfo.htm
+game/data/html/admin/charmanage.htm
+game/data/html/admin/documentation.txt
+game/data/html/admin/effects_menu.htm
+game/data/html/admin/gm_menu.htm
+game/data/html/admin/help/main_menu.htm
+game/data/html/admin/instancezone.htm
+game/data/html/admin/instancezone2.htm
+game/data/html/admin/login.htm
+game/data/html/admin/rates.htm
+game/data/html/admin/server_menu.htm
+game/data/html/admin/shutdown.htm
+game/data/html/admin/teleports.htm
+game/data/html/admin/teleports/WorldAreas/AdenTerritory.htm
+game/data/html/admin/teleports/WorldAreas/DionTerritory.htm
+game/data/html/admin/teleports/WorldAreas/GiranTerritory.htm
+game/data/html/admin/teleports/WorldAreas/GludioTerritory.htm
+game/data/html/admin/teleports/WorldAreas/GoddardTerritory.htm
+game/data/html/admin/teleports/WorldAreas/InnadrilTerritory.htm
+game/data/html/admin/teleports/WorldAreas/OrenTerritory.htm
+game/data/html/admin/teleports/WorldAreas/RuneTerritory.htm
+game/data/html/admin/teleports/WorldAreas/SchuttgartTerritory.htm
+game/data/scripts/handlers/chat/commands/admin/AdminAdmin.java
+game/data/scripts/handlers/chat/commands/admin/AdminGeodata.java
+game/data/scripts/handlers/chat/commands/admin/AdminLogin.java
+game/data/scripts/handlers/chat/commands/admin/AdminMenu.java
+game/data/scripts/handlers/chat/commands/admin/AdminPledge.java
+game/data/scripts/handlers/chat/commands/admin/AdminSiege.java
+# Classic gear systems and module hooks (public PRs 290, 293-303 minus 291/292): scripts and data the new jar uses.
+game/data/scripts/handlers/items/EnchantScrolls.java
+game/data/scripts/handlers/items/PetFood.java
+game/data/scripts/handlers/EffectMasterHandler.java
+game/data/scripts/handlers/chat/commands/admin/AdminEnchant.java
+game/data/html/admin/enchant.htm
+game/data/scripts/handlers/skill/effects/TalismanSlot.java
+game/data/scripts/handlers/skill/effects/JewelSlot.java
+game/data/scripts/handlers/skill/effects/RideMount.java
+game/data/scripts/handlers/skill/effects/SummonAgathion.java
+game/data/scripts/handlers/skill/effects/KnockBack.java
+game/data/scripts/handlers/skill/effects/DispelBySlot.java
+game/data/scripts/handlers/skill/effects/AbsorbDamage.java
+game/data/scripts/handlers/skill/effects/ChangeFace.java
+game/data/scripts/handlers/skill/effects/ChangeHairColor.java
+game/data/scripts/handlers/skill/effects/ChangeHairStyle.java
+game/data/xsd/enchantItemData.xsd
+# Classic runes (public PR 304): rune window bypass for NPC links.
+game/data/scripts/handlers/bypass/npc/EnsoulWindow.java
+# FPC-868/869 Interlude board buttons and My Clan tab hidden with PlayerClanDesk off: libs/GameServer.jar. LivingPopulationModule.java
+# (needs this jar) and clans.ini (comment only) are already listed above.

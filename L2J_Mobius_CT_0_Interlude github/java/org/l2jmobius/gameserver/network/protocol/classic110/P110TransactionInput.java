@@ -46,14 +46,15 @@ public final class P110TransactionInput {
   }
   if(opcode==0x83 || opcode==0x9F){
    boolean buy=opcode==0x83;ByteBuffer in=ByteBuffer.wrap(body).order(ByteOrder.LITTLE_ENDIAN);int owner=in.getInt(),count=in.getInt(),row=buy?20:42;
-   if(owner<0 || (count>0 && owner==0) || count<0 || count>org.l2jmobius.gameserver.config.PlayerConfig.MAX_ITEM_IN_PACKET || (long)count*row!=in.remaining())throw new IllegalArgumentException("Invalid private-store transaction");
+   if(owner<0 || (count>0 && owner==0) || count<0 || count>org.l2jmobius.gameserver.config.PlayerConfig.MAX_ITEM_IN_PACKET || (buy?(long)count*row!=in.remaining():(long)count*row>in.remaining()))throw new IllegalArgumentException("Invalid private-store transaction");
    ByteBuffer out=ByteBuffer.allocate(8+count*(buy?12:20)).order(ByteOrder.LITTLE_ENDIAN).putInt(owner).putInt(count);
    for(int i=0;i<count;i++){
     int object=in.getInt();if(object<1)throw new IllegalArgumentException("Invalid store object/slot");out.putInt(object);
     if(!buy){int item=in.getInt();if(item<1)throw new IllegalArgumentException("Invalid store item");out.putInt(item).putShort(in.getShort()).putShort(in.getShort());}
     int quantity=Math.toIntExact(in.getLong()),price=Math.toIntExact(in.getLong());if(quantity<1 || price<0)throw new IllegalArgumentException("Invalid store count/price");out.putInt(quantity).putInt(price);
-    if(!buy && (in.getInt()!=0 || in.getInt()!=0 || in.getInt()!=0 || in.get()!=0 || in.get()!=0))throw new IllegalArgumentException("Unsupported store options");
+    if(!buy){if(in.getInt()!=0 || in.getInt()!=0 || in.getInt()!=0)throw new IllegalArgumentException("Unsupported store options");P110StoreInput.skipRunes(in);}
    }
+   if(in.hasRemaining())throw new IllegalArgumentException("Invalid private-store transaction");
    return out.array();
   }
   if(opcode==0xBB){
@@ -82,12 +83,14 @@ public final class P110TransactionInput {
    if(body.length!=4 && body.length!=8)throw new IllegalArgumentException("Invalid unequip slot width");
    ByteBuffer input=ByteBuffer.wrap(body).order(ByteOrder.LITTLE_ENDIAN);
    long mask=body.length==8 ? input.getLong() : Integer.toUnsignedLong(input.getInt());
-   // Later-chronicle slots must not alias native slots through narrowing.
-   if((mask & 0xffffffff00000000L)!=0)return -1;
+   // Later-chronicle slots must not alias native slots through narrowing; jewels 3 to 6 sit above 32 bits.
+   if((mask & 0xffffffff00000000L)!=0)return sixSlot(mask);
    return unequipSlot((int)mask);
  }
  public static int unequipSlot(int mask) {
    final int resolvedMask = mask==0x4080 ? 0x4000 : mask; // Donor SLOT_MULTI_ALLWEAPON shares the right-hand slot.
+   final int numbered=sixSlot(Integer.toUnsignedLong(resolvedMask));
+   if(numbered>=0)return numbered;
    var part=java.util.Arrays.stream(org.l2jmobius.gameserver.model.item.enums.BodyPart.values()).filter(p->p.getMask()==resolvedMask).findFirst().orElse(null);
    if(part==null)return -1;
    int slot=switch(part){
@@ -97,5 +100,15 @@ public final class P110TransactionInput {
     default -> org.l2jmobius.gameserver.model.item.enums.BodyPart.getPaperdollIndex(part);
    };
    return slot;
+ }
+ /** The client names the six talisman slots with the six bits from DECO up, and the six jewel slots with the six from BROOCH_JEWEL up. */
+ private static int sixSlot(long mask) {
+   if(Long.bitCount(mask)!=1)return -1;
+   final int bit=Long.numberOfTrailingZeros(mask);
+   final int deco=bit-Integer.numberOfTrailingZeros(org.l2jmobius.gameserver.model.item.enums.BodyPart.DECO.getMask());
+   if(deco>=0 && deco<6)return org.l2jmobius.gameserver.model.itemcontainer.Inventory.PAPERDOLL_DECO1+deco;
+   final int jewel=bit-Integer.numberOfTrailingZeros(org.l2jmobius.gameserver.model.item.enums.BodyPart.BROOCH_JEWEL.getMask());
+   if(jewel>=0 && jewel<6)return org.l2jmobius.gameserver.model.itemcontainer.Inventory.PAPERDOLL_JEWEL1+jewel;
+   return -1;
  }
 }

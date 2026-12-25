@@ -531,11 +531,11 @@ public class LivingPopulationModule implements GameModule
 				context.logging().warning("Market board not added: " + e.getMessage());
 			}
 		}
-		// My Clan (FPC-753): a real player's clan with living bots in it, run from one page. clans.ini PlayerClanDesk turns what is behind it on or off.
+		// My Clan (FPC-753): a real player's clan with living bots in it, run from one page. clans.ini PlayerClanDesk turns it on or off; the tab hides while it is off (FPC-869).
 		try
 		{
 			context.handlers().registerBoard(new ClanDeskTab());
-			context.handlers().registerBoardTab("My Clan", ClanDeskTab.COMMAND);
+			context.handlers().registerBoardTab("My Clan", ClanDeskTab.COMMAND, () -> LivingPopulationManager.getInstance().clanDeskOn());
 		}
 		catch (IllegalStateException e)
 		{

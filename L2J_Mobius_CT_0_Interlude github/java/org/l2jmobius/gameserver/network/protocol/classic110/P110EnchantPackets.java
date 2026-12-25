@@ -8,6 +8,7 @@ import org.l2jmobius.gameserver.data.xml.EnchantItemData;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.item.EtcItem;
 import org.l2jmobius.gameserver.model.item.enchant.EnchantScroll;
+import org.l2jmobius.gameserver.model.item.enchant.EnchantSupportItem;
 import org.l2jmobius.gameserver.model.item.instance.Item;
 import org.l2jmobius.gameserver.network.GameClient;
 import org.l2jmobius.gameserver.network.SystemMessageId;
@@ -99,18 +100,16 @@ public final class P110EnchantPackets
     static ClientPacket confirm(){return new Confirm();}
     private static final class Confirm extends RequestEnchantItem
     {
-        private int support;
         @Override protected void readImpl()
         {
             if (remaining()!=4 && remaining()!=8) throw new IllegalArgumentException("Invalid enchant confirmation width");
-            super.readImpl();if(remaining()==4)support=readInt();
+            super.readImpl();if(remaining()==4)_supportId=readInt();
         }
         @Override protected void runImpl()
         {
             final Player p=getPlayer();if(p==null)return;
             synchronized(p)
             {
-                if(support!=0){clear(getClient(),p);p.sendPacket(new Result(2,0,0,0));p.sendMessage("Enchant support items are not available on this server.");return;}
                 final Item scroll=retained(getClient(),p);
                 final boolean restored=p.getActiveEnchantItemId()==Player.ID_NONE && scroll!=null;
                 if(restored)p.setActiveEnchantItemId(scroll.getObjectId());
@@ -184,10 +183,26 @@ public final class P110EnchantPackets
         }
     }
     static ClientPacket support(){return new Support();}
+    // The chosen support item is not kept here: the confirmation names it and RequestEnchantItem checks it again.
     private static final class Support extends ClientPacket
     {
-        @Override protected void readImpl(){readInt();readInt();}
-        @Override protected void runImpl(){final Player p=getPlayer();if(p!=null)synchronized(p){p.sendPacket(new UiResult(0x83,0));p.sendMessage("Enchant support items are not available on this server.");}}
+        private int supportObject,targetObject;
+        @Override protected void readImpl(){supportObject=readInt();targetObject=readInt();}
+        @Override protected void runImpl()
+        {
+            final Player p=getPlayer();if(p==null)return;
+            synchronized(p)
+            {
+                final Item selected=retained(getClient(),p);
+                final Item scroll=selected!=null?selected:p.getInventory().getItemByObjectId(p.getActiveEnchantItemId());
+                final Item support=p.getInventory().getItemByObjectId(supportObject),target=p.getInventory().getItemByObjectId(targetObject);
+                final EnchantScroll template=scroll==null?null:EnchantItemData.getInstance().getEnchantScroll(scroll);
+                final EnchantSupportItem supportTemplate=EnchantItemData.getInstance().getSupportItem(support);
+                final boolean valid=owned(p,scroll) && owned(p,support) && owned(p,target) && template!=null && supportTemplate!=null && supportTemplate.fits(template,target);
+                p.sendPacket(new UiResult(0x83,valid?supportObject:0));
+                if(!valid)p.sendPacket(SystemMessageId.INAPPROPRIATE_ENCHANT_CONDITIONS);
+            }
+        }
     }
     static ClientPacket cancel(){return new Cancel(true);}
     static ClientPacket removeSupport(){return new Cancel(false);}

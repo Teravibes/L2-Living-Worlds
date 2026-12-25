@@ -31,6 +31,12 @@ public final class MovementSafety
 	 */
 	public Location walk(Location start, int tx, int ty)
 	{
+		return walk(start, tx, ty, 0);
+	}
+	
+	/** @return {@link #walk(Location, int, int)} seeing the doors and fences of {@code instanceId} */
+	public Location walk(Location start, int tx, int ty, int instanceId)
+	{
 		final double dx = (double) tx - start.getX();
 		final double dy = (double) ty - start.getY();
 		final double length = Math.hypot(dx, dy);
@@ -58,7 +64,7 @@ public final class MovementSafety
 			}
 			
 			// FERMATA-ADAPT: refuse crossing a restricted zone boundary (siege, instance walls) per step; add this pack's zone check if it needs one.
-			final Location next = geo.getValidLocation(at.getX(), at.getY(), at.getZ(), nx, ny, at.getZ(), 0);
+			final Location next = geo.getValidLocation(at.getX(), at.getY(), at.getZ(), nx, ny, at.getZ(), instanceId);
 			if ((next.getX() != nx) || (next.getY() != ny))
 			{
 				break;

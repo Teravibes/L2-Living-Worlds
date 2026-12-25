@@ -30,7 +30,12 @@ public final class P110PartyInput {
  }
  public static byte[] extended(int opcode,byte[] body) {
   switch(opcode) {
-   case 0x09,0x0A,0x30 -> requireLength(body,4);
+   case 0x09,0x30 -> requireLength(body,4);
+   case 0x0A -> {
+    // Classic room disband: room id plus one unused DWORD (the donor reads both), padded when the client sends only the id.
+    if(body.length!=4 && body.length!=8)throw new IllegalArgumentException("Invalid party room disband");
+    return java.util.Arrays.copyOf(body,8);
+   }
    case 0x0B -> {requireLength(body,4);return java.util.Arrays.copyOf(body,8);}
    case 0x25 -> requireLength(body,0);
    case 0x2F -> {

@@ -138,7 +138,7 @@ public class AdminLogin implements IAdminCommandHandler
 					age = Integer.parseInt(mode);
 					if (ServerConfig.SERVER_LIST_AGE != age)
 					{
-						ServerConfig.SERVER_LIST_TYPE = age;
+						ServerConfig.SERVER_LIST_AGE = age;
 						LoginServerThread.getInstance().sendServerStatus(ServerStatus.SERVER_AGE, age);
 						activeChar.sendSysMessage("Server Age changed to " + age);
 						showMainPage(activeChar);

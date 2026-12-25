@@ -21,8 +21,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BooleanSupplier;
 import java.util.logging.Logger;
 
+import org.l2jmobius.gameserver.communitybbs.gm.GmPanel;
 import org.l2jmobius.gameserver.config.GeneralConfig;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.network.SystemMessageId;
@@ -41,6 +43,8 @@ public class CommunityBoardHandler implements IHandler<IParseBoardHandler, Strin
 	private final Map<Integer, String> _bypasses = new ConcurrentHashMap<>();
 	/** Extra navigation buttons contributed by modules, as {label, bypass} pairs. Empty unless a module adds one. */
 	private final List<String[]> _extraTabs = new CopyOnWriteArrayList<>();
+	/** A module tab shown only while its feature is on, by its bypass (FPC-869). */
+	private final Map<String, BooleanSupplier> _tabShown = new ConcurrentHashMap<>();
 	
 	protected CommunityBoardHandler()
 	{
@@ -274,9 +278,24 @@ public class CommunityBoardHandler implements IHandler<IParseBoardHandler, Strin
 	 */
 	public void addNavigationTab(String label, String bypass)
 	{
+		addNavigationTab(label, bypass, null);
+	}
+	
+	/**
+	 * Adds a module button to the navigation column that shows only while {@code shown} says so (FPC-869).
+	 * @param label the button text
+	 * @param bypass the board command the button runs
+	 * @param shown asked each time the column is drawn; null for always
+	 */
+	public void addNavigationTab(String label, String bypass, BooleanSupplier shown)
+	{
 		if ((label == null) || (bypass == null))
 		{
 			return;
+		}
+		if (shown != null)
+		{
+			_tabShown.put(bypass.replace("\"", ""), shown);
 		}
 		for (String[] tab : _extraTabs)
 		{
@@ -292,6 +311,24 @@ public class CommunityBoardHandler implements IHandler<IParseBoardHandler, Strin
 		});
 	}
 	
+	private boolean isTabShown(String bypass)
+	{
+		final BooleanSupplier shown = _tabShown.get(bypass);
+		if (shown == null)
+		{
+			return true;
+		}
+		try
+		{
+			return shown.getAsBoolean();
+		}
+		catch (RuntimeException e)
+		{
+			LOG.warning("Community board tab " + bypass + ": " + e.getMessage());
+			return true;
+		}
+	}
+	
 	private String buildExtraTabs()
 	{
 		if (_extraTabs.isEmpty())
@@ -304,6 +341,10 @@ public class CommunityBoardHandler implements IHandler<IParseBoardHandler, Strin
 			if (CommunityBoardButtons.isHiddenByName(tab[0]))
 			{
 				continue; // CommunityHiddenButtons in CommunityBoard.ini
+			}
+			if (!isTabShown(tab[1]))
+			{
+				continue; // the module's feature is off
 			}
 			sb.append("<button value=\"").append(tab[0]).append("\" action=\"bypass ").append(tab[1]).append("\" width=114 height=30 back=\"L2UI_CH3.Button.bigbutton2_down\" fore=\"L2UI_CH3.Button.bigbutton2\"><br>\n");
 		}
@@ -319,7 +360,13 @@ public class CommunityBoardHandler implements IHandler<IParseBoardHandler, Strin
 	public static void separateAndSend(String html, Player player)
 	{
 		// Project hook (FPC-798): a page built with the board kit gets the Interlude client's buttons and width when that client looks.
-		HtmlUtil.sendCBHtml(player, (html == null) ? null : CommunityBoardButtons.filter(org.l2jmobius.gameserver.communitybbs.BoardKit.forPlayer(html, player).replace("%moduleTabs%", getInstance().buildExtraTabs())));
+		HtmlUtil.sendCBHtml(player, (html == null) ? null : CommunityBoardButtons.filter(fillNavigation(org.l2jmobius.gameserver.communitybbs.BoardKit.forPlayer(html, player), player)));
+	}
+	
+	/** The navigation column's marker: the module buttons, then the GM Panel's for a player who may open it. */
+	private static String fillNavigation(String html, Player player)
+	{
+		return html.contains("%moduleTabs%") ? html.replace("%moduleTabs%", getInstance().buildExtraTabs() + GmPanel.navigationButton(player)) : html;
 	}
 	
 	public static CommunityBoardHandler getInstance()

@@ -41,6 +41,9 @@ public class TimeStamp
 	private volatile long _stamp;
 	/** Shared reuse group. */
 	private final int _group;
+	/** The id and level the client knows a skill by, when it is shown under another id. */
+	private final int _shownId;
+	private final int _shownLevel;
 	
 	/**
 	 * Skill time stamp constructor.
@@ -55,6 +58,8 @@ public class TimeStamp
 		_reuse = reuse;
 		_stamp = systime > 0 ? systime : reuse != 0 ? System.currentTimeMillis() + reuse : 0;
 		_group = -1;
+		_shownId = skill.getDisplayId();
+		_shownLevel = _shownId == _id1 ? _id2 : skill.getDisplayLevel();
 	}
 	
 	/**
@@ -70,6 +75,8 @@ public class TimeStamp
 		_reuse = reuse;
 		_stamp = systime > 0 ? systime : reuse != 0 ? System.currentTimeMillis() + reuse : 0;
 		_group = item.getSharedReuseGroup();
+		_shownId = _id1;
+		_shownLevel = _id2;
 	}
 	
 	/**
@@ -106,6 +113,18 @@ public class TimeStamp
 	public int getSkillId()
 	{
 		return _id1;
+	}
+	
+	/** @return the skill id the client shows the reuse under */
+	public int getShownId()
+	{
+		return _shownId;
+	}
+	
+	/** @return the level that goes with {@link #getShownId()} */
+	public int getShownLevel()
+	{
+		return _shownLevel;
 	}
 	
 	/**

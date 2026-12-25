@@ -67,9 +67,8 @@ public class RequestConfirmRefinerItem extends AbstractRefinePacket
 		
 		final int refinerItemId = refinerItem.getTemplate().getId();
 		final CrystalType grade = targetItem.getTemplate().getCrystalType();
-		final LifeStone ls = getLifeStone(refinerItemId);
 		final int gemStoneId = getGemStoneId(grade);
-		final int gemStoneCount = getGemStoneCount(grade, ls.getGrade());
+		final int gemStoneCount = getGemStoneCount(grade, lifeStoneGrade(refinerItemId));
 		player.sendPacket(new ExPutIntensiveResultForVariationMake(_refinerItemObjId, refinerItemId, gemStoneId, gemStoneCount));
 	}
 }

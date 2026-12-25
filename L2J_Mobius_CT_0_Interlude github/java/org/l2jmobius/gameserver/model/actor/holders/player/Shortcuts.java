@@ -33,6 +33,7 @@ import org.l2jmobius.commons.database.DatabaseFactory;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.enums.player.ShortcutType;
 import org.l2jmobius.gameserver.model.item.instance.Item;
+import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.item.type.EtcItemType;
 import org.l2jmobius.gameserver.network.serverpackets.ExAutoSoulShot;
 import org.l2jmobius.gameserver.network.serverpackets.ShortcutInit;
@@ -212,12 +213,14 @@ public class Shortcuts
 	 */
 	public void updateShortcuts(int skillId, int skillLevel)
 	{
-		// Update all the shortcuts for this skill
+		// Update all the shortcuts for this skill, whether they hold its id or the id it is shown under.
+		final Skill skill = _owner.getKnownSkill(skillId);
 		for (Shortcut sc : _shortcuts.values())
 		{
-			if ((sc.getId() == skillId) && (sc.getType() == ShortcutType.SKILL))
+			final boolean shown = (skill != null) && (sc.getId() != skillId) && (sc.getId() == skill.getDisplayId()) && (_owner.getShownSkill(sc.getId()) == skill);
+			if (((sc.getId() == skillId) || shown) && (sc.getType() == ShortcutType.SKILL))
 			{
-				final Shortcut newsc = new Shortcut(sc.getSlot(), sc.getPage(), sc.getType(), sc.getId(), skillLevel);
+				final Shortcut newsc = new Shortcut(sc.getSlot(), sc.getPage(), sc.getType(), sc.getId(), shown ? skill.getDisplayLevel() : skillLevel);
 				_owner.sendPacket(new ShortcutRegister(newsc));
 				_owner.registerShortcut(newsc);
 			}

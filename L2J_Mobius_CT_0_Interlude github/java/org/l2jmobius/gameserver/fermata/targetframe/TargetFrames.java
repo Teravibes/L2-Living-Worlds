@@ -293,7 +293,7 @@ public final class TargetFrames
 	{
 		final List<TargetFrameView.Equipment> items = new ArrayList<>(TargetFrameView.MAX_EQUIPMENT);
 		final Inventory inventory = player.getInventory();
-		for (int slot = 0; slot < Inventory.PAPERDOLL_TOTALSLOTS; slot++)
+		for (int slot = 0; slot <= Inventory.PAPERDOLL_HAIR2; slot++)
 		{
 			final Item item = inventory.getPaperdollItem(slot);
 			if ((item != null) && (item.getId() > 0))

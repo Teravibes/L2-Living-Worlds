@@ -54,6 +54,7 @@ public class ChangeHairStyle extends AbstractEffect
 		
 		final Player player = effector.asPlayer();
 		player.getAppearance().setHairStyle(_value);
+		player.setVisualHair(0); // Or a Classic look would hide the change.
 		player.broadcastUserInfo();
 	}
 }

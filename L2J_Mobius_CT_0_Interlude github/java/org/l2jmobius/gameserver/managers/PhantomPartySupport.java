@@ -1021,7 +1021,7 @@ final class PhantomPartySupport
 		// (1) Shut it down if this class knows how. Never the party's kill target (that would throw away the
 		// party's damage) - attackerOnMe already excludes a focus, and a slept mob is skipped below.
 		final long now = System.currentTimeMillis();
-		final Skill control = supportControl(state);
+		final Skill control = _mgr.allowedControl(state, supportControl(state)); // "no sleep" turns it off (FPC-872)
 		if ((control != null) && ((now - state.lastPeelControlAt) >= PEEL_CONTROL_COOLDOWN_MS) && castable(npc, control) //
 			&& !attacker.isSleeping() && !attacker.isRooted() && (npc.calculateDistance2D(attacker) <= control.getCastRange()) && PhantomBuffs.canAffordReagent(npc, control))
 		{
@@ -1985,7 +1985,7 @@ final class PhantomPartySupport
 	/**
 	 * The party mana-user this support should Recharge: a HEALER first (so it can keep healing), then the TANK (so it
 	 * can keep taunting), then another caster (BUFFER/NUKER) - whichever is most starved below {@link PhantomPartyManager#RECHARGE_MP_PERCENT}
-	 * and in range. Melee are skipped (MP isn't their bottleneck), but a bow ARCHER that has bottomed out IS topped
+	 * and in range. Melee are skipped (MP isn't their bottleneck) except a Bounty Hunter (topped up last, FPC-871), and a bow ARCHER that has bottomed out IS topped
 	 * up: bow shots consume MP and simply fail at empty, so a starved archer would otherwise stall on a live target.
 	 */
 	private Player pickRechargeTarget(Member state, boolean raid)
@@ -2037,6 +2037,13 @@ final class PhantomPartySupport
 	private static final int BAND_ONLY_RECHARGE_PRIORITY = 4;
 
 	/**
+	 * A Bounty Hunter spends MP on Spoil, stuns and its other attack skills, so a party Elder or Shillien Elder keeps it
+	 * going without being asked (FPC-871): taken on under 30% MP, topped up to 70%, after every mana user. A module
+	 * Recharge band for the member still wins.
+	 */
+	static final SupportBand BOUNTY_HUNTER_RECHARGE = SupportBand.of(30, 70);
+
+	/**
 	 * Recharge score of one candidate (lower is recharged first: role order, then the most drained), or {@code -1} when
 	 * it is not taken on. A module Recharge band (FPC-642) decides when the member is taken on and when it is let go,
 	 * and lets a role that normally needs no battery be recharged last; without a band the server's line and role
@@ -2047,7 +2054,11 @@ final class PhantomPartySupport
 	static int rechargeScore(Player supporter, Player target, PartyRole role, boolean raid, int coreLine, Set<Integer> topping)
 	{
 		final int mp = target.getCurrentMpPercent();
-		final SupportBand band = ModuleSupport.bandsActive() ? ModuleSupport.band(supporter, target, ModuleSupport.BandKind.RECHARGE, raid) : null;
+		SupportBand band = ModuleSupport.bandsActive() ? ModuleSupport.band(supporter, target, ModuleSupport.BandKind.RECHARGE, raid) : null;
+		if ((band == null) && (role == PartyRole.BOUNTY_HUNTER))
+		{
+			band = BOUNTY_HUNTER_RECHARGE; // FPC-871
+		}
 		int prio;
 		if (band == null)
 		{

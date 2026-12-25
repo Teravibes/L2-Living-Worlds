@@ -44,6 +44,7 @@ import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.model.item.enums.ItemLocation;
 import org.l2jmobius.gameserver.model.item.enums.ItemProcessType;
 import org.l2jmobius.gameserver.model.item.instance.Item;
+import org.l2jmobius.gameserver.modules.ServerRules;
 import org.l2jmobius.gameserver.model.variables.ItemVariables;
 import org.l2jmobius.gameserver.network.SystemMessageId;
 import org.l2jmobius.gameserver.network.holders.TradeItem;
@@ -771,6 +772,20 @@ public class PlayerInventory extends Inventory
 	protected void addItem(Item item)
 	{
 		super.addItem(item);
+		if (item.getId() == ADENA_ID)
+		{
+			_adena = item; // already the carried adena when a watcher reads it
+			countChanged(item, item.getCount());
+		}
+	}
+	
+	@Override
+	protected void countChanged(Item item, int delta)
+	{
+		if (item.getId() == ADENA_ID)
+		{
+			ServerRules.adenaChanged(_owner, delta);
+		}
 	}
 	
 	/**
@@ -798,7 +813,13 @@ public class PlayerInventory extends Inventory
 			_ancientAdena = null;
 		}
 		
-		return super.removeItem(item);
+		final boolean removed = super.removeItem(item);
+		if (removed && (item.getId() == ADENA_ID))
+		{
+			countChanged(item, -item.getCount());
+		}
+		
+		return removed;
 	}
 	
 	/**
@@ -832,7 +853,7 @@ public class PlayerInventory extends Inventory
 	
 	public static int[][] restoreVisibleInventory(int objectId)
 	{
-		final int[][] paperdoll = new int[31][3];
+		final int[][] paperdoll = new int[PAPERDOLL_TOTALSLOTS][3];
 		try (Connection con = DatabaseFactory.getConnection();
 			PreparedStatement ps = con.prepareStatement("SELECT object_id,item_id,loc_data,enchant_level FROM items WHERE owner_id=? AND loc='PAPERDOLL'"))
 		{

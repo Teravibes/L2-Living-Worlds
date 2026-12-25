@@ -500,6 +500,7 @@ public class PhantomPartyManager
 	final Map<Integer, PhantomPartyCommandRules.MusicSet> _musicSets = new ConcurrentHashMap<>();
 	/** ownerIds whose leader switched the singers' fight songs off ("no songs"); a "sing" order still sings once (FPC-615). */
 	final Set<Integer> _songsOff = ConcurrentHashMap.newKeySet();
+	final Set<Integer> _sleepOff = ConcurrentHashMap.newKeySet(); // owners whose party casters must not sleep or root on their own ("no sleep", FPC-872)
 	/** ownerIds whose leader switched the dancers' fight dances off ("no dances"); a "dance" order still dances once (FPC-615). */
 	final Set<Integer> _dancesOff = ConcurrentHashMap.newKeySet();
 	// TANK panic button: Ultimate Defense, hand-cast at low HP while still being hit - instead of the AutoUse
@@ -2036,8 +2037,10 @@ public class PhantomPartyManager
 			return;
 		}
 
-		// Out of the fight a stance that drains MP (Vicious Stance) goes off; the next fight turns it back on.
-		if (!npc.isInCombat())
+		// Out of the fight a stance that drains MP (Vicious Stance) goes off; the next fight turns it back on. Not while a fight is about to start
+		// (a live monster on this member's or the leader's target, or the leader fighting): a member that has not swung yet is not "in combat",
+		// so its new stance went off every tick and was cast again on the next, and it never attacked (FPC-870, Orc Mystic Soul Cry).
+		if (!npc.isInCombat() && !owner.isInCombat() && !((npc.getTarget() instanceof Monster ownFocus) && !ownFocus.isDead()) && !((owner.getTarget() instanceof Monster leaderFocus) && !leaderFocus.isDead()))
 		{
 			PhantomPlaystyleEngine.dropStances(npc, state.play);
 		}
@@ -3233,9 +3236,9 @@ public class PhantomPartyManager
 				state.cc = npc.getKnownSkill(DRYAD_ROOT_ID);
 			}
 		}
-		if ((state.cc == null) || !castable(npc, state.cc))
+		if ((state.cc == null) || sleepOff(state) || !castable(npc, state.cc))
 		{
-			return false;
+			return false; // no sleep or root known, or the leader said "no sleep" (FPC-872)
 		}
 		for (Monster add : World.getInstance().getVisibleObjectsInRange(npc, Monster.class, CC_SCAN_RANGE))
 		{
@@ -3395,6 +3398,36 @@ public class PhantomPartyManager
 		return best;
 	}
 
+	/** {@code true} for the sleep and root skills the "no sleep" switch turns off (FPC-872). Archer stuns and slows are not among them. */
+	static boolean isSleepOrRoot(Skill skill)
+	{
+		if (skill == null)
+		{
+			return false;
+		}
+		final int id = skill.getId();
+		for (int control : SUPPORT_CONTROL_PRIORITY)
+		{
+			if (control == id)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** {@code true} when the member's leader said "no sleep" (FPC-872): it must not sleep or root mobs on its own. */
+	boolean sleepOff(Member state)
+	{
+		return (state.owner != null) && _sleepOff.contains(state.owner.getObjectId());
+	}
+
+	/** The control skill a member may use right now: {@code control}, or null when it is a sleep or root the leader switched off (FPC-872). */
+	Skill allowedControl(Member state, Skill control)
+	{
+		return (isSleepOrRoot(control) && sleepOff(state)) ? null : control;
+	}
+
 	/** The best control skill this member can peel with, resolved once (archers stun/slow, casters sleep/root). */
 	Skill peelControl(Member state)
 	{
@@ -3462,7 +3495,7 @@ public class PhantomPartyManager
 	{
 		final Player npc = state.npc;
 		final long now = System.currentTimeMillis();
-		final Skill control = peelControl(state);
+		final Skill control = allowedControl(state, peelControl(state));
 		if ((control != null) && ((now - state.lastPeelControlAt) >= PEEL_CONTROL_COOLDOWN_MS) && castable(npc, control) //
 			&& !attacker.isSleeping() && !attacker.isRooted() && (npc.calculateDistance2D(attacker) <= control.getCastRange()))
 		{
@@ -3527,6 +3560,11 @@ public class PhantomPartyManager
 			{
 				dbg("COMBAT '" + npc.getName() + "' " + state.play.combat.summary() + ((selected == null) ? "" : (" skill=" + selected.skill.getId() + " " + selected.skill.getName())));
 			}
+			if ((outcome == PhantomCombatController.Outcome.STARTED) && (selected != null) && selected.skill.isToggle() && !npc.isCastingNow() && !npc.isCastingSimultaneouslyNow())
+			{
+				npc.setTarget(focus); // the self toggle left the target on the member
+				return false; // FPC-870: switching a stance on is instant and takes no swing, so the caller still attacks this tick
+			}
 			return (outcome == PhantomCombatController.Outcome.STARTED) || (outcome == PhantomCombatController.Outcome.BUSY) || (outcome == PhantomCombatController.Outcome.APPROACHING);
 		}
 		// A sitting member is resting on purpose - never stand it up just to skill (the engage paths already
@@ -3562,6 +3600,11 @@ public class PhantomPartyManager
 		if (npc.isCastingNow() || npc.isCastingSimultaneouslyNow() || npc.isSkillDisabled(action.skill) || (action.skill.isToggle() && npc.isAffectedBySkill(action.skill.getId())))
 		{
 			PhantomPlaystyleEngine.confirmCast(state.play, action);
+			if (action.skill.isToggle() && !npc.isCastingNow() && !npc.isCastingSimultaneouslyNow())
+			{
+				npc.setTarget(focus); // a self toggle left the target on the member
+				return false; // FPC-870: a stance switched on takes no swing, so the caller still attacks this tick
+			}
 			return true;
 		}
 		// Refused: rest the skill briefly instead of retrying every tick, put the target back on the mob (a refused

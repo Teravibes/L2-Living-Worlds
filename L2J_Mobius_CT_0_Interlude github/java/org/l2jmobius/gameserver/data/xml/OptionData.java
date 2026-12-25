@@ -34,6 +34,8 @@ import org.l2jmobius.gameserver.model.options.Options;
 import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.stats.Stat;
 import org.l2jmobius.gameserver.model.stats.functions.FuncTemplate;
+import org.l2jmobius.gameserver.modules.ModuleResourceRegistry;
+import org.l2jmobius.gameserver.modules.ModuleResourceType;
 
 /**
  * Item Option data.
@@ -45,6 +47,7 @@ public class OptionData implements IXmlReader
 	
 	private static Options[] _options;
 	private static Map<Integer, Options> _optionMap = new ConcurrentHashMap<>();
+	private final Map<Integer, File> _sources = new ConcurrentHashMap<>(); // option id -> its file, while loading
 	
 	protected OptionData()
 	{
@@ -56,6 +59,15 @@ public class OptionData implements IXmlReader
 	{
 		parseDatapackDirectory("data/stats/augmentation/options", false);
 		
+		// Options of enabled modules, after the stock files: a module option with a stock option's id is skipped: stock wins.
+		for (File file : ModuleResourceRegistry.getInstance().moduleFiles(ModuleResourceType.OPTIONS, true))
+		{
+			if (isValidXmlFile(file))
+			{
+				parseFile(file);
+			}
+		}
+		
 		_options = new Options[Collections.max(_optionMap.keySet()) + 1];
 		for (Entry<Integer, Options> option : _optionMap.entrySet())
 		{
@@ -64,6 +76,7 @@ public class OptionData implements IXmlReader
 		
 		LOGGER.info(getClass().getSimpleName() + ": Loaded " + _optionMap.size() + " options.");
 		_optionMap.clear();
+		_sources.clear();
 	}
 	
 	@Override
@@ -78,121 +91,140 @@ public class OptionData implements IXmlReader
 					if ("option".equalsIgnoreCase(d.getNodeName()))
 					{
 						final int id = parseInteger(d.getAttributes(), "id");
-						final Options option = new Options(id);
-						for (Node cd = d.getFirstChild(); cd != null; cd = cd.getNextSibling())
+						if (id <= 0)
 						{
-							switch (cd.getNodeName())
-							{
-								case "stats":
-								{
-									for (Node fd = cd.getFirstChild(); fd != null; fd = fd.getNextSibling())
-									{
-										switch (fd.getNodeName())
-										{
-											case "add":
-											case "sub":
-											case "mul":
-											case "div":
-											case "set":
-											case "share":
-											case "enchant":
-											case "enchanthp":
-											{
-												parseFuncs(fd.getAttributes(), fd.getNodeName(), option);
-											}
-										}
-									}
-									break;
-								}
-								case "active_skill":
-								{
-									final int skillId = parseInteger(cd.getAttributes(), "id");
-									final int skillLevel = parseInteger(cd.getAttributes(), "level");
-									final Skill skill = SkillData.getInstance().getSkill(skillId, skillLevel);
-									if (skill != null)
-									{
-										option.setActiveSkill(skill);
-									}
-									else
-									{
-										LOGGER.info(getClass().getSimpleName() + ": Could not find skill " + skillId + "(" + skillLevel + ") used by option " + id + ".");
-									}
-									break;
-								}
-								case "passive_skill":
-								{
-									final int skillId = parseInteger(cd.getAttributes(), "id");
-									final int skillLevel = parseInteger(cd.getAttributes(), "level");
-									final Skill skill = SkillData.getInstance().getSkill(skillId, skillLevel);
-									if (skill != null)
-									{
-										option.setPassiveSkill(skill);
-									}
-									else
-									{
-										LOGGER.info(getClass().getSimpleName() + ": Could not find skill " + skillId + "(" + skillLevel + ") used by option " + id + ".");
-									}
-									break;
-								}
-								case "attack_skill":
-								{
-									final int skillId = parseInteger(cd.getAttributes(), "id");
-									final int skillLevel = parseInteger(cd.getAttributes(), "level");
-									final Skill skill = SkillData.getInstance().getSkill(skillId, skillLevel);
-									if (skill != null)
-									{
-										option.addActivationSkill(new OptionSkillHolder(skill, parseDouble(cd.getAttributes(), "chance"), OptionSkillType.ATTACK));
-									}
-									else
-									{
-										LOGGER.info(getClass().getSimpleName() + ": Could not find skill " + skillId + "(" + skillLevel + ") used by option " + id + ".");
-									}
-									break;
-								}
-								case "magic_skill":
-								{
-									final int skillId = parseInteger(cd.getAttributes(), "id");
-									final int skillLevel = parseInteger(cd.getAttributes(), "level");
-									final Skill skill = SkillData.getInstance().getSkill(skillId, skillLevel);
-									if (skill != null)
-									{
-										option.addActivationSkill(new OptionSkillHolder(skill, parseDouble(cd.getAttributes(), "chance"), OptionSkillType.MAGIC));
-									}
-									else
-									{
-										LOGGER.info(getClass().getSimpleName() + ": Could not find skill " + skillId + "(" + skillLevel + ") used by option " + id + ".");
-									}
-									break;
-								}
-								case "critical_skill":
-								{
-									final int skillId = parseInteger(cd.getAttributes(), "id");
-									final int skillLevel = parseInteger(cd.getAttributes(), "level");
-									final Skill skill = SkillData.getInstance().getSkill(skillId, skillLevel);
-									if (skill != null)
-									{
-										option.addActivationSkill(new OptionSkillHolder(skill, parseDouble(cd.getAttributes(), "chance"), OptionSkillType.CRITICAL));
-									}
-									else
-									{
-										LOGGER.info(getClass().getSimpleName() + ": Could not find skill " + skillId + "(" + skillLevel + ") used by option " + id + ".");
-									}
-									break;
-								}
-							}
+							LOGGER.warning(getClass().getSimpleName() + ": Option id " + id + " in " + file + " is not above 0, skipped.");
+							continue;
 						}
 						
-						_optionMap.put(option.getId(), option);
+						final Options option = parseOption(this, d);
+						
+						if (!ModuleResourceRegistry.getInstance().skipAgainstStock(LOGGER, "option " + id, _sources.get(id), file))
+						{
+							_optionMap.put(id, option);
+							_sources.put(id, file);
+						}
 					}
 				}
 			}
 		}
 	}
 	
-	private void parseFuncs(NamedNodeMap attrs, String functionName, Options op)
+	/** Reads one {@code <option>} element. The rune abilities of {@link EnsoulData} use the same body, in their own id space. */
+	static Options parseOption(IXmlReader reader, Node d)
 	{
-		final Stat stat = Stat.valueOfXml(parseString(attrs, "stat"));
-		final double val = parseDouble(attrs, "val");
+		final int id = reader.parseInteger(d.getAttributes(), "id");
+		final Options option = new Options(id);
+		for (Node cd = d.getFirstChild(); cd != null; cd = cd.getNextSibling())
+		{
+			switch (cd.getNodeName())
+			{
+				case "stats":
+				{
+					for (Node fd = cd.getFirstChild(); fd != null; fd = fd.getNextSibling())
+					{
+						switch (fd.getNodeName())
+						{
+							case "add":
+							case "sub":
+							case "mul":
+							case "div":
+							case "set":
+							case "share":
+							case "enchant":
+							case "enchanthp":
+							{
+								parseFuncs(reader, fd.getAttributes(), fd.getNodeName(), option);
+							}
+						}
+					}
+					break;
+				}
+				case "active_skill":
+				{
+					final int skillId = reader.parseInteger(cd.getAttributes(), "id");
+					final int skillLevel = reader.parseInteger(cd.getAttributes(), "level");
+					final Skill skill = SkillData.getInstance().getSkill(skillId, skillLevel);
+					if (skill != null)
+					{
+						option.setActiveSkill(skill);
+					}
+					else
+					{
+						LOGGER.info(OptionData.class.getSimpleName() + ": Could not find skill " + skillId + "(" + skillLevel + ") used by option " + id + ".");
+					}
+					break;
+				}
+				case "passive_skill":
+				{
+					final int skillId = reader.parseInteger(cd.getAttributes(), "id");
+					final int skillLevel = reader.parseInteger(cd.getAttributes(), "level");
+					final Skill skill = SkillData.getInstance().getSkill(skillId, skillLevel);
+					if (skill != null)
+					{
+						option.setPassiveSkill(skill);
+					}
+					else
+					{
+						LOGGER.info(OptionData.class.getSimpleName() + ": Could not find skill " + skillId + "(" + skillLevel + ") used by option " + id + ".");
+					}
+					break;
+				}
+				case "attack_skill":
+				{
+					final int skillId = reader.parseInteger(cd.getAttributes(), "id");
+					final int skillLevel = reader.parseInteger(cd.getAttributes(), "level");
+					final Skill skill = SkillData.getInstance().getSkill(skillId, skillLevel);
+					if (skill != null)
+					{
+						option.addActivationSkill(new OptionSkillHolder(skill, reader.parseDouble(cd.getAttributes(), "chance"), OptionSkillType.ATTACK));
+					}
+					else
+					{
+						LOGGER.info(OptionData.class.getSimpleName() + ": Could not find skill " + skillId + "(" + skillLevel + ") used by option " + id + ".");
+					}
+					break;
+				}
+				case "magic_skill":
+				{
+					final int skillId = reader.parseInteger(cd.getAttributes(), "id");
+					final int skillLevel = reader.parseInteger(cd.getAttributes(), "level");
+					final Skill skill = SkillData.getInstance().getSkill(skillId, skillLevel);
+					if (skill != null)
+					{
+						option.addActivationSkill(new OptionSkillHolder(skill, reader.parseDouble(cd.getAttributes(), "chance"), OptionSkillType.MAGIC));
+					}
+					else
+					{
+						LOGGER.info(OptionData.class.getSimpleName() + ": Could not find skill " + skillId + "(" + skillLevel + ") used by option " + id + ".");
+					}
+					break;
+				}
+				case "critical_skill":
+				{
+					final int skillId = reader.parseInteger(cd.getAttributes(), "id");
+					final int skillLevel = reader.parseInteger(cd.getAttributes(), "level");
+					final Skill skill = SkillData.getInstance().getSkill(skillId, skillLevel);
+					if (skill != null)
+					{
+						option.addActivationSkill(new OptionSkillHolder(skill, reader.parseDouble(cd.getAttributes(), "chance"), OptionSkillType.CRITICAL));
+					}
+					else
+					{
+						LOGGER.info(OptionData.class.getSimpleName() + ": Could not find skill " + skillId + "(" + skillLevel + ") used by option " + id + ".");
+					}
+					break;
+				}
+			}
+		}
+		
+		return option;
+	}
+	
+	private static void parseFuncs(IXmlReader reader, NamedNodeMap attrs, String functionName, Options op)
+	{
+		final Stat stat = Stat.valueOfXml(reader.parseString(attrs, "stat"));
+		final double val = reader.parseDouble(attrs, "val");
 		int order = -1;
 		final Node orderNode = attrs.getNamedItem("order");
 		if (orderNode != null)

@@ -24,6 +24,8 @@ import java.util.StringTokenizer;
 import java.util.logging.Logger;
 
 import org.l2jmobius.commons.time.TimeUtil;
+import org.l2jmobius.gameserver.communitybbs.gm.GmPanel;
+import org.l2jmobius.gameserver.config.GeneralConfig;
 import org.l2jmobius.gameserver.config.RatesConfig;
 import org.l2jmobius.gameserver.data.xml.AdminData;
 import org.l2jmobius.gameserver.handler.IAdminCommandHandler;
@@ -34,8 +36,8 @@ import org.l2jmobius.gameserver.network.SystemMessageId;
 import org.l2jmobius.gameserver.network.serverpackets.NpcHtmlMessage;
 
 /**
- * This class handles following admin commands: - admin|admin1/admin2/admin3/admin4/admin5 = slots for the 5 starting admin menus - gmliston/gmlistoff = includes/excludes active character from /gmlist results - silence = toggles private messages acceptance mode - diet = toggles weight penalty mode -
- * tradeoff = toggles trade acceptance mode - reload = reloads specified component from multisell|skill|npc|htm|item - set/set_menu/set_mod = alters specified server setting - saveolymp = saves olympiad state manually - manualhero = cycles olympiad and calculate new heroes.
+ * This class handles following admin commands: - admin|admin1/admin2/admin3/admin4/admin6/admin7 = slots for the starting admin menus - gmliston/gmlistoff = includes/excludes active character from /gmlist results - silence = toggles private messages acceptance mode - diet = toggles weight penalty mode -
+ * tradeoff = toggles trade acceptance mode - reload = reloads specified component from multisell|skill|npc|htm|item - setconfig = alters specified server setting - saveolymp = saves olympiad state manually - manualhero = cycles olympiad and calculate new heroes.
  * @version $Revision: 1.3.2.1.2.4 $ $Date: 2007/07/28 10:06:06 $
  */
 public class AdminAdmin implements IAdminCommandHandler
@@ -49,7 +51,6 @@ public class AdminAdmin implements IAdminCommandHandler
 		"admin_admin2",
 		"admin_admin3",
 		"admin_admin4",
-		"admin_admin5",
 		"admin_admin6",
 		"admin_admin7",
 		"admin_gmliston",
@@ -57,8 +58,6 @@ public class AdminAdmin implements IAdminCommandHandler
 		"admin_silence",
 		"admin_diet",
 		"admin_tradeoff",
-		"admin_set",
-		"admin_set_mod",
 		"admin_checkolympiad",
 		"admin_saveolymp",
 		"admin_sethero",
@@ -74,7 +73,11 @@ public class AdminAdmin implements IAdminCommandHandler
 	{
 		if (command.startsWith("admin_admin"))
 		{
-			showMainPage(activeChar, command);
+			// //admin is the GM Panel on the Community Board; with the board off, and for //admin1 and up, the stock menu.
+			if (!command.trim().equals("admin_admin") || !GeneralConfig.ENABLE_COMMUNITY_BOARD || !GmPanel.open(activeChar))
+			{
+				showMainPage(activeChar, command);
+			}
 		}
 		else if (command.equals("admin_config_server"))
 		{
@@ -214,39 +217,21 @@ public class AdminAdmin implements IAdminCommandHandler
 		}
 		else if (command.startsWith("admin_diet"))
 		{
-			try
+			final StringTokenizer st = new StringTokenizer(command);
+			st.nextToken();
+			final String mode = st.hasMoreTokens() ? st.nextToken() : (activeChar.getDietMode() ? "off" : "on");
+			if (mode.equalsIgnoreCase("on"))
 			{
-				final StringTokenizer st = new StringTokenizer(command);
-				st.nextToken();
-				if (st.nextToken().equalsIgnoreCase("on"))
-				{
-					activeChar.setDietMode(true);
-					activeChar.sendSysMessage("Diet mode on");
-				}
-				else if (st.nextToken().equalsIgnoreCase("off"))
-				{
-					activeChar.setDietMode(false);
-					activeChar.sendSysMessage("Diet mode off");
-				}
+				activeChar.setDietMode(true);
+				activeChar.sendSysMessage("Diet mode on");
 			}
-			catch (Exception ex)
+			else if (mode.equalsIgnoreCase("off"))
 			{
-				if (activeChar.getDietMode())
-				{
-					activeChar.setDietMode(false);
-					activeChar.sendSysMessage("Diet mode off");
-				}
-				else
-				{
-					activeChar.setDietMode(true);
-					activeChar.sendSysMessage("Diet mode on");
-				}
-			}
-			finally
-			{
-				activeChar.refreshOverloaded();
+				activeChar.setDietMode(false);
+				activeChar.sendSysMessage("Diet mode off");
 			}
 			
+			activeChar.refreshOverloaded();
 			AdminHtml.showAdminHtml(activeChar, "gm_menu.htm");
 		}
 		else if (command.startsWith("admin_tradeoff"))
@@ -325,10 +310,6 @@ public class AdminAdmin implements IAdminCommandHandler
 				showConfigPage(activeChar);
 			}
 		}
-		else if (command.startsWith("admin_set"))
-		{
-			// nothing
-		}
 		else if (command.startsWith("admin_gmon"))
 		{
 			// nothing
@@ -376,11 +357,6 @@ public class AdminAdmin implements IAdminCommandHandler
 			case 4:
 			{
 				filename = "server";
-				break;
-			}
-			case 5:
-			{
-				filename = "mods";
 				break;
 			}
 			case 6:

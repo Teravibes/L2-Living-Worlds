@@ -37,6 +37,7 @@ public class EffectMasterHandler
 	
 	private static final Class<?>[] EFFECTS =
 	{
+		AbsorbDamage.class,
 		AddHate.class,
 		ApplySkillEffects.class,
 		AttackTrait.class,
@@ -107,6 +108,8 @@ public class EffectMasterHandler
 		ImmobileBuff.class,
 		ImmobilePetBuff.class,
 		Invincible.class,
+		JewelSlot.class,
+		KnockBack.class,
 		Lethal.class,
 		Lucky.class,
 		MagicalDamage.class,
@@ -147,6 +150,7 @@ public class EffectMasterHandler
 		Resurrection.class,
 		ResurrectionSpecial.class,
 		Ride.class,
+		RideMount.class,
 		Root.class,
 		RunAway.class,
 		ServitorShare.class,
@@ -167,6 +171,7 @@ public class EffectMasterHandler
 		SummonTrap.class,
 		Sweeper.class,
 		TakeCastle.class,
+		TalismanSlot.class,
 		TargetCancel.class,
 		TargetMe.class,
 		TargetMeProbability.class,

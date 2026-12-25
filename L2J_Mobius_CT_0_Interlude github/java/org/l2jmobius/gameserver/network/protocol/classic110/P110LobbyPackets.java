@@ -2,12 +2,24 @@ package org.l2jmobius.gameserver.network.protocol.classic110;
 
 import static org.l2jmobius.gameserver.network.protocol.classic110.P110Fields.*;
 
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
+import org.l2jmobius.commons.database.DatabaseFactory;
 import org.l2jmobius.commons.network.WritableBuffer;
 import org.l2jmobius.gameserver.config.ServerConfig;
 import org.l2jmobius.gameserver.data.xml.ExperienceData;
+import org.l2jmobius.gameserver.model.StatSet;
 import org.l2jmobius.gameserver.model.actor.Player;
+import org.l2jmobius.gameserver.model.actor.appearance.ClassicLook;
 import org.l2jmobius.gameserver.model.actor.templates.PlayerTemplate;
 import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
 import org.l2jmobius.gameserver.network.holders.CharacterInfoHolder;
@@ -19,6 +31,8 @@ import org.l2jmobius.gameserver.taskmanagers.GameTimeTaskManager;
 /** Character lobby layouts from the protocol 110 donor. */
 final class P110LobbyPackets
 {
+	private static final Logger LOGGER = Logger.getLogger(P110LobbyPackets.class.getName());
+
 	private static final int[] ITEM_ORDER =
 	{
 		Inventory.PAPERDOLL_UNDER, Inventory.PAPERDOLL_REAR, Inventory.PAPERDOLL_LEAR, Inventory.PAPERDOLL_NECK,
@@ -67,14 +81,52 @@ final class P110LobbyPackets
 			}
 		}
 
+		final Map<Integer, StatSet> looks = loadLooks(characters);
 		for (int index = 0; index < characters.size(); index++)
 		{
 			final CharacterInfoHolder character = characters.get(index);
-			writeSelectionRow(buffer, character, account, session, index == active);
+			writeSelectionRow(buffer, character, looks.get(character.getObjectId()), account, session, index == active);
 		}
 	}
 
-	private static void writeSelectionRow(WritableBuffer buffer, CharacterInfoHolder character, String account, int session, boolean active)
+	/** The Classic look variables of the listed (not loaded) characters, in one query. */
+	private static Map<Integer, StatSet> loadLooks(List<CharacterInfoHolder> characters)
+	{
+		final Map<Integer, StatSet> looks = new HashMap<>();
+		if (characters.isEmpty())
+		{
+			return looks;
+		}
+
+		final String query = "SELECT charId, var, val FROM character_variables WHERE var IN (?, ?, ?) AND charId IN (" + String.join(",", Collections.nCopies(characters.size(), "?")) + ")";
+		try (Connection con = DatabaseFactory.getConnection();
+			PreparedStatement statement = con.prepareStatement(query))
+		{
+			statement.setString(1, ClassicLook.HAIR);
+			statement.setString(2, ClassicLook.COLOR);
+			statement.setString(3, ClassicLook.FACE);
+			for (int i = 0; i < characters.size(); i++)
+			{
+				statement.setInt(4 + i, characters.get(i).getObjectId());
+			}
+
+			try (ResultSet rows = statement.executeQuery())
+			{
+				while (rows.next())
+				{
+					looks.computeIfAbsent(rows.getInt("charId"), id -> new StatSet()).set(rows.getString("var"), rows.getString("val"));
+				}
+			}
+		}
+		catch (SQLException e)
+		{
+			LOGGER.log(Level.WARNING, "Could not read Classic character looks.", e);
+		}
+
+		return looks;
+	}
+
+	private static void writeSelectionRow(WritableBuffer buffer, CharacterInfoHolder character, StatSet look, String account, int session, boolean active)
 	{
 		buffer.writeString(character.getName());
 		buffer.writeInt(character.getObjectId());
@@ -110,9 +162,9 @@ final class P110LobbyPackets
 		{
 			buffer.writeShort(character.getPaperdollEnchantEffect(slot));
 		}
-		buffer.writeInt(character.getHairStyle());
-		buffer.writeInt(character.getHairColor());
-		buffer.writeInt(character.getFace());
+		buffer.writeInt(ClassicLook.hair(look, character.getHairStyle()));
+		buffer.writeInt(ClassicLook.color(look, character.getHairColor()));
+		buffer.writeInt(ClassicLook.face(look, character.getFace()));
 		buffer.writeDouble(character.getMaxHp());
 		buffer.writeDouble(character.getMaxMp());
 		final long deletion = character.getDeleteTimer();

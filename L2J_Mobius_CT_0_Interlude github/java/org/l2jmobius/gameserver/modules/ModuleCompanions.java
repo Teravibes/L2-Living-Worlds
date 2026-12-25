@@ -111,6 +111,8 @@ public class ModuleCompanions
 		{
 			return Result.NOT_FOUND;
 		}
+		
+		companion.getVariables(); // Classic look.
 		// Player.load marks the character online and schedules its auto save. Every refusal below undoes that without
 		// saving, so the untouched row stays exactly as it was.
 		if (PhantomManager.isBotAccount(companion.getAccountName()))

@@ -33,6 +33,7 @@ import org.l2jmobius.gameserver.model.actor.holders.creature.EffectList;
 import org.l2jmobius.gameserver.model.effects.AbstractEffect;
 import org.l2jmobius.gameserver.model.effects.EffectTaskInfo;
 import org.l2jmobius.gameserver.model.effects.EffectTickTask;
+import org.l2jmobius.gameserver.model.effects.EffectFlag;
 import org.l2jmobius.gameserver.model.effects.EffectType;
 import org.l2jmobius.gameserver.model.skill.enums.SkillFinishType;
 import org.l2jmobius.gameserver.model.stats.Formulas;
@@ -488,7 +489,8 @@ public class BuffInfo
 			_effected.startAbnormalVisualEffect(false, _skill.getAbnormalVisualEffectsEvent());
 		}
 		
-		if (_skill.hasAbnormalVisualEffectsSpecial())
+		// A target immune to the knock down (a raid) may still take the skill's other effects: it must not be shown lying down.
+		if (_skill.hasAbnormalVisualEffectsSpecial() && ((_skill.getAbnormalType() != AbnormalType.KNOCKDOWN) || _effects.stream().anyMatch(e -> (e.getEffectFlags() & EffectFlag.STUNNED.getMask()) != 0)))
 		{
 			_effected.startAbnormalVisualEffect(false, _skill.getAbnormalVisualEffectsSpecial());
 		}

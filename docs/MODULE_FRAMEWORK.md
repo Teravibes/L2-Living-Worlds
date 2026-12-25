@@ -130,7 +130,7 @@ it must be created.
 - Module resource roots (build). Data loaders must be given the enabled modules' resource roots in addition to
   the stock datapack roots, so a module's own item, skill, NPC, spawn, multisell, buy list, teleport list and enchant
   scroll, henna, pet, zone and walking route files load. The item, skill, npc, spawn, multisell, `buylists`, `teleporters`,
-  `enchantscrolls`, `hennas`, `pets`, `zones`, `routes` and `mapedits` loaders are wired (`mapedits` is read by the spawn and teleporter loaders, see the authoring guide): each scans the enabled modules' roots from `ModuleResourceRegistry` after its stock folders, and contributes
+  `enchantscrolls`, `options`, `hennas`, `combinations`, `pets`, `zones`, `routes`, `ensoul` and `mapedits` loaders are wired (`mapedits` is read by the spawn and teleporter loaders, see the authoring guide): each scans the enabled modules' roots from `ModuleResourceRegistry` after its stock folders, and contributes
   nothing when no module is enabled. For multisell lists, buy lists, teleport lists, enchant scrolls, hennas, pets, zones and routes a module entry with the same key
   as a stock one (multisell list id; buy list id; npc id plus teleport list name; scroll item id; henna dye id; pet npc id, pet skill npc id plus skill id and level; zone id and spawn territory name; walking route name) is skipped (stock always wins), and the
   server log names the module and both files. A teleport list is the exception: a module list of the same npc and list name adds its places to the loaded list, and only a place whose name the list already has is skipped and logged (`TeleporterData.MODULE_PLACES_MERGE`). Between modules the higher priority wins (module roots are read lowest priority first,
@@ -145,7 +145,8 @@ it must be created.
 - Community Board pages and tabs (available). `context.handlers().registerBoard(handler)` registers an
   `IParseBoardHandler` (commands are matched by prefix, so a command that starts with, or is the start of, one
   already registered is refused, and the module with it), and
-  `registerBoardTab(label, bypass)` adds a button for it to the board's navigation column. The column is
+  `registerBoardTab(label, bypass)` adds a button for it to the board's navigation column (`registerBoardTab(label, bypass, shown)`
+  hides the button while `shown` returns false, asked each time the column is drawn). The column is
   `navigation.html`; its `%moduleTabs%` marker is filled in when a board page is sent and renders as nothing
   when no module adds a tab, so a server without such modules is unchanged. The column only shows with
   `CustomCommunityBoard = True` (`config/Custom/CommunityBoard.ini`), which this pack ships on. A page built by a module should

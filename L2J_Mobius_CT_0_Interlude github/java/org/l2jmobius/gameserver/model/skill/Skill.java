@@ -85,6 +85,8 @@ public class Skill
 	private final int _magic;
 	private final TraitType _traitType;
 	private final boolean _staticReuse;
+	/** Lands on an invulnerable target, to take the invulnerability off. */
+	private final boolean _ignoreInvul;
 	/** MP consumption. */
 	private final int _mpConsume;
 	/** Initial MP consumption. */
@@ -221,6 +223,7 @@ public class Skill
 		_magic = set.getInt("isMagic", 0);
 		_traitType = set.getEnum("trait", TraitType.class, TraitType.NONE);
 		_staticReuse = set.getBoolean("staticReuse", false);
+		_ignoreInvul = set.getBoolean("ignoreInvul", false);
 		_mpConsume = set.getInt("mpConsume", 0);
 		_mpInitialConsume = set.getInt("mpInitialConsume", 0);
 		_mpPerChanneling = set.getInt("mpPerChanneling", _mpConsume);
@@ -1383,7 +1386,7 @@ public class Skill
 		}
 		
 		// Check negative effect skills against target.
-		if ((effector != effected) && hasNegativeEffect() && (effected.isInvul() || (effector.isGM() && !effector.getAccessLevel().canGiveDamage())))
+		if ((effector != effected) && hasNegativeEffect() && ((effected.isInvul() && !_ignoreInvul) || (effector.isGM() && !effector.getAccessLevel().canGiveDamage())))
 		{
 			return;
 		}
@@ -1530,6 +1533,12 @@ public class Skill
 		}
 		
 		_funcTemplates.add(f);
+	}
+	
+	/** @return whether one of this skill's effects removes a debuff of {@code type} from its target */
+	public boolean dispels(AbnormalType type)
+	{
+		return hasEffects(EffectScope.GENERAL) && getEffects(EffectScope.GENERAL).stream().anyMatch(effect -> (effect != null) && effect.dispels(type));
 	}
 	
 	/**
@@ -1709,6 +1718,28 @@ public class Skill
 				_abnormalVisualEffects = aves.toArray(new AbnormalVisualEffect[aves.size()]);
 			}
 		}
+	}
+	
+	/** @return the NPC id of the agathion this skill summons, 0 if none */
+	public int getAgathionNpcId()
+	{
+		// A skill made without its constructor (test stubs) has no effect map.
+		if (_effectLists == null)
+		{
+			return 0;
+		}
+		return _effectLists.values().stream().flatMap(List::stream).filter(effect -> effect != null).mapToInt(AbstractEffect::getAgathionNpcId).filter(id -> id > 0).findFirst().orElse(0);
+	}
+	
+	/** @return the transformation id of the ride mount this skill gives, 0 if none */
+	public int getRideTransformationId()
+	{
+		// A skill made without its constructor (test stubs) has no effect map.
+		if (_effectLists == null)
+		{
+			return 0;
+		}
+		return _effectLists.values().stream().flatMap(List::stream).filter(effect -> effect != null).mapToInt(AbstractEffect::getRideTransformationId).filter(id -> id > 0).findFirst().orElse(0);
 	}
 	
 	/**

@@ -38,6 +38,7 @@ public enum Stat
 	REGENERATE_MP_RATE("regMp"),
 	MANA_CHARGE("manaCharge"),
 	HEAL_EFFECT("healEffect"),
+	HEAL_POWER("healPower"), // Flat HP added to the caster's own Heal effects.
 	
 	// ATTACK & DEFENCE
 	POWER_DEFENCE("pDef"),
@@ -208,7 +209,26 @@ public enum Stat
 	FISHING_EXPERTISE("fishingExpertise"),
 	
 	// Affects the random weapon damage.
-	RANDOM_DAMAGE("randomDamage");
+	RANDOM_DAMAGE("randomDamage"),
+	
+	// Living World: the newer gear's stats, in upstream's units. All neutral when nothing sets them.
+	SKILL_POWER_ADD("skillPowerAdd"), // add: skill power (physical, blow and magic damage skills)
+	MAGIC_CRIT_DMG_ADD("mCritPowerAdd"), // add: flat damage on a magic critical
+	DEFENCE_MAGIC_CRITICAL_DAMAGE_ADD("defMCritDamageAdd"), // add: flat damage on a magic critical taken (negative resists)
+	PHYSICAL_SKILL_CRITICAL_RATE("physicalSkillCriticalRate"), // mul: factor on a physical skill's critical chance; add: percent points
+	PHYSICAL_SKILL_CRIT_DMG("physicalSkillCritDmg"), // mul (base 1): a physical skill's critical does (1 + stat) / 2 of its damage, as upstream; not blows
+	PHYSICAL_SKILL_CRIT_DMG_ADD("physicalSkillCritDmgAdd"), // add: flat damage on a physical skill's critical; not blows
+	REFLECT_DAMAGE_PERCENT_DEFENSE("reflectDamDef"), // add: percent points off the target's reflect
+	ABSORB_DAMAGE_CHANCE("absorbDamChance"), // add: percent chance of the absorbDam given by the SAME item, skill or effect block; other absorbDam always drains
+	ABSORB_DAMAGE_DEFENCE("absorbDamDefence"), // mul (base 1): factor on what an attacker drains from this creature
+	ABNORMAL_RESIST_PHYSICAL("abnormalResPhysical"), // add: percent points off the land rate of physical debuffs
+	ABNORMAL_RESIST_MAGICAL("abnormalResMagical"), // add: percent points off the land rate of magic debuffs
+	PVP_DAMAGE_TAKEN("pvpDamageTaken"), // mul (base 1, never below 0.2): all damage from players, damage over time included
+	ACCURACY_MAGIC("accMagic"), // add: against players only, offsets the target's mEvas
+	MAGIC_EVASION_RATE("mEvas"), // add: against players only; upstream's steps, so it starts to count at 20 above the caster's accMagic
+	SHOTS_BONUS("shotsBonus"), // mul (base 1): damage of a hit charged with a soulshot or spiritshot
+	SOULSHOTS_BONUS("soulshotsBonus"), // mul (base 1): the same for soulshots only; a summon's Beast Soulshot hits take its owner's
+	SPIRITSHOTS_BONUS("spiritshotsBonus"); // mul (base 1): the same for spiritshots only
 	
 	public static final int NUM_STATS = values().length;
 	
@@ -226,7 +246,8 @@ public enum Stat
 	
 	public static Stat valueOfXml(String name)
 	{
-		String internName = name.intern();
+		// Item XML of the newer gear calls run speed "moveSpeed".
+		String internName = name.equals("moveSpeed") ? MOVE_SPEED.getValue() : name.intern();
 		for (Stat s : values())
 		{
 			if (s.getValue().equals(internName))

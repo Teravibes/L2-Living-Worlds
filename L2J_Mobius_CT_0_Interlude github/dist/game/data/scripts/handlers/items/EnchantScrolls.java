@@ -24,6 +24,7 @@ import org.l2jmobius.gameserver.handler.IItemHandler;
 import org.l2jmobius.gameserver.model.actor.Playable;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.item.instance.Item;
+import org.l2jmobius.gameserver.modules.ServerRules;
 import org.l2jmobius.gameserver.network.SystemMessageId;
 import org.l2jmobius.gameserver.network.serverpackets.ChooseInventoryItem;
 
@@ -39,20 +40,8 @@ public class EnchantScrolls implements IItemHandler
 		}
 		
 		final Player player = playable.asPlayer();
-		if (player.isMounted())
+		if (ServerRules.refusesEnchantScroll(player))
 		{
-			player.sendPacket(SystemMessageId.INAPPROPRIATE_ENCHANT_CONDITIONS);
-			return false;
-		}
-		
-		if (player.isCastingNow())
-		{
-			return false;
-		}
-		
-		if (player.isEnchanting())
-		{
-			player.sendMessage("Another enchantment is in progress. Please complete the previous task, then try again.");
 			return false;
 		}
 		

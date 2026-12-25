@@ -366,6 +366,7 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 		if ((getProtocolProfile() == ProtocolProfile.CLASSIC_110) && (packet instanceof org.l2jmobius.gameserver.network.serverpackets.PledgeShowMemberListAll clan))
 		{
 			for (var roster : org.l2jmobius.gameserver.network.protocol.classic110.P110ClanPackets.rosters(clan)) writePacket(roster);
+			writePacket(org.l2jmobius.gameserver.network.protocol.classic110.P110ClanPackets.onlineCount((org.l2jmobius.gameserver.model.clan.Clan) org.l2jmobius.gameserver.network.protocol.classic110.P110Fields.value(clan, "_clan"))); // bottom bar clan online number (FPC-875)
 			// Clearing the roster also clears Classic's local clan-authority flags.
 			if (_player != null) sendPacket(new org.l2jmobius.gameserver.network.serverpackets.UserInfo(_player));
 		}
@@ -387,6 +388,12 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 				}
 			}
 			else writePacket(packet);
+		}
+
+		// A clan member came online, went offline, joined or left: refresh Classic's bottom bar clan online number (FPC-875).
+		if ((getProtocolProfile() == ProtocolProfile.CLASSIC_110) && ((packet instanceof org.l2jmobius.gameserver.network.serverpackets.PledgeShowMemberListUpdate) || (packet instanceof org.l2jmobius.gameserver.network.serverpackets.PledgeShowMemberListAdd) || (packet instanceof org.l2jmobius.gameserver.network.serverpackets.PledgeShowMemberListDelete)) && (_player != null) && (_player.getClan() != null))
+		{
+			writePacket(org.l2jmobius.gameserver.network.protocol.classic110.P110ClanPackets.onlineCount(_player.getClan()));
 		}
 
 		// Stock opens/clears the Classic window, so publish the sell pane after it.
@@ -793,6 +800,8 @@ public class GameClient extends Client<org.l2jmobius.commons.network.Connection<
 		player = Player.load(objectId);
 		if (player != null)
 		{
+			player.getVariables(); // Loads the Classic look before anyone sees the character.
+			
 			// prevent some values for each login
 			player.setRunning(); // running is default
 			player.standUp(); // standing is default

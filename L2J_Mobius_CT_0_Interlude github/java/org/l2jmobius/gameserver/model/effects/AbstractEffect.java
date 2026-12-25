@@ -32,6 +32,7 @@ import org.l2jmobius.gameserver.handler.EffectHandler;
 import org.l2jmobius.gameserver.model.StatSet;
 import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.conditions.Condition;
+import org.l2jmobius.gameserver.model.skill.AbnormalType;
 import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.model.stats.functions.AbstractFunction;
 import org.l2jmobius.gameserver.model.stats.functions.FuncTemplate;
@@ -140,6 +141,22 @@ public abstract class AbstractEffect
 	}
 	
 	/**
+	 * @return the NPC id of the agathion this effect summons, 0 for any other effect
+	 */
+	public int getAgathionNpcId()
+	{
+		return 0;
+	}
+	
+	/**
+	 * @return the transformation id of the ride mount this effect puts the player on, 0 for any other effect
+	 */
+	public int getRideTransformationId()
+	{
+		return 0;
+	}
+	
+	/**
 	 * Gets the effect name.
 	 * @return the name
 	 */
@@ -180,6 +197,12 @@ public abstract class AbstractEffect
 	public boolean calcSuccess(Creature effector, Creature effected, Skill skill)
 	{
 		return true;
+	}
+	
+	/** @return whether this effect removes a debuff of {@code type} */
+	public boolean dispels(AbnormalType type)
+	{
+		return false;
 	}
 	
 	/**

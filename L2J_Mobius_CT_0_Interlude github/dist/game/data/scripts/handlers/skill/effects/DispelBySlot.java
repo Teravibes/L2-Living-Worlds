@@ -62,6 +62,12 @@ public class DispelBySlot extends AbstractEffect
 	}
 	
 	@Override
+	public boolean dispels(AbnormalType type)
+	{
+		return _dispelAbnormals.containsKey(type);
+	}
+	
+	@Override
 	public EffectType getEffectType()
 	{
 		return EffectType.DISPEL_BY_SLOT;

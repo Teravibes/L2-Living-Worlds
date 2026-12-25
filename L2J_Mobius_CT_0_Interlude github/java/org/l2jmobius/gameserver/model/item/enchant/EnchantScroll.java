@@ -185,9 +185,10 @@ public class EnchantScroll extends AbstractEnchantItem
 	/**
 	 * @param player
 	 * @param enchantItem
+	 * @param support the support item used with the scroll, or null
 	 * @return the total chance for success rate of this scroll
 	 */
-	public EnchantResultType calculateSuccess(Player player, Item enchantItem)
+	public EnchantResultType calculateSuccess(Player player, Item enchantItem, EnchantSupportItem support)
 	{
 		if (!isValid(enchantItem))
 		{
@@ -200,8 +201,9 @@ public class EnchantScroll extends AbstractEnchantItem
 			return EnchantResultType.ERROR;
 		}
 		
-		final boolean risky = ((chance + getBonusRate()) > 0) && (Math.min(chance + getBonusRate(), 100) < 100); // a real gamble: not a sure success (safe level, crystal scroll) nor a sure failure
-		double bonusRate = getBonusRate() + (risky ? Math.max(0, player.getVariables().getDouble(ENCHANT_BONUS_VAR, 0)) : 0); // Living World: module bonus
+		final double ownBonus = getBonusRate() + (support == null ? 0 : support.getBonusRate()); // a support item counts as part of the scroll
+		final boolean risky = ((chance + ownBonus) > 0) && (Math.min(chance + ownBonus, 100) < 100); // a real gamble: not a sure success (safe level, crystal scroll) nor a sure failure
+		double bonusRate = ownBonus + (risky ? Math.max(0, player.getVariables().getDouble(ENCHANT_BONUS_VAR, 0)) : 0); // Living World: module bonus
 		final ToDoubleBiFunction<Player, Item> byItem = ENCHANT_BONUS_HOOK;
 		if (risky && (byItem != null)) // Living World: a module bonus that depends on the item
 		{

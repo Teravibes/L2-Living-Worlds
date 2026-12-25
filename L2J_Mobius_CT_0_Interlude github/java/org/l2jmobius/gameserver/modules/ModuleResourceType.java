@@ -40,7 +40,9 @@ public enum ModuleResourceType
 	BUYLISTS("buylists"),
 	TELEPORTERS("teleporters"),
 	ENCHANT_SCROLLS("enchantscrolls"),
+	OPTIONS("options"),
 	HENNAS("hennas"),
+	COMBINATIONS("combinations"),
 	PETS("pets"),
 	ZONES("zones"),
 	ROUTES("routes"),
@@ -48,7 +50,8 @@ public enum ModuleResourceType
 	CLASSES("classes"),
 	PLAYER_TEMPLATES("playertemplates"),
 	SKILL_TREES("skilltrees"),
-	ENCHANT_SKILL_TREES("enchantskilltrees");
+	ENCHANT_SKILL_TREES("enchantskilltrees"),
+	ENSOUL("ensoul");
 
 	private final String _key;
 

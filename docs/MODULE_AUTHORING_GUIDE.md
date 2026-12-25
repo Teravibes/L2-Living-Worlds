@@ -176,7 +176,7 @@ Match your need to an extension point. Reach for the first row that fits.
 | Add a voiced command (a dot command in chat) | `context.handlers()` with an `IVoicedCommandHandler` | No |
 | Add an admin command | `context.handlers()` with an `IAdminCommandHandler` | No |
 | Add a custom skill effect or target type | `context.handlers()` with an effect or target handler | No |
-| Add a Community Board page and its navigation button | `context.handlers().registerBoard(handler)` and `registerBoardTab(label, bypass)` | No |
+| Add a Community Board page and its navigation button | `context.handlers().registerBoard(handler)` and `registerBoardTab(label, bypass)`, or `registerBoardTab(label, bypass, shown)` to hide the button while `shown` returns false | No |
 | Replace a stock board page (Buffer, Gatekeeper, Merchant, Delevel, Premium) | `context.handlers().replaceStockBoard(StockBoard.X)` | No |
 | Make your page the board home | `context.handlers().setBoardHome(command)` | No |
 | Add an NPC, quest, or spawn behavior | A normal script in your `scripts/` directory | No |
@@ -393,7 +393,7 @@ dependency is an id only. Use plain ids for now; version predicates are a later 
 - `dependencies`, `conflicts`: startup validation, as above.
 - `resources`: your data directories, relative to your directory, given to the data loaders. Each entry is a
   folder (for example `data/items`), and the loader scans the `.xml` files in it. Glob patterns are not supported
-  in V1. The item, skill, npc, spawn, multisell, buylists, teleporters, enchantscrolls, hennas, pets, zones, routes, mapedits, classes, playertemplates, skilltrees and enchantskilltrees loaders read these today.
+  in V1. The item, skill, npc, spawn, multisell, buylists, teleporters, enchantscrolls, hennas, combinations, pets, zones, routes, mapedits, classes, playertemplates, skilltrees, enchantskilltrees and ensoul loaders read these today.
   HTML is not wired as a resource root yet: build dialogue as a string in your script (`NpcHtmlMessage.setHtml`) for
   now. The data types below use the stock file formats:
   - `buylists`: one file per list, named by the list id like `data/buylists` (`1234.xml` or `0001234.xml`), with
@@ -404,6 +404,10 @@ dependency is an id only. Use plain ids for now; version predicates are a later 
     adds its places to that list (`module-places-merge`): a place whose name the list already has is skipped and logged, the
     one already there wins; a new list name is added whole.
   - `hennas`: `<henna dyeId ...>` rows like `data/stats/hennaList.xml`, any `.xml` name, subfolders scanned. Key: `dyeId`.
+  - `combinations`: recipes of the Classic client's item combine window, any `.xml` name, subfolders scanned:
+    `<list><item one two chance><reward id count type="ON_SUCCESS"/><reward id count type="ON_FAILURE"/></item></list>`.
+    Inputs are ordered (`one` goes in the first slot), `chance` is 0-100, both rewards are required, `count` defaults to 1.
+    Key: `one` + `two`. The stock datapack has none. An entry with an unknown item or a bad number is skipped with a log line.
   - `pets`: pet files like `data/stats/pets` (`<pets><pet id itemId>`, key: the pet npc id), flat folder. The same folder
     may hold pet skill files like `data/PetSkillData.xml` (`<list><skill npcId skillId skillLevel>`; key: npc id, skill
     id and level, so a module may add skills or levels to a stock pet but not change a stock row).
@@ -424,6 +428,18 @@ dependency is an id only. Use plain ids for now; version predicates are a later 
   - `playertemplates`, `skilltrees`, `enchantskilltrees`: stock formats (`data/stats/players`, `data/skillTrees`,
     `data/EnchantSkillGroups`-style rows). `playertemplates` and `skilltrees` may only define custom classes; a custom class
     with no template uses its mirror's. Key: class id (enchant rows: skill id and level).
+  - `ensoul`: runes, the Classic client's soul crystals in one weapon (stock has none). `<list>` files, any `.xml` name,
+    with `<fee crystalType="NONE|D|C|B|A|S">` holding `<insert|replace|remove slot itemId count/>` lines (slot 1 and 2
+    normal, 3 special; `remove` may repeat per slot), `<option id name [group]>` abilities (body as an augmentation option; own
+    id space; the stat `healPower`, also usable elsewhere, is a flat amount added to the wearer's own `Heal` effects),
+    `<stone id slotType="1|2"><option id/></stone>` rune items and
+    `<weapons normal="0-2" special="0-1" [free="true"]>71 72 73-76</weapons>`. Keys: grade, option id, rune item id,
+    weapon item id. A weapon in no row has no slot; a row naming an unknown item or option, or a bad count, is skipped, except
+    that a `weapons` row skips only its unknown item ids.
+    Two abilities with the same `group` (a number: the client's option type) never go on one weapon; where either has
+    no `group`, the `name` decides. A multisell exchange moves runes to the product's slots and gives the rest back. Open the windows with
+    `P110EnsoulPackets.open(player)` / `openExtraction(player)`, or the NPC links `show_ensoul_window` and
+    `show_extract_ensoul_window`. Classic client only.
   - Class master (stock village masters): the html resource is not wired, so a module cannot replace a stock master's
     page. A module script can still add its own link: `addFirstTalkId(<master npc id>, ...)`, and in `onFirstTalk` read the
     stock page with `HtmCache` (`data/html/villagemaster/<id>.htm`), add the link for players who qualify and return it;
@@ -439,6 +455,10 @@ dependency is an id only. Use plain ids for now; version predicates are a later 
     is ignored. With no module declaring `mapedits`, spawns and teleporters load exactly as stock.
   - `enchantscrolls`: `<enchant id targetGrade maxEnchant ...>` rows like `data/EnchantItemData.xml`, any `.xml`
     name. The scroll item must exist and be an enchant scroll type (`SCRL_ENCHANT_WP` and the like).
+  - `options`: augmentation options, `<option id ...>` rows like `data/stats/augmentation/options`, any `.xml` name, ids
+    above 0 (0 means no option; a stock option's id wins). Jewelry takes these through the `JewelryAugment` hook
+    (`model/options/JewelryAugment`); there is no stock xsd for them, so the server prints one parser "Error" line per
+    file and still loads it.
   The server validates these files against the stock xsd, so start each with the stock header and a schema path
   relative to the file. For a file directly in `modules/<id>/data/<folder>/` that is
   `xsi:noNamespaceSchemaLocation="../../../../data/xsd/buylist.xsd"` (`teleporterData.xsd`, `enchantItemData.xsd`

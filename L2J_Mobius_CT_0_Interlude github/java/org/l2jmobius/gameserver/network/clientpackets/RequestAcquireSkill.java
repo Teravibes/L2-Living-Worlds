@@ -21,6 +21,7 @@ import org.l2jmobius.gameserver.config.PlayerConfig;
 import org.l2jmobius.gameserver.data.xml.SkillData;
 import org.l2jmobius.gameserver.data.xml.SkillTreeData;
 import org.l2jmobius.gameserver.managers.PunishmentManager;
+import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.actor.Npc;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.enums.player.IllegalActionPunishmentType;
@@ -66,15 +67,8 @@ public class RequestAcquireSkill extends ClientPacket
 	protected void runImpl()
 	{
 		final Player player = getPlayer();
-		if (player == null)
+		if ((player == null) || !validData(player))
 		{
-			return;
-		}
-		
-		if ((_level < 1) || (_level > 1000) || (_id < 1))
-		{
-			PunishmentManager.handleIllegalPlayerAction(player, "Wrong Packet Data in Aquired Skill", GeneralConfig.DEFAULT_PUNISH);
-			PacketLogger.warning("Recived Wrong Packet Data in Aquired Skill - id: " + _id + " level: " + _level + " for " + player);
 			return;
 		}
 		
@@ -84,6 +78,36 @@ public class RequestAcquireSkill extends ClientPacket
 			return;
 		}
 		
+		acquire(player, trainer);
+	}
+	
+	/**
+	 * A class skill learned with no trainer: the same checks, charges, messages and event, no trainer windows. The caller decides who may, and that the skill is offered.
+	 * @param player the player learning
+	 */
+	protected final void runWithoutTrainer(Player player)
+	{
+		if ((_skillType == AcquireSkillType.CLASS) && validData(player))
+		{
+			acquire(player, null);
+		}
+	}
+	
+	private boolean validData(Player player)
+	{
+		if ((_level < 1) || (_level > 1000) || (_id < 1))
+		{
+			PunishmentManager.handleIllegalPlayerAction(player, "Wrong Packet Data in Aquired Skill", GeneralConfig.DEFAULT_PUNISH);
+			PacketLogger.warning("Recived Wrong Packet Data in Aquired Skill - id: " + _id + " level: " + _level + " for " + player);
+			return false;
+		}
+		
+		return true;
+	}
+	
+	/** The purchase itself; {@code trainer} is null only for a class skill learned without one. */
+	private void acquire(Player player, Npc trainer)
+	{
 		final Skill skill = SkillData.getInstance().getSkill(_id, _level);
 		if (skill == null)
 		{
@@ -315,9 +339,10 @@ public class RequestAcquireSkill extends ClientPacket
 		}
 		
 		// Notify scripts of the skill learn.
-		if (EventDispatcher.getInstance().hasListener(EventType.ON_PLAYER_SKILL_LEARN, trainer))
+		final Creature listened = trainer == null ? player : trainer;
+		if (EventDispatcher.getInstance().hasListener(EventType.ON_PLAYER_SKILL_LEARN, listened))
 		{
-			EventDispatcher.getInstance().notifyEventAsync(new OnPlayerSkillLearn(trainer, player, skill, _skillType), trainer);
+			EventDispatcher.getInstance().notifyEventAsync(new OnPlayerSkillLearn(trainer, player, skill, _skillType), listened);
 		}
 	}
 	
@@ -328,6 +353,11 @@ public class RequestAcquireSkill extends ClientPacket
 	 */
 	private void showSkillList(Npc trainer, Player player)
 	{
+		if (trainer == null)
+		{
+			return;
+		}
+		
 		if (trainer instanceof Fisherman)
 		{
 			Fisherman.showFishSkillList(player);

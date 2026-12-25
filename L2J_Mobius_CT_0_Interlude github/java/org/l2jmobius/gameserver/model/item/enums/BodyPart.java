@@ -36,7 +36,7 @@ public enum BodyPart
 	
 	// Basic body parts.
 	UNDERWEAR(0x0001, Inventory.PAPERDOLL_UNDER, "underwear", "shirt"),
-	R_EAR(0x0002, Inventory.PAPERDOLL_REAR, "rear", "rbracelet"),
+	R_EAR(0x0002, Inventory.PAPERDOLL_REAR, "rear"),
 	L_EAR(0x0004, Inventory.PAPERDOLL_LEAR, "lear"),
 	LR_EAR(0x0006, -1, "rear;lear"), // Special case, no direct paperdoll slot.
 	NECK(0x0008, Inventory.PAPERDOLL_NECK, "neck"),
@@ -60,6 +60,14 @@ public enum BodyPart
 	HAIR2(0x040000, Inventory.PAPERDOLL_HAIR2, "hair2"),
 	HAIRALL(0x080000, -1, "hairall", "dhair"), // Maps to HAIR slot.
 	
+	// Classic client only.
+	R_BRACELET(0x100000, Inventory.PAPERDOLL_RBRACELET, "rbracelet"),
+	L_BRACELET(0x200000, Inventory.PAPERDOLL_LBRACELET, "lbracelet"),
+	DECO(0x400000, Inventory.PAPERDOLL_DECO1, "deco1", "talisman"), // First talisman slot.
+	BELT(0x10000000, Inventory.PAPERDOLL_BELT, "belt", "waist"),
+	BROOCH(0x20000000, Inventory.PAPERDOLL_BROOCH, "brooch"),
+	BROOCH_JEWEL(0x40000000, Inventory.PAPERDOLL_JEWEL1, "brooch_jewel"), // First jewel slot.
+	
 	// Special slots for pets.
 	WOLF(-100, -1, "wolf"),
 	HATCHLING(-101, -1, "hatchling"),
@@ -75,6 +83,17 @@ public enum BodyPart
 	private static final Map<String, BodyPart> BODY_PARTS_BY_NAME = new HashMap<>();
 	static
 	{
+		// Every talisman slot holds a talisman and every jewel slot a jewel.
+		for (int slot = Inventory.PAPERDOLL_JEWEL2; slot <= Inventory.PAPERDOLL_JEWEL6; slot++)
+		{
+			BODY_PARTS_BY_PAPERDOLL_SLOT.put(slot, BROOCH_JEWEL);
+		}
+		
+		for (int slot = Inventory.PAPERDOLL_DECO2; slot <= Inventory.PAPERDOLL_DECO6; slot++)
+		{
+			BODY_PARTS_BY_PAPERDOLL_SLOT.put(slot, DECO);
+		}
+		
 		for (BodyPart bodyPart : values())
 		{
 			// Only map paperdoll slots that are valid.
@@ -102,6 +121,22 @@ public enum BodyPart
 		_mask = mask;
 		_paperdollSlot = paperdollSlot;
 		_names = names;
+	}
+	
+	/**
+	 * @return {@code true} for the bracelet, talisman, belt, brooch and jewel slots, which only the Classic client has
+	 */
+	public boolean isClassicOnly()
+	{
+		return (this == R_BRACELET) || (this == L_BRACELET) || (this == DECO) || (this == BELT) || (this == BROOCH) || (this == BROOCH_JEWEL);
+	}
+	
+	/**
+	 * @return {@code true} if six slots share this body part, so a worn item is addressed by its slot
+	 */
+	public boolean hasSixSlots()
+	{
+		return (this == DECO) || (this == BROOCH_JEWEL);
 	}
 	
 	/**

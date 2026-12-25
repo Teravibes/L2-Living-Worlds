@@ -80,6 +80,7 @@ import org.l2jmobius.gameserver.network.serverpackets.PledgeShowMemberListAdd;
 import org.l2jmobius.gameserver.network.serverpackets.PledgeShowMemberListUpdate;
 import org.l2jmobius.gameserver.network.serverpackets.PledgeShowMemberListAll;
 import org.l2jmobius.gameserver.network.serverpackets.PledgeShowMemberListDelete;
+import org.l2jmobius.gameserver.network.serverpackets.ServerPacket;
 import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
 import org.l2jmobius.gameserver.modules.ModuleClans;
 
@@ -464,6 +465,7 @@ public final class LivingClans
 	private List<String> _crestSets;
 	private List<String> _allyCrestSets;
 	private final Map<String, Integer> _allyCrestIds = new HashMap<>(); // ally crest set -> its registered crest id
+	private final Map<Integer, Integer> _barCounts = new HashMap<>(); // clan -> online number last sent to Classic bottom bars (FPC-875)
 	final ClanRules.Pending _pending = new ClanRules.Pending(); // the tithe not yet in a warehouse
 	private final ClanWars _wars; // wars, peaces, skirmishes and alliances (Phase 6)
 	final Map<Long, Flight> _inFlight = new ConcurrentHashMap<>(); // hot bots whose founding or join waits on the game thread
@@ -684,6 +686,41 @@ public final class LivingClans
 	}
 
 	/**
+	 * Clan window hook (PlayerStat level up, Player class change and deleteMe; rosterLevels here): sends a living bot's new clan window
+	 * line to the online members. The Interlude clan window (ClanWnd HandleMemberInfoUpdate) switches its list to the member's unit on
+	 * every PledgeShowMemberListUpdate, so a bot levelling in the academy pulled a player's open main clan list over to the academy
+	 * without the unit name above it changing (FPC-867). The line goes as a delete and an add instead, which redraw only the list on
+	 * show (the bot moves to the end of its list). Classic clients get the same pair: their window script was not read, and the pair is
+	 * what they already get when a member joins or leaves (P110ClanPackets passes both through unchanged, as Mobius Classic 2.5 writes
+	 * them). The add carries no sponsor flag, so an academy member with a sponsor keeps the stock update, as does every real player.
+	 * @param clan the bot's clan
+	 * @param member the bot's roster entry, or null when player is given
+	 * @param player the bot's live character, or null when member is given
+	 * @return true when the line was sent here, false when the caller sends the stock update
+	 */
+	public static boolean sendBotLine(Clan clan, ClanMember member, Player player)
+	{
+		final int objectId = (player != null) ? player.getObjectId() : member.getObjectId();
+		final int sponsor = (player != null) ? player.getSponsor() : member.getSponsor();
+		if (!BOT_CHARS.contains(objectId) || (sponsor != 0))
+		{
+			return false;
+		}
+		final ServerPacket delete = new PledgeShowMemberListDelete((player != null) ? player.getName() : member.getName());
+		final ServerPacket add = (player != null) ? new PledgeShowMemberListAdd(player) : new PledgeShowMemberListAdd(member);
+		for (ClanMember other : clan.getMembers())
+		{
+			final Player viewer = ((other != null) && other.isOnline()) ? other.getPlayer() : null;
+			if ((viewer != null) && (viewer.getObjectId() != objectId))
+			{
+				viewer.sendPacket(delete);
+				viewer.sendPacket(add);
+			}
+		}
+		return true;
+	}
+
+	/**
 	 * Clan warehouse hook (handlers/bypass/npc/ClanWarehouse.java): every member of a living clan may look into its warehouse; taking
 	 * items still needs the warehouse right, which the leader gives its officers.
 	 * @param player the member
@@ -729,6 +766,7 @@ public final class LivingClans
 		{
 			reconcile(bots);
 			OFF_CHARS = offChars(bots, now);
+			barCounts();
 			if (now < _nextPassAt)
 			{
 				return;
@@ -1100,6 +1138,35 @@ public final class LivingClans
 	}
 
 	/**
+	 * Classic shows the clan's online number on its bottom bar (FE:13D); a living bot going on or off a break changes what the clan
+	 * window shows without any member packet, so a changed number is sent to the clan's Classic players (FPC-875). Interlude has no bar.
+	 */
+	private void barCounts()
+	{
+		for (Clan clan : ClanTable.getInstance().getClans())
+		{
+			final List<Player> online = clan.getOnlineMembers(0);
+			if (online.isEmpty())
+			{
+				_barCounts.remove(clan.getId());
+				continue;
+			}
+			final int count = org.l2jmobius.gameserver.network.protocol.classic110.P110ClanPackets.shownOnline(clan);
+			final Integer sent = _barCounts.put(clan.getId(), count);
+			if ((sent == null) || (sent != count))
+			{
+				for (Player member : online)
+				{
+					if ((member.getClient() != null) && (member.getClient().getProtocolProfile() == org.l2jmobius.gameserver.network.protocol.ProtocolProfile.CLASSIC_110))
+					{
+						member.sendPacket(org.l2jmobius.gameserver.network.protocol.classic110.P110ClanPackets.onlineCount(clan));
+					}
+				}
+			}
+		}
+	}
+	
+	/**
 	 * Keeps the level and class each offline bot shows in its clan's member list current: the roster holds what the character row
 	 * said when it joined or when the server started, and a cold bot levels and changes class without a player instance (FPC-559).
 	 * Every clan with a living bot in it, players' clans too (FPC-781: a player's clan window showed its bots at their join or login
@@ -1116,7 +1183,7 @@ public final class LivingClans
 				if ((bot != null) && !member.isOnline() && ((member.getLevel() != bot.getLevel()) || (member.getClassId() != bot.getClassId())))
 				{
 					member.setOfflineLevelAndClass(bot.getLevel(), bot.getClassId());
-					if (clan.getOnlineMembersCount() > 0)
+					if ((clan.getOnlineMembersCount() > 0) && !sendBotLine(clan, member, null))
 					{
 						clan.broadcastToOnlineMembers(new PledgeShowMemberListUpdate(member));
 					}

@@ -25,6 +25,7 @@ import org.l2jmobius.gameserver.config.RatesConfig;
 import org.l2jmobius.gameserver.data.holders.PetLevelData;
 import org.l2jmobius.gameserver.data.xml.ExperienceData;
 import org.l2jmobius.gameserver.data.xml.PetDataTable;
+import org.l2jmobius.gameserver.livingpop.LivingClans;
 import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.holders.player.SubClassHolder;
@@ -55,6 +56,8 @@ public class PlayerStat extends PlayableStat
 	/** Player's maximum cubic count. */
 	private int _maxCubicCount = 1;
 	private boolean _cloakSlot = false;
+	private int _talismanSlots = 0;
+	private int _broochJewelSlots = 0;
 	
 	public static final int[] VITALITY_LEVELS =
 	{
@@ -267,7 +270,10 @@ public class PlayerStat extends PlayableStat
 		if (clan != null)
 		{
 			clan.updateClanMember(player);
-			clan.broadcastToOnlineMembers(new PledgeShowMemberListUpdate(player));
+			if (!LivingClans.sendBotLine(clan, null, player)) // Living Population hook: a bot's line does not switch the Interlude clan window's list (FPC-867)
+			{
+				clan.broadcastToOnlineMembers(new PledgeShowMemberListUpdate(player));
+			}
 		}
 		
 		if (player.isInParty())
@@ -376,6 +382,26 @@ public class PlayerStat extends PlayableStat
 	public void setCloakSlotStatus(boolean cloakSlot)
 	{
 		_cloakSlot = cloakSlot;
+	}
+	
+	public int getTalismanSlots()
+	{
+		return _talismanSlots;
+	}
+	
+	public void addTalismanSlots(int count)
+	{
+		_talismanSlots += count;
+	}
+	
+	public int getBroochJewelSlots()
+	{
+		return _broochJewelSlots;
+	}
+	
+	public void addBroochJewelSlots(int count)
+	{
+		_broochJewelSlots += count;
 	}
 	
 	@Override
@@ -535,7 +561,22 @@ public class PlayerStat extends PlayableStat
 	public double getBaseMoveSpeed(MoveType type)
 	{
 		final Player player = getActiveChar();
-		if (player.isMounted())
+		final Player.RideForm form = player.getRideForm();
+		if (form != null)
+		{
+			final double speed = switch (type)
+			{
+				case WALK -> player.getAppearance().isFemale() ? form.femaleWalkSpeed() : form.walkSpeed();
+				case RUN -> player.getAppearance().isFemale() ? form.femaleRunSpeed() : form.runSpeed();
+				case SLOW_SWIM, FAST_SWIM -> form.waterRunSpeed();
+				default -> 0;
+			};
+			if (speed > 0)
+			{
+				return speed;
+			}
+		}
+		else if (player.isMounted())
 		{
 			final PetLevelData data = PetDataTable.getInstance().getPetLevelData(player.getMountNpcId(), player.getMountLevel());
 			if (data != null)

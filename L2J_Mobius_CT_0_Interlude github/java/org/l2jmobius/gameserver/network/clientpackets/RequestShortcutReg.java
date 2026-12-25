@@ -23,6 +23,7 @@ package org.l2jmobius.gameserver.network.clientpackets;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.enums.player.ShortcutType;
 import org.l2jmobius.gameserver.model.actor.holders.player.Shortcut;
+import org.l2jmobius.gameserver.model.skill.Skill;
 import org.l2jmobius.gameserver.network.serverpackets.ShortcutRegister;
 
 public class RequestShortcutReg extends ClientPacket
@@ -72,7 +73,8 @@ public class RequestShortcutReg extends ClientPacket
 			}
 			case SKILL:
 			{
-				final int level = player.getSkillLevel(_id);
+				final Skill skill = player.getShownSkill(_id);
+				final int level = skill == null ? 0 : skill.getId() == _id ? skill.getLevel() : skill.getDisplayLevel();
 				if (level > 0)
 				{
 					final Shortcut sc = new Shortcut(_slot, _page, _type, _id, level);

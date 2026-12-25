@@ -293,20 +293,25 @@ public class AdminSiege implements IAdminCommandHandler
 							final Calendar calendar = Calendar.getInstance();
 							calendar.setTimeInMillis(castle.getSiegeDate().getTimeInMillis());
 							val = st.nextToken();
-							if ("month".equals(val))
+							final String number = st.hasMoreTokens() ? st.nextToken() : "";
+							if (!number.matches("-?\\d{1,9}"))
 							{
-								final int month = calendar.get(Calendar.MONTH) + Integer.parseInt(st.nextToken());
-								if ((calendar.getActualMinimum(Calendar.MONTH) > month) || (calendar.getActualMaximum(Calendar.MONTH) < month))
+								activeChar.sendSysMessage("Usage: //setsiegetime <castle> <month|day|hour|min> <number>");
+							}
+							else if ("month".equals(val))
+							{
+								final int months = Integer.parseInt(number);
+								if ((months < -12) || (months > 12))
 								{
-									activeChar.sendSysMessage("Unable to change Siege Date - Incorrect month value only " + calendar.getActualMinimum(Calendar.MONTH) + "-" + calendar.getActualMaximum(Calendar.MONTH) + " is accepted!");
+									activeChar.sendSysMessage("Unable to change Siege Date - Incorrect month value only -12 to 12 is accepted!");
 									return false;
 								}
 								
-								calendar.set(Calendar.MONTH, month);
+								calendar.add(Calendar.MONTH, months);
 							}
 							else if ("day".equals(val))
 							{
-								final int day = Integer.parseInt(st.nextToken());
+								final int day = Integer.parseInt(number);
 								if ((calendar.getActualMinimum(Calendar.DAY_OF_MONTH) > day) || (calendar.getActualMaximum(Calendar.DAY_OF_MONTH) < day))
 								{
 									activeChar.sendSysMessage("Unable to change Siege Date - Incorrect day value only " + calendar.getActualMinimum(Calendar.DAY_OF_MONTH) + "-" + calendar.getActualMaximum(Calendar.DAY_OF_MONTH) + " is accepted!");
@@ -317,7 +322,7 @@ public class AdminSiege implements IAdminCommandHandler
 							}
 							else if ("hour".equals(val))
 							{
-								final int hour = Integer.parseInt(st.nextToken());
+								final int hour = Integer.parseInt(number);
 								if ((calendar.getActualMinimum(Calendar.HOUR_OF_DAY) > hour) || (calendar.getActualMaximum(Calendar.HOUR_OF_DAY) < hour))
 								{
 									activeChar.sendSysMessage("Unable to change Siege Date - Incorrect hour value only " + calendar.getActualMinimum(Calendar.HOUR_OF_DAY) + "-" + calendar.getActualMaximum(Calendar.HOUR_OF_DAY) + " is accepted!");
@@ -328,7 +333,7 @@ public class AdminSiege implements IAdminCommandHandler
 							}
 							else if ("min".equals(val))
 							{
-								final int min = Integer.parseInt(st.nextToken());
+								final int min = Integer.parseInt(number);
 								if ((calendar.getActualMinimum(Calendar.MINUTE) > min) || (calendar.getActualMaximum(Calendar.MINUTE) < min))
 								{
 									activeChar.sendSysMessage("Unable to change Siege Date - Incorrect minute value only " + calendar.getActualMinimum(Calendar.MINUTE) + "-" + calendar.getActualMaximum(Calendar.MINUTE) + " is accepted!");

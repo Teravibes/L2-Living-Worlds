@@ -57,8 +57,8 @@ public class SkillCoolTime extends ServerPacket
 		{
 			final long reuse = ts.getReuse();
 			final long remaining = ts.getRemaining();
-			buffer.writeInt(ts.getSkillId());
-			buffer.writeInt(ts.getSkillLevel());
+			buffer.writeInt(ts.getShownId());
+			buffer.writeInt(ts.getShownLevel());
 			buffer.writeInt((int) (reuse > 0 ? reuse : remaining) / 1000);
 			buffer.writeInt(Math.max(1, (int) remaining / 1000));
 		}

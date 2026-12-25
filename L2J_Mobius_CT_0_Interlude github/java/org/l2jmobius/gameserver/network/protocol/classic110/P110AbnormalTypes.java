@@ -270,6 +270,7 @@ final class P110AbnormalTypes
 			case ENTRY_FOR_GAME -> 272;
 			case BLOOD_CONSTRACT -> 273;
 			case EVASION_BUFF -> 275;
+			case KNOCKDOWN -> 367;
 			default -> -1;
 		};
 	}

@@ -124,6 +124,7 @@ import org.l2jmobius.gameserver.managers.ZoneManager;
 import org.l2jmobius.gameserver.model.Location;
 import org.l2jmobius.gameserver.model.World;
 import org.l2jmobius.gameserver.model.WorldObject;
+import org.l2jmobius.gameserver.model.actor.appearance.ClassicLook;
 import org.l2jmobius.gameserver.model.actor.appearance.PlayerAppearance;
 import org.l2jmobius.gameserver.model.actor.enums.creature.InstanceType;
 import org.l2jmobius.gameserver.model.actor.enums.creature.Race;
@@ -275,6 +276,7 @@ import org.l2jmobius.gameserver.network.enums.ChatType;
 import org.l2jmobius.gameserver.network.enums.HtmlActionScope;
 import org.l2jmobius.gameserver.network.holders.RequestPartner;
 import org.l2jmobius.gameserver.network.holders.TradeList;
+import org.l2jmobius.gameserver.network.protocol.classic110.P110CombinePackets;
 import org.l2jmobius.gameserver.network.serverpackets.AbstractHtmlPacket;
 import org.l2jmobius.gameserver.network.serverpackets.ActionFailed;
 import org.l2jmobius.gameserver.network.serverpackets.ChangeWaitType;
@@ -651,6 +653,16 @@ public class Player extends Playable
 	/** The Agathion of the Player */
 	private int _agathionId = 0;
 	
+	/** A mount the client draws as a riding transformation. The server treats the rider as on a strider, with no pet, control item or feeding. */
+	public record RideForm(int transformationId, double walkSpeed, double femaleWalkSpeed, double runSpeed, double femaleRunSpeed, double waterRunSpeed, float collisionRadius, float collisionHeight)
+	{
+	}
+	
+	private RideForm _rideForm;
+	// Object ids of the weapon and shield a ride mount took off, to put back on getting off. Never saved.
+	private int _rideWeaponId;
+	private int _rideShieldId;
+	
 	// apparently, a Player CAN have both a summon AND a tamed beast at the same time!!
 	// after Freya players can control more than one tamed beast
 	private Collection<TamedBeast> _tamedBeast = null;
@@ -842,9 +854,6 @@ public class Player extends Playable
 	
 	private long _notMoveUntil = 0;
 	
-	/** Map containing all custom skills of this player. */
-	private Map<Integer, Skill> _customSkills = null;
-	
 	private volatile int _actionMask;
 	
 	private Map<Stat, Double> _servitorShare;
@@ -992,6 +1001,12 @@ public class Player extends Playable
 	 */
 	/** Living World: a body made by {@link #createDetached}, which a measuring fight may kill: it takes no death penalty (FPC-666). */
 	private boolean _detachedBody;
+	
+	/** @return {@code true} for a Living World bot: a detached body, or a character of a phantom account. A real character never is. */
+	public boolean isBot()
+	{
+		return _detachedBody || "phantom".equals(_accountName) || "phantom_regular".equals(_accountName); // PhantomManager's two accounts
+	}
 	
 	public static Player createDetached(PlayerTemplate template)
 	{
@@ -1172,6 +1187,91 @@ public class Player extends Playable
 	public PlayerAppearance getAppearance()
 	{
 		return _appearance;
+	}
+	
+	// Classic client look, see ClassicLook. The getters never touch the database: a character has its look only once its variables are loaded.
+	public int getVisualHair()
+	{
+		return ClassicLook.hair(getScript(PlayerVariables.class), _appearance.getHairStyle());
+	}
+	
+	public int getVisualHairColor()
+	{
+		return ClassicLook.color(getScript(PlayerVariables.class), _appearance.getHairColor());
+	}
+	
+	public int getVisualFace()
+	{
+		return ClassicLook.face(getScript(PlayerVariables.class), _appearance.getFace());
+	}
+	
+	/**
+	 * The setters do not redraw: call {@link #broadcastUserInfo()} once after a set of changes.
+	 * @param hairId a Classic hair id, or 0 for the original hair (also drops the Classic color)
+	 * @return {@code false} if the client has no such id
+	 */
+	public boolean setVisualHair(int hairId)
+	{
+		if ((hairId != 0) && !ClassicLook.isHair(hairId))
+		{
+			return false;
+		}
+		
+		storeVisual(ClassicLook.HAIR, hairId);
+		if (hairId == 0)
+		{
+			storeVisual(ClassicLook.COLOR, 0);
+		}
+		
+		return true;
+	}
+	
+	/**
+	 * @param colorId a color of the current Classic hair (set the hair first), or 0 for that hair's default color
+	 * @return {@code false} if the current hair has no such color
+	 */
+	public boolean setVisualHairColor(int colorId)
+	{
+		if ((colorId != 0) && !ClassicLook.isColor(getVisualHair(), colorId))
+		{
+			return false;
+		}
+		
+		storeVisual(ClassicLook.COLOR, colorId);
+		return true;
+	}
+	
+	/**
+	 * @param faceId a Classic face id, or 0 for the original face
+	 * @return {@code false} if the client has no such id
+	 */
+	public boolean setVisualFace(int faceId)
+	{
+		if ((faceId != 0) && !ClassicLook.isFace(faceId))
+		{
+			return false;
+		}
+		
+		storeVisual(ClassicLook.FACE, faceId);
+		return true;
+	}
+	
+	private void storeVisual(String name, int value)
+	{
+		if (value != 0)
+		{
+			getVariables().set(name, value);
+		}
+		else if (hasVariables() && getVariables().hasVariable(name))
+		{
+			getVariables().remove(name);
+		}
+		else
+		{
+			return;
+		}
+		
+		getVariables().saveNow(); // Now, not in a minute: character select reads the database.
 	}
 	
 	/**
@@ -2326,10 +2426,17 @@ public class Player extends Playable
 			sendPacket(sm);
 			
 			final BodyPart bodyPart = BodyPart.fromItem(item);
-			items = _inventory.unEquipItemInBodySlotAndRecord(bodyPart);
+			// A talisman or jewel shares its body part with five other slots: take off the one that was used.
+			items = bodyPart.hasSixSlots() ? _inventory.unEquipItemInSlotAndRecord(item.getLocationSlot()) : _inventory.unEquipItemInBodySlotAndRecord(bodyPart);
 		}
 		else
 		{
+			if (item.getTemplate().getBodyPart().isClassicOnly() && !hasClassicClient())
+			{
+				sendMessage("You need the Classic client to equip that item.");
+				return;
+			}
+			
 			items = _inventory.equipItemAndRecord(item);
 			if (item.isEquipped())
 			{
@@ -2527,7 +2634,7 @@ public class Player extends Playable
 				_party.broadcastPacket(new PartySmallWindowUpdate(this));
 			}
 			
-			if (_clan != null)
+			if ((_clan != null) && !org.l2jmobius.gameserver.livingpop.LivingClans.sendBotLine(_clan, null, this)) // Living Population hook: a bot's line does not switch the Interlude clan window's list (FPC-867)
 			{
 				_clan.broadcastToOnlineMembers(new PledgeShowMemberListUpdate(this));
 			}
@@ -3035,6 +3142,15 @@ public class Player extends Playable
 	public void addVisualEffect(int id)
 	{
 		_visualOverrides.addEffect(id);
+	}
+	
+	/**
+	 * Removes one id added with {@link #addVisualEffect(int)}. Call {@link #broadcastUserInfo()} after changing.
+	 * @param id the client abnormal visual effect id
+	 */
+	public void removeVisualEffect(int id)
+	{
+		_visualOverrides.removeEffect(id);
 	}
 	
 	public void clearVisualEffects()
@@ -4169,6 +4285,12 @@ public class Player extends Playable
 			return false;
 		}
 		
+		// A refused ride mount costs no MP or reuse. On one already, the skill gets off.
+		if ((_rideForm == null) && (skill.getRideTransformationId() != 0) && isRideMountRefused())
+		{
+			return false;
+		}
+		
 		if (_inOlympiadMode && skill.isBlockedInOlympiad())
 		{
 			sendPacket(SystemMessageId.YOU_CANNOT_USE_THAT_SKILL_IN_A_GRAND_OLYMPIAD_GAMES_MATCH);
@@ -4329,12 +4451,18 @@ public class Player extends Playable
 		}
 	}
 	
+	/** @return {@code true} if a Classic P110 client is playing this character; never for a bot */
+	public boolean hasClassicClient()
+	{
+		return (_client != null) && (_client.getProtocolProfile() == org.l2jmobius.gameserver.network.protocol.ProtocolProfile.CLASSIC_110);
+	}
+	
 	/**
 	 * For modules after changing visual overrides: a Classic P110 client only rebuilds its own model when an equipment object id changes, so send it an empty equipment packet first, then the normal broadcast (which sends the real one).
 	 */
 	public void redrawAppearance()
 	{
-		if ((_client != null) && (_client.getProtocolProfile() == org.l2jmobius.gameserver.network.protocol.ProtocolProfile.CLASSIC_110))
+		if (hasClassicClient())
 		{
 			sendPacket(org.l2jmobius.gameserver.network.protocol.classic110.P110ActorPackets.equipmentCleared(this));
 		}
@@ -6171,6 +6299,7 @@ public class Player extends Playable
 	{
 		_activeTradeList = new TradeList(this);
 		_activeTradeList.setPartner(partner);
+		P110CombinePackets.clear(_client);
 		
 		final SystemMessage msg = new SystemMessage(SystemMessageId.YOU_BEGIN_TRADING_WITH_S1);
 		msg.addPcName(partner);
@@ -6332,6 +6461,10 @@ public class Player extends Playable
 	{
 		_privateStoreType = privateStoreType;
 		PrivateStoreMarket.touch(this);
+		if (privateStoreType != PrivateStoreType.NONE)
+		{
+			P110CombinePackets.clear(_client);
+		}
 		if (OfflineTradeConfig.OFFLINE_DISCONNECT_FINISHED && (privateStoreType == PrivateStoreType.NONE) && ((_client == null) || _client.isDetached()))
 		{
 			OfflineTraderTable.getInstance().removeTrader(getObjectId());
@@ -6574,21 +6707,172 @@ public class Player extends Playable
 		return true;
 	}
 	
-	public boolean mount(Summon pet)
+	private boolean isMountRefusedBySiege(MountType type)
 	{
 		// If mounts (excluding wyvern) are disallowed during siege, check if player is in a siege zone.
 		if (!FeatureConfig.ALLOW_MOUNTS_DURING_SIEGE && isInsideZone(ZoneId.SIEGE))
 		{
-			final MountType type = MountType.findByNpcId(pet.getId());
-			
 			// Only allow mounting if the pet is a Strider and the player is the castle lord of the current siege castle.
 			final boolean isAllowed = (type == MountType.STRIDER) && (CastleManager.getInstance().getCastle(this) != null) && isClanLeader() && (getClanId() == CastleManager.getInstance().getCastle(this).getOwnerId());
 			
 			if (!isAllowed)
 			{
 				sendMessage("You cannot mount during a siege.");
-				return false;
+				return true;
 			}
+		}
+		
+		return false;
+	}
+	
+	/**
+	 * Puts the player on a ride mount, or gets off if already on one. The refusals are those of mounting a strider.
+	 * @param form the mount
+	 * @return {@code true} if the player mounted or dismounted
+	 */
+	public boolean rideMount(RideForm form)
+	{
+		if (_rideForm != null)
+		{
+			return dismount();
+		}
+		
+		if (isRideMountRefused())
+		{
+			return false;
+		}
+		
+		final int weaponId = _inventory.getPaperdollObjectId(Inventory.PAPERDOLL_RHAND);
+		final int shieldId = _inventory.getPaperdollObjectId(Inventory.PAPERDOLL_LHAND);
+		if (!disarmWeapons() || !disarmShield())
+		{
+			return false;
+		}
+		
+		getEffectList().stopAllToggles();
+		_canFeed = false;
+		_mountNpcId = 0;
+		_mountLevel = getLevel();
+		_mountType = MountType.STRIDER;
+		_rideForm = form;
+		_rideWeaponId = weaponId;
+		_rideShieldId = shieldId;
+		sendSkillList();
+		// No Ride packet: the client draws the mount from the transformation id in the packets this sends.
+		broadcastUserInfo();
+		return true;
+	}
+	
+	/** Whether a ride mount is refused right now, telling the player why. Asked before the cast starts and again when it lands. */
+	private boolean isRideMountRefused()
+	{
+		final SystemMessageId refusal;
+		if (isDead())
+		{
+			refusal = SystemMessageId.A_STRIDER_CANNOT_BE_RIDDEN_WHEN_DEAD;
+		}
+		else if (isInCombat())
+		{
+			refusal = SystemMessageId.A_STRIDER_CANNOT_BE_RIDDEN_WHILE_IN_BATTLE;
+		}
+		else if (_waitTypeSitting)
+		{
+			refusal = SystemMessageId.A_STRIDER_CAN_BE_RIDDEN_ONLY_WHEN_STANDING;
+		}
+		else if (_fishing)
+		{
+			refusal = SystemMessageId.YOU_CANNOT_DO_THAT_WHILE_FISHING_2;
+		}
+		else
+		{
+			refusal = null;
+		}
+		
+		// A real mount, a cursed weapon or one that cannot be taken off, a pet or servitor, or an Olympiad match (which leaves no strider to ride).
+		final Item weapon = _inventory.getPaperdollItem(Inventory.PAPERDOLL_RHAND);
+		if ((refusal != null) || isMounted() || isCursedWeaponEquipped() || ((weapon != null) && weapon.getWeaponItem().isForceEquip()) || hasSummon() || _inOlympiadMode)
+		{
+			sendPacket(ActionFailed.STATIC_PACKET);
+			if (refusal != null)
+			{
+				sendPacket(refusal);
+			}
+			
+			return true;
+		}
+		
+		return isMountRefusedBySiege(MountType.STRIDER);
+	}
+	
+	/** Puts back what a ride mount took off, if it is still the player's and its place is still free. */
+	private void equipAfterRide(int objectId)
+	{
+		final Item item = objectId == 0 ? null : _inventory.getItemByObjectId(objectId);
+		if ((item == null) || item.isEquipped() || (item.getItemLocation() != ItemLocation.INVENTORY) || isDead() || _inOlympiadMode || isCursedWeaponEquipped() || isDisarmed() || isWearingFormalWear() || !item.getTemplate().checkCondition(this, this, false))
+		{
+			return;
+		}
+		
+		final BodyPart part = item.getTemplate().getBodyPart();
+		final Item weapon = _inventory.getPaperdollItem(Inventory.PAPERDOLL_RHAND);
+		final Item offHand = _inventory.getPaperdollItem(Inventory.PAPERDOLL_LHAND);
+		final boolean free = switch (part)
+		{
+			case R_HAND -> weapon == null;
+			case LR_HAND -> (weapon == null) && (offHand == null);
+			// A shield would take off a two-handed weapon; arrows and lures sit beside one.
+			case L_HAND -> (offHand == null) && ((weapon == null) || (weapon.getTemplate().getBodyPart() != BodyPart.LR_HAND) || (item.getItemType() == EtcItemType.ARROW) || (item.getItemType() == EtcItemType.LURE));
+			default -> false;
+		};
+		if (free)
+		{
+			useEquippableItem(item, false);
+		}
+	}
+	
+	/** Takes away the agathion or ride mount that a removed item skill gave. */
+	public void onItemSkillRemoved(Skill skill)
+	{
+		if ((_agathionId != 0) && (skill.getAgathionNpcId() == _agathionId))
+		{
+			setAgathionId(0);
+		}
+		
+		if ((_rideForm != null) && (skill.getRideTransformationId() == _rideForm.transformationId()))
+		{
+			// Losing the item cannot be refused by the place, unlike dismounting. The gear goes back on a moment later: this runs inside the unequip.
+			final int weaponId = _rideWeaponId;
+			final int shieldId = _rideShieldId;
+			finishDismount();
+			ThreadPool.schedule(() ->
+			{
+				equipAfterRide(weaponId);
+				equipAfterRide(shieldId);
+			}, 0);
+		}
+	}
+	
+	public RideForm getRideForm()
+	{
+		return _rideForm;
+	}
+	
+	public int getRideTransformationId()
+	{
+		return _rideForm == null ? 0 : _rideForm.transformationId();
+	}
+	
+	/** The mount type shown to clients: a ride mount is drawn from its transformation id, not as a strider. */
+	public MountType getClientMountType()
+	{
+		return _rideForm == null ? _mountType : MountType.NONE;
+	}
+	
+	public boolean mount(Summon pet)
+	{
+		if (isMountRefusedBySiege(MountType.findByNpcId(pet.getId())))
+		{
+			return false;
 		}
 		
 		if (!disarmWeapons() || !disarmShield())
@@ -6730,6 +7014,8 @@ public class Player extends Playable
 	
 	public boolean dismount()
 	{
+		final int weaponId = _rideWeaponId;
+		final int shieldId = _rideShieldId;
 		if (ZoneManager.getInstance().getZone(getX(), getY(), getZ() - 300, WaterZone.class) == null)
 		{
 			if (!isGM() && !isInWater() && (getZ() > 10000))
@@ -6758,6 +7044,15 @@ public class Player extends Playable
 			}, 1500);
 		}
 		
+		finishDismount();
+		equipAfterRide(weaponId);
+		equipAfterRide(shieldId);
+		return true;
+	}
+	
+	private void finishDismount()
+	{
+		final boolean wasRideMount = _rideForm != null;
 		final boolean wasFlying = isFlying();
 		sendPacket(new SetupGauge(getObjectId(), 3, 0, 0));
 		final int petId = _mountNpcId;
@@ -6769,14 +7064,16 @@ public class Player extends Playable
 		}
 		
 		sendSkillList(); // Refresh skill list after dismounting.
-		broadcastPacket(new Ride(this));
+		if (!wasRideMount)
+		{
+			broadcastPacket(new Ride(this));
+		}
+		
 		setMountObjectID(0);
 		storePetFood(petId);
 		
 		// Notify self and others about speed change
 		broadcastUserInfo();
-		
-		return true;
 	}
 	
 	public void setUptime(long time)
@@ -8086,13 +8383,6 @@ public class Player extends Playable
 		return _isIn7sDungeon;
 	}
 	
-	@Override
-	public Skill addSkill(Skill newSkill)
-	{
-		addCustomSkill(newSkill);
-		return super.addSkill(newSkill);
-	}
-	
 	/**
 	 * Add a skill to the Player _skills and its Func objects to the calculator set of the Player and save update in the character_skills table of the database. <b><u>Concept</u>:</b> All skills own by a Player are identified in <b>_skills</b> <b><u> Actions</u>:</b>
 	 * <li>Replace oldSkill by newSkill or Add the newSkill</li>
@@ -8119,13 +8409,11 @@ public class Player extends Playable
 	@Override
 	public Skill removeSkill(Skill skill, boolean store)
 	{
-		removeCustomSkill(skill);
 		return store ? removeSkill(skill) : super.removeSkill(skill, true);
 	}
 	
 	public Skill removeSkill(Skill skill, boolean store, boolean cancelEffect)
 	{
-		removeCustomSkill(skill);
 		return store ? removeSkill(skill) : super.removeSkill(skill, cancelEffect);
 	}
 	
@@ -8139,8 +8427,6 @@ public class Player extends Playable
 	 */
 	public Skill removeSkill(Skill skill)
 	{
-		removeCustomSkill(skill);
-		
 		// Remove a skill from the Creature and its Func objects from calculator set of the Creature
 		final Skill oldSkill = super.removeSkill(skill, true);
 		if (oldSkill != null)
@@ -8169,7 +8455,7 @@ public class Player extends Playable
 		{
 			for (Shortcut sc : _shortcuts.getAllShortcuts())
 			{
-				if ((sc != null) && (sc.getId() == skill.getId()) && (sc.getType() == ShortcutType.SKILL) && ((skill.getId() < 3080) || (skill.getId() > 3259)))
+				if ((sc != null) && ((sc.getId() == skill.getId()) || ((sc.getId() == skill.getDisplayId()) && (getShownSkill(sc.getId()) == null))) && (sc.getType() == ShortcutType.SKILL) && ((skill.getId() < 3080) || (skill.getId() > 3259)))
 				{
 					deleteShortcut(sc.getSlot(), sc.getPage());
 				}
@@ -9144,7 +9430,7 @@ public class Player extends Playable
 		// ************************************* Check Player State *******************************************
 		
 		// Abnormal effects(ex : Stun, Sleep...) are checked in Creature useMagic()
-		if (isOutOfControl() || isParalyzed() || isStunned() || isSleeping())
+		if (isOutOfControl() || ((isParalyzed() || isStunned() || isSleeping()) && !canGetUpWith(skill)))
 		{
 			sendPacket(ActionFailed.STATIC_PACKET);
 			return false;
@@ -9178,8 +9464,8 @@ public class Player extends Playable
 			{
 				case STRIDER:
 				{
-					// Allow magic skills and Strider Siege Assault.
-					if (!skill.isMagic() && (skillId != CommonSkill.STRIDER_SIEGE_ASSAULT.getId()))
+					// Allow magic skills and Strider Siege Assault, and the ride mount's own skill to get off.
+					if (!skill.isMagic() && (skillId != CommonSkill.STRIDER_SIEGE_ASSAULT.getId()) && !isRideMountSkill(skill))
 					{
 						return false;
 					}
@@ -9697,6 +9983,11 @@ public class Player extends Playable
 		return getPlayerClass().isMage();
 	}
 	
+	private boolean isRideMountSkill(Skill skill)
+	{
+		return (_rideForm != null) && (skill.getRideTransformationId() != 0);
+	}
+	
 	public boolean isMounted()
 	{
 		return _mountType != MountType.NONE;
@@ -9749,6 +10040,9 @@ public class Player extends Playable
 		_mountType = type;
 		_mountNpcId = npcId;
 		_mountLevel = npcLevel;
+		_rideForm = null;
+		_rideWeaponId = 0;
+		_rideShieldId = 0;
 	}
 	
 	/**
@@ -10730,8 +11024,8 @@ public class Player extends Playable
 							{
 								case STRIDER:
 								{
-									// Allow magic skills and Strider Siege Assault.
-									if (!skill.isMagic() && (skillId != CommonSkill.STRIDER_SIEGE_ASSAULT.getId()))
+									// Allow magic skills and Strider Siege Assault, and the ride mount's own skill to get off.
+									if (!skill.isMagic() && (skillId != CommonSkill.STRIDER_SIEGE_ASSAULT.getId()) && !isRideMountSkill(skill))
 									{
 										isDisabled = true;
 									}
@@ -10997,6 +11291,12 @@ public class Player extends Playable
 				{
 					item.getAugmentation().removeBonus(this);
 				}
+			}
+			
+			final Item weapon = _inventory.getPaperdollItem(Inventory.PAPERDOLL_RHAND);
+			if (weapon != null)
+			{
+				weapon.removeRunes();
 			}
 			
 			// abort any kind of cast.
@@ -11715,6 +12015,8 @@ public class Player extends Playable
 			return; // event teammates cannot hurt each other, however the hit got through
 		}
 		
+		value = Formulas.damageTaken(this, attacker, value, isDOT, skill);
+		
 		// Living World: preserve native CP, shields, transfer and rejection rules before notifying modules.
 		try (ModuleDamage.Scope ignored = ModuleDamage.captureDamage(attacker, this, skill, isDOT);
 			var classicText = org.l2jmobius.gameserver.network.protocol.classic110.P110CombatText.enter(getObjectId(), attacker == null ? 0 : attacker.getObjectId(), isDOT))
@@ -12303,7 +12605,10 @@ public class Player extends Playable
 		
 		if (_clanId > 0)
 		{
-			_clan.broadcastToOtherOnlineMembers(new PledgeShowMemberListUpdate(this), this);
+			if (!org.l2jmobius.gameserver.livingpop.LivingClans.sendBotLine(_clan, null, this)) // Living Population hook: a bot's line does not switch the Interlude clan window's list (FPC-867)
+			{
+				_clan.broadcastToOtherOnlineMembers(new PledgeShowMemberListUpdate(this), this);
+			}
 			// ClanTable.getInstance().getClan(getClanId()).broadcastToOnlineMembers(new PledgeShowMemberListAdd(this));
 		}
 		
@@ -13205,7 +13510,13 @@ public class Player extends Playable
 	 */
 	public void setAgathionId(int npcId)
 	{
+		if (_agathionId == npcId)
+		{
+			return;
+		}
+		
 		_agathionId = npcId;
+		broadcastUserInfo(); // Classic clients read it from CharInfo and the cubics packet.
 	}
 	
 	/**
@@ -13278,7 +13589,7 @@ public class Player extends Playable
 	protected void startFeed(int npcId)
 	{
 		_canFeed = npcId > 0;
-		if (!isMounted())
+		if (!isMounted() || (_rideForm != null))
 		{
 			return;
 		}
@@ -13842,6 +14153,11 @@ public class Player extends Playable
 			return NpcData.getInstance().getTemplate(getMountNpcId()).getFCollisionRadius();
 		}
 		
+		if ((_rideForm != null) && (_rideForm.collisionRadius() > 0))
+		{
+			return _rideForm.collisionRadius();
+		}
+		
 		return _appearance.isFemale() ? getBaseTemplate().getFCollisionRadiusFemale() : getBaseTemplate().getFCollisionRadius();
 	}
 	
@@ -13850,6 +14166,11 @@ public class Player extends Playable
 		if (isMounted() && (_mountNpcId > 0))
 		{
 			return NpcData.getInstance().getTemplate(getMountNpcId()).getFCollisionHeight();
+		}
+		
+		if ((_rideForm != null) && (_rideForm.collisionHeight() > 0))
+		{
+			return _rideForm.collisionHeight();
 		}
 		
 		return _appearance.isFemale() ? getBaseTemplate().getFCollisionHeightFemale() : getBaseTemplate().getFCollisionHeight();
@@ -14322,43 +14643,31 @@ public class Player extends Playable
 	}
 	
 	/**
-	 * @param skillId the display skill Id
-	 * @return the custom skill
+	 * @param skillId a skill id as the client sends it
+	 * @return the known skill of that id or, for an id the player does not have, the one known skill shown under it
 	 */
-	public Skill getCustomSkill(int skillId)
+	public Skill getShownSkill(int skillId)
 	{
-		return (_customSkills != null) ? _customSkills.get(skillId) : null;
+		final Skill skill = getKnownSkill(skillId);
+		return skill != null ? skill : onlyShownAs(getAllSkills(), skillId);
 	}
 	
-	/**
-	 * Add a skill level to the custom skills map.
-	 * @param skill the skill to add
-	 */
-	private void addCustomSkill(Skill skill)
+	/** @return the one skill of these whose displayId is {@code shownId}, or {@code null} when none or several are */
+	public static Skill onlyShownAs(Collection<Skill> skills, int shownId)
 	{
-		if ((skill == null) || (skill.getDisplayId() == skill.getId()))
+		Skill found = null;
+		for (Skill skill : skills)
 		{
-			return;
+			if (skill.getDisplayId() == shownId)
+			{
+				if (found != null)
+				{
+					return null;
+				}
+				found = skill;
+			}
 		}
-		
-		if (_customSkills == null)
-		{
-			_customSkills = new ConcurrentHashMap<>();
-		}
-		
-		_customSkills.put(skill.getDisplayId(), skill);
-	}
-	
-	/**
-	 * Remove a skill level from the custom skill map.
-	 * @param skill the skill to remove
-	 */
-	private void removeCustomSkill(Skill skill)
-	{
-		if ((skill != null) && (_customSkills != null) && (skill.getDisplayId() != skill.getId()))
-		{
-			_customSkills.remove(skill.getDisplayId());
-		}
+		return found;
 	}
 	
 	/**

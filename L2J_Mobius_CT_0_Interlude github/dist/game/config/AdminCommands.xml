@@ -6,7 +6,6 @@
 	<admin command="admin2" description="Open game panel." accessLevel="30" />
 	<admin command="admin3" description="Open effects panel." accessLevel="30" />
 	<admin command="admin4" description="Open server Managment panel." accessLevel="30" />
-	<admin command="admin5" description="Open mods panel." accessLevel="30" />
 	<admin command="admin6" description="Open character menu." accessLevel="30" />
 	<admin command="admin7" description="Open GM menu." accessLevel="30" />
 	<admin command="gmliston" description="Show GM as online." accessLevel="30" />
@@ -14,7 +13,6 @@
 	<admin command="silence" description="Silence mode (block PMs)." accessLevel="100" />
 	<admin command="diet" description="Diet mode (no weight limit)." accessLevel="100" />
 	<admin command="tradeoff" description="Disable trade for character." accessLevel="100" />
-	<admin command="set_mod" description="Modify server configuration parameters." accessLevel="100" />
 	<admin command="checkolympiad" description="Check Olympiad period end and next weekly change." accessLevel="100" />
 	<admin command="saveolymp" description="Save Olympiad nobles points." accessLevel="100" />
 	<admin command="sethero" description="Set player as hero." accessLevel="100" />
@@ -43,6 +41,12 @@
 	<admin command="punishment" description="Punishment information panel." accessLevel="30" />
 	<admin command="punishment_add" description="Add punishment." accessLevel="30" confirmDlg="true" />
 	<admin command="punishment_remove" description="Remove punishment." accessLevel="30" confirmDlg="true" />
+	<admin command="ban_chat" description="Ban a player from using chat." accessLevel="30" confirmDlg="true" />
+	<admin command="unban_chat" description="Unban a player from chat." accessLevel="30" confirmDlg="true" />
+	<admin command="ban_hwid" description="Ban a hardware ID." accessLevel="30" confirmDlg="true" />
+	<admin command="unban_hwid" description="Unban a hardware ID." accessLevel="30" confirmDlg="true" />
+	<admin command="jail" description="Jail a player." accessLevel="30" confirmDlg="true" />
+	<admin command="unjail" description="Release a player from jail." accessLevel="30" confirmDlg="true" />
 
 	<!-- ADMIN BUFFS -->
 	<admin command="buff" description="Apply a specific buff to the target player." accessLevel="100" />
@@ -88,6 +92,8 @@
 	<admin command="create_coin" description="Create coin (Name Amount)." accessLevel="100" />
 	<admin command="give_item_target" description="Give item to a target player." accessLevel="100" confirmDlg="true" />
 	<admin command="give_item_to_all" description="Give item to all online players." accessLevel="100" confirmDlg="true" />
+	<admin command="use_item" description="Use an item by object ID." accessLevel="100" />
+	<admin command="delete_item" description="Delete an item by object ID." accessLevel="100" confirmDlg="true" />
 
 	<!-- ADMIN CURSED WEAPONS -->
 	<admin command="cw_add" description="Add Cursed Weapon to player." accessLevel="100" confirmDlg="true" />
@@ -99,6 +105,9 @@
 
 	<!-- ADMIN DEBUG -->
 	<admin command="debug" description="Open debug menu." accessLevel="100" />
+	<admin command="debug_on" description="Turn the phantom combat trace on." accessLevel="100" />
+	<admin command="debug_off" description="Turn the phantom combat trace off." accessLevel="100" />
+	<admin command="phantom" description="Phantom player tools." accessLevel="100" />
 
 	<!-- ADMIN DELETE -->
 	<admin command="delete" description="Delete target NPC." accessLevel="100" />
@@ -215,6 +224,15 @@
 	<admin command="seten" description="Sets enchant level for necklace." accessLevel="100" />
 	<admin command="setun" description="Sets enchant level for underwear." accessLevel="100" />
 	<admin command="setba" description="Sets enchant level for cloak." accessLevel="100" />
+	<admin command="setbe" description="Sets enchant level for belt." accessLevel="100" />
+	<admin command="setrb" description="Sets enchant level for right bracelet." accessLevel="100" />
+	<admin command="setlb" description="Sets enchant level for left bracelet." accessLevel="100" />
+	<admin command="sett1" description="Sets enchant level for talisman 1." accessLevel="100" />
+	<admin command="sett2" description="Sets enchant level for talisman 2." accessLevel="100" />
+	<admin command="sett3" description="Sets enchant level for talisman 3." accessLevel="100" />
+	<admin command="sett4" description="Sets enchant level for talisman 4." accessLevel="100" />
+	<admin command="sett5" description="Sets enchant level for talisman 5." accessLevel="100" />
+	<admin command="sett6" description="Sets enchant level for talisman 6." accessLevel="100" />
 	<admin command="enchant" description="Opens the enchant menu." accessLevel="100" />
 
 	<!-- ADMIN EVENTS -->
@@ -350,12 +368,14 @@
 
 	<!-- ADMIN MESSAGES -->
 	<admin command="msg" description="Displays a system message based on its ID." accessLevel="100" />
+	<admin command="msgx" description="Send a system message with parameters." accessLevel="100" />
 
 	<!-- ADMIN FAKE PLAYERS -->
 	<admin command="fakechat" description="Send a fake chat message appearing to come from a fake player." accessLevel="100" />
 	<admin command="record_route" description="Start recording a bot movement route. Usage: //record_route &lt;name&gt;" accessLevel="100" />
 	<admin command="stop_route" description="Stop recording and save the current route to data/routes/." accessLevel="100" />
 	<admin command="list_routes" description="List all saved bot movement routes." accessLevel="100" />
+	<admin command="reloadfakeplayers" description="Reload fake players." accessLevel="100" confirmDlg="true" />
 
 	<!-- ADMIN ONLINE -->
 	<admin command="online" description="Display a list of all currently online players." accessLevel="100" />
@@ -378,9 +398,15 @@
 
 	<!-- ADMIN PLEDGE -->
 	<admin command="pledge" description="Opens admin clan menu." accessLevel="100" />
+	<admin command="pledge_dismiss" description="Dismiss the named clan." accessLevel="100" confirmDlg="true" />
 
 	<!-- ADMIN PC CAFE POINTS -->
 	<admin command="pccafepoints" description="Opens PC Cafe Points Manager." accessLevel="100" />
+	<admin command="add_game_points" description="Add game points to the target." accessLevel="100" />
+	<admin command="count_game_points" description="Show the target game points." accessLevel="100" />
+	<admin command="gamepoints" description="Open the game points menu." accessLevel="100" />
+	<admin command="set_game_points" description="Set the target game points." accessLevel="100" />
+	<admin command="subtract_game_points" description="Remove game points from the target." accessLevel="100" />
 
 	<!-- PREMIUM SYSTEM -->
 	<admin command="premium_menu" description="Opens the Premium Service Manager interface." accessLevel="100" />
@@ -506,6 +532,7 @@
 	<admin command="spawn_debug_menu" description="Open spawn debug information menu." accessLevel="100" />
 	<admin command="spawn_debug_print" description="Print spawn debug information in server logs." accessLevel="100" />
 	<admin command="spawn_debug_print_menu" description="Print spawn debug info and show debug menu." accessLevel="100" />
+	<admin command="list_pools" description="List spawn pools." accessLevel="100" />
 	<admin command="topspawncount" description="Show top most frequently spawned NPCs." accessLevel="100" />
 	<admin command="top_spawn_count" description="Alias for topspawncount command." accessLevel="100" />
 

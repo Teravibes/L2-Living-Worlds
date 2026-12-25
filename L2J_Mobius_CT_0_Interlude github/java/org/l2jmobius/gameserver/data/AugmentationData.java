@@ -19,8 +19,10 @@ package org.l2jmobius.gameserver.data;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -776,6 +778,189 @@ public class AugmentationData
 		
 		stat12 = Rnd.get(offset, (offset + STAT_SUBBLOCKSIZE) - 1);
 		return new Augmentation(((stat34 << 16) + stat12));
+	}
+	
+	/**
+	 * Every option id one roll of generateRandomAugmentation with this Life Stone can put in either half, under the active setting. Keep the two in step.
+	 * @param lifeStoneId the Life Stone
+	 * @param magicWeapon whether the weapon is a magic weapon
+	 * @return the option ids, empty when the item is not a Life Stone
+	 */
+	public Set<Integer> possibleOptions(int lifeStoneId, boolean magicWeapon)
+	{
+		final Set<Integer> options = new HashSet<>();
+		if (AbstractRefinePacket.lifeStonePlayerLevel(lifeStoneId) == 0)
+		{
+			return options;
+		}
+		
+		final int grade = AbstractRefinePacket.lifeStoneGrade(lifeStoneId);
+		if (PlayerConfig.RETAIL_LIKE_AUGMENTATION)
+		{
+			retailOptions(lifeStoneId, grade, magicWeapon ? "mage" : "warrior", options);
+		}
+		else
+		{
+			customOptions(Math.min(AbstractRefinePacket.lifeStoneLevel(lifeStoneId), 9), grade, options);
+		}
+		
+		return options;
+	}
+	
+	private void retailOptions(int stoneId, int grade, String weaponType, Set<Integer> options)
+	{
+		final int[][] gradeChances =
+		{
+			PlayerConfig.RETAIL_LIKE_AUGMENTATION_NG_CHANCE,
+			PlayerConfig.RETAIL_LIKE_AUGMENTATION_MID_CHANCE,
+			PlayerConfig.RETAIL_LIKE_AUGMENTATION_HIGH_CHANCE,
+			PlayerConfig.RETAIL_LIKE_AUGMENTATION_TOP_CHANCE
+		};
+		final int[] chance = gradeChances[grade];
+		final List<AugmentationChance> first = new ArrayList<>();
+		final Map<Integer, List<AugmentationChance>> second = new HashMap<>();
+		for (AugmentationChance ac : _augmentationChances)
+		{
+			if (ac.getWeaponType().equals(weaponType) && (ac.getStoneId() == stoneId))
+			{
+				if (ac.getVariationId() == 1)
+				{
+					first.add(ac);
+				}
+				else
+				{
+					second.computeIfAbsent(ac.getCategoryChance(), _ -> new ArrayList<>()).add(ac);
+				}
+			}
+		}
+		
+		reachable(first, options);
+		
+		// The second half picks one category with the grade's chances; 3 takes what the other three leave.
+		final boolean[] rolled =
+		{
+			chance[0] > 0,
+			chance[1] > 0,
+			chance[2] > 0,
+			(chance[0] + chance[1] + chance[2]) < 100
+		};
+		final int[] categories =
+		{
+			55,
+			35,
+			7,
+			3
+		};
+		for (int i = 0; i < categories.length; i++)
+		{
+			if (rolled[i])
+			{
+				reachable(second.getOrDefault(categories[i], List.of()), options);
+			}
+		}
+	}
+	
+	/** The rows the running sum of generateRandomAugmentation can stop on, with r from 0 to 9999. */
+	private static void reachable(List<AugmentationChance> rows, Set<Integer> options)
+	{
+		float s = 10000;
+		for (int i = 0; (i < rows.size()) && (s > 0); i++)
+		{
+			final float before = s;
+			s -= (rows.get(i).getAugmentChance() * 100);
+			final int lowest = (i == (rows.size() - 1)) ? 0 : Math.max(0, (int) Math.ceil(s));
+			if ((lowest < before) && (lowest <= 9999))
+			{
+				options.add(rows.get(i).getAugmentId());
+			}
+		}
+	}
+	
+	private void customOptions(int level, int grade, Set<Integer> options)
+	{
+		final int[] skillChances =
+		{
+			PlayerConfig.AUGMENTATION_NG_SKILL_CHANCE,
+			PlayerConfig.AUGMENTATION_MID_SKILL_CHANCE,
+			PlayerConfig.AUGMENTATION_HIGH_SKILL_CHANCE,
+			PlayerConfig.AUGMENTATION_TOP_SKILL_CHANCE
+		};
+		final int[] glowChances =
+		{
+			PlayerConfig.AUGMENTATION_NG_GLOW_CHANCE,
+			PlayerConfig.AUGMENTATION_MID_GLOW_CHANCE,
+			PlayerConfig.AUGMENTATION_HIGH_GLOW_CHANCE,
+			PlayerConfig.AUGMENTATION_TOP_GLOW_CHANCE
+		};
+		final boolean skill = skillChances[grade] >= 1;
+		final boolean noSkill = skillChances[grade] < 100;
+		final boolean glow = glowChances[grade] >= 1;
+		final boolean noGlow = glowChances[grade] < 100;
+		final boolean baseStat = noSkill && (PlayerConfig.AUGMENTATION_BASESTAT_CHANCE >= 1);
+		final int levelOffset = level * STAT_SUBBLOCKSIZE;
+		
+		// A normal stat in the second half: the colour is yellow or blue.
+		if (noSkill && (PlayerConfig.AUGMENTATION_BASESTAT_CHANCE < 100))
+		{
+			for (int temp = 2; temp <= 3; temp++)
+			{
+				for (int color = 0; color <= 1; color++)
+				{
+					addBlock(options, levelOffset + (color * (10 * STAT_SUBBLOCKSIZE)) + (temp * STAT_BLOCKSIZE) + 1);
+				}
+				
+				if (glow && (grade >= 2))
+				{
+					addBlock(options, levelOffset + ((temp - 2) * STAT_BLOCKSIZE) + (grade * (10 * STAT_SUBBLOCKSIZE)) + 1);
+				}
+				
+				if (noGlow || (grade < 2))
+				{
+					addBlock(options, levelOffset + ((temp - 2) * STAT_BLOCKSIZE) + 1);
+					addBlock(options, levelOffset + ((temp - 2) * STAT_BLOCKSIZE) + (10 * STAT_SUBBLOCKSIZE) + 1);
+				}
+			}
+		}
+		
+		// A base stat (always red) or a skill (blue, purple or red) in the second half.
+		if (baseStat)
+		{
+			for (int id = BASESTAT_STR; id <= BASESTAT_MEN; id++)
+			{
+				options.add(id);
+			}
+		}
+		
+		if (skill)
+		{
+			options.addAll(_blueSkills.get(level));
+			options.addAll(_purpleSkills.get(level));
+			options.addAll(_redSkills.get(level));
+		}
+		
+		for (int color = skill ? 1 : 3; (skill || baseStat) && (color <= 3); color++)
+		{
+			for (int block = 0; block <= 1; block++)
+			{
+				if (noGlow)
+				{
+					addBlock(options, levelOffset + (block * STAT_BLOCKSIZE) + 1);
+				}
+				
+				if (glow)
+				{
+					addBlock(options, levelOffset + (block * STAT_BLOCKSIZE) + (((grade + color) / 2) * (10 * STAT_SUBBLOCKSIZE)) + 1);
+				}
+			}
+		}
+	}
+	
+	private static void addBlock(Set<Integer> options, int offset)
+	{
+		for (int id = offset; id < (offset + STAT_SUBBLOCKSIZE); id++)
+		{
+			options.add(id);
+		}
 	}
 	
 	public static AugmentationData getInstance()

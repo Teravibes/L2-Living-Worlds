@@ -79,6 +79,7 @@ import handlers.bypass.npc.Buy;
 import handlers.bypass.npc.BuyShadowItem;
 import handlers.bypass.npc.ChatLink;
 import handlers.bypass.npc.ClanWarehouse;
+import handlers.bypass.npc.EnsoulWindow;
 import handlers.bypass.npc.EnchantSkillList;
 import handlers.bypass.npc.Festival;
 import handlers.bypass.npc.FindPvP;
@@ -417,6 +418,7 @@ public class MasterHandler
 		{
 			// Bypass Handlers
 			Augment.class,
+			EnsoulWindow.class,
 			Buy.class,
 			BuyShadowItem.class,
 			ChatLink.class,

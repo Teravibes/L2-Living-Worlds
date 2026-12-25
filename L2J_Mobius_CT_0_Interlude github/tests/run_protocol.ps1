@@ -19,6 +19,7 @@ $sources += Join-Path $project 'dist/game/data/scripts/handlers/skill/effects/Di
 $sources += Join-Path $project 'dist/game/data/scripts/handlers/skill/effects/KnockBack.java'
 $sources += Join-Path $project 'dist/game/data/scripts/handlers/skill/effects/Stun.java'
 $sources += Join-Path $project 'dist/game/data/scripts/handlers/skill/effects/HealOverTime.java'
+$sources += Join-Path $project 'dist/game/data/scripts/handlers/skill/effects/Heal.java'
 $sources += Join-Path $project 'dist/game/data/scripts/handlers/items/EnchantScrolls.java'
 $sources += Join-Path $project 'dist/game/data/scripts/handlers/skill/effects/TalismanSlot.java'
 $sources += Join-Path $project 'dist/game/data/scripts/handlers/skill/effects/JewelSlot.java'
@@ -68,6 +69,7 @@ $tests = @(
     'P110RecommendationTest', 'P110ShortcutInputTest', 'P110ShortcutRegistrationTest',
     'P110AutoShotsTest', 'P110BoardLayoutTest', 'P110CommunityBoardTest', 'P110NpcShopTest', 'P110TransactionInputTest', 'P110ActionCatalogTest', 'P110OfflineShopTest', 'P110InventoryLifecycleTest', 'P110StoreInputTest',
     'P110ClanHallTest', 'P110ClanTest', 'P110ClanInputTest', 'P110ClanWarehouseTest', 'P110FamilyStateTest', 'P110PartySpelledTest', 'P110CrestTest', 'P110WorldRequestsTest', 'P110CrystallizeTest', 'P110CombineTest',
+    'P110ClanHallTest', 'P110ClanTest', 'P110ClanInputTest', 'P110ClanWarehouseTest', 'P110FamilyStateTest', 'P110PartySpelledTest', 'P110CrestTest', 'P110WorldRequestsTest', 'P110CrystallizeTest', 'P110EnsoulTest',
     'P110TargetEffectsTest', 'P110EffectTest',
     'org.l2jmobius.gameserver.network.protocol.classic110.P110CombatRecipientTest',
     'org.l2jmobius.gameserver.network.protocol.classic110.P110ActorWireTest',

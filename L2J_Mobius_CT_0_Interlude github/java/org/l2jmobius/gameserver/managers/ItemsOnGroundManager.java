@@ -104,6 +104,7 @@ public class ItemsOnGroundManager implements Runnable
 				while (rs.next())
 				{
 					item = new Item(rs.getInt(1), rs.getInt(2));
+					item.restoreRunesOnUse();
 					World.getInstance().addObject(item);
 					
 					// this check and..

@@ -20,6 +20,8 @@
  */
 package org.l2jmobius.gameserver.model.item.holders;
 
+import java.util.List;
+
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
 import org.l2jmobius.gameserver.model.item.instance.Item;
 import org.l2jmobius.gameserver.network.holders.TradeItem;
@@ -40,6 +42,10 @@ public class ItemInfo
 	
 	/** The augmentation of the item */
 	private int _augmentation;
+	
+	/** Rune abilities in the normal and special slots */
+	private List<Integer> _runes = List.of();
+	private List<Integer> _specialRunes = List.of();
 	
 	/** The quantity of Item */
 	private int _count;
@@ -85,6 +91,9 @@ public class ItemInfo
 		
 		// Get the augmentation bonus
 		_augmentation = item.isAugmented() ? item.getAugmentation().getAugmentationId() : 0;
+		
+		_runes = item.getRunes(false);
+		_specialRunes = item.getRunes(true);
 		
 		// Get the quantity of the Item
 		_count = item.getCount();
@@ -147,6 +156,9 @@ public class ItemInfo
 		// Get the augmentation bonus
 		_augmentation = 0;
 		
+		_runes = item.getRunes(false);
+		_specialRunes = item.getRunes(true);
+		
 		// Get the quantity of the Item
 		_count = item.getCount();
 		
@@ -184,6 +196,11 @@ public class ItemInfo
 	public int getAugmentationBonus()
 	{
 		return _augmentation;
+	}
+	
+	public List<Integer> getRunes(boolean special)
+	{
+		return special ? _specialRunes : _runes;
 	}
 	
 	public int getCount()

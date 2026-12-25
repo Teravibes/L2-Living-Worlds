@@ -46,14 +46,15 @@ public final class P110TransactionInput {
   }
   if(opcode==0x83 || opcode==0x9F){
    boolean buy=opcode==0x83;ByteBuffer in=ByteBuffer.wrap(body).order(ByteOrder.LITTLE_ENDIAN);int owner=in.getInt(),count=in.getInt(),row=buy?20:42;
-   if(owner<0 || (count>0 && owner==0) || count<0 || count>org.l2jmobius.gameserver.config.PlayerConfig.MAX_ITEM_IN_PACKET || (long)count*row!=in.remaining())throw new IllegalArgumentException("Invalid private-store transaction");
+   if(owner<0 || (count>0 && owner==0) || count<0 || count>org.l2jmobius.gameserver.config.PlayerConfig.MAX_ITEM_IN_PACKET || (buy?(long)count*row!=in.remaining():(long)count*row>in.remaining()))throw new IllegalArgumentException("Invalid private-store transaction");
    ByteBuffer out=ByteBuffer.allocate(8+count*(buy?12:20)).order(ByteOrder.LITTLE_ENDIAN).putInt(owner).putInt(count);
    for(int i=0;i<count;i++){
     int object=in.getInt();if(object<1)throw new IllegalArgumentException("Invalid store object/slot");out.putInt(object);
     if(!buy){int item=in.getInt();if(item<1)throw new IllegalArgumentException("Invalid store item");out.putInt(item).putShort(in.getShort()).putShort(in.getShort());}
     int quantity=Math.toIntExact(in.getLong()),price=Math.toIntExact(in.getLong());if(quantity<1 || price<0)throw new IllegalArgumentException("Invalid store count/price");out.putInt(quantity).putInt(price);
-    if(!buy && (in.getInt()!=0 || in.getInt()!=0 || in.getInt()!=0 || in.get()!=0 || in.get()!=0))throw new IllegalArgumentException("Unsupported store options");
+    if(!buy){if(in.getInt()!=0 || in.getInt()!=0 || in.getInt()!=0)throw new IllegalArgumentException("Unsupported store options");P110StoreInput.skipRunes(in);}
    }
+   if(in.hasRemaining())throw new IllegalArgumentException("Invalid private-store transaction");
    return out.array();
   }
   if(opcode==0xBB){

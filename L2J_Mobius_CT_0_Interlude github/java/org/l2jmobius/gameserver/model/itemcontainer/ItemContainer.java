@@ -417,6 +417,8 @@ public abstract class ItemContainer
 				sourceitem.getAugmentation().removeBonus(actor);
 			}
 			
+			sourceitem.removeRunes();
+			
 			refreshWeight();
 			target.refreshWeight();
 		}

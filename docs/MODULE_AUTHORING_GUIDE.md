@@ -393,7 +393,7 @@ dependency is an id only. Use plain ids for now; version predicates are a later 
 - `dependencies`, `conflicts`: startup validation, as above.
 - `resources`: your data directories, relative to your directory, given to the data loaders. Each entry is a
   folder (for example `data/items`), and the loader scans the `.xml` files in it. Glob patterns are not supported
-  in V1. The item, skill, npc, spawn, multisell, buylists, teleporters, enchantscrolls, hennas, combinations, pets, zones, routes, mapedits, classes, playertemplates, skilltrees and enchantskilltrees loaders read these today.
+  in V1. The item, skill, npc, spawn, multisell, buylists, teleporters, enchantscrolls, hennas, combinations, pets, zones, routes, mapedits, classes, playertemplates, skilltrees, enchantskilltrees and ensoul loaders read these today.
   HTML is not wired as a resource root yet: build dialogue as a string in your script (`NpcHtmlMessage.setHtml`) for
   now. The data types below use the stock file formats:
   - `buylists`: one file per list, named by the list id like `data/buylists` (`1234.xml` or `0001234.xml`), with
@@ -428,6 +428,18 @@ dependency is an id only. Use plain ids for now; version predicates are a later 
   - `playertemplates`, `skilltrees`, `enchantskilltrees`: stock formats (`data/stats/players`, `data/skillTrees`,
     `data/EnchantSkillGroups`-style rows). `playertemplates` and `skilltrees` may only define custom classes; a custom class
     with no template uses its mirror's. Key: class id (enchant rows: skill id and level).
+  - `ensoul`: runes, the Classic client's soul crystals in one weapon (stock has none). `<list>` files, any `.xml` name,
+    with `<fee crystalType="NONE|D|C|B|A|S">` holding `<insert|replace|remove slot itemId count/>` lines (slot 1 and 2
+    normal, 3 special; `remove` may repeat per slot), `<option id name [group]>` abilities (body as an augmentation option; own
+    id space; the stat `healPower`, also usable elsewhere, is a flat amount added to the wearer's own `Heal` effects),
+    `<stone id slotType="1|2"><option id/></stone>` rune items and
+    `<weapons normal="0-2" special="0-1" [free="true"]>71 72 73-76</weapons>`. Keys: grade, option id, rune item id,
+    weapon item id. A weapon in no row has no slot; a row naming an unknown item or option, or a bad count, is skipped, except
+    that a `weapons` row skips only its unknown item ids.
+    Two abilities with the same `group` (a number: the client's option type) never go on one weapon; where either has
+    no `group`, the `name` decides. A multisell exchange moves runes to the product's slots and gives the rest back. Open the windows with
+    `P110EnsoulPackets.open(player)` / `openExtraction(player)`, or the NPC links `show_ensoul_window` and
+    `show_extract_ensoul_window`. Classic client only.
   - Class master (stock village masters): the html resource is not wired, so a module cannot replace a stock master's
     page. A module script can still add its own link: `addFirstTalkId(<master npc id>, ...)`, and in `onFirstTalk` read the
     stock page with `HtmCache` (`data/html/villagemaster/<id>.htm`), add the link for players who qualify and return it;

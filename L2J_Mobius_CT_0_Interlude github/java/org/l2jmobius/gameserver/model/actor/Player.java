@@ -1002,6 +1002,12 @@ public class Player extends Playable
 	/** Living World: a body made by {@link #createDetached}, which a measuring fight may kill: it takes no death penalty (FPC-666). */
 	private boolean _detachedBody;
 	
+	/** @return {@code true} for a Living World bot: a detached body, or a character of a phantom account. A real character never is. */
+	public boolean isBot()
+	{
+		return _detachedBody || "phantom".equals(_accountName) || "phantom_regular".equals(_accountName); // PhantomManager's two accounts
+	}
+	
 	public static Player createDetached(PlayerTemplate template)
 	{
 		final Player player = new Player(IdManager.getInstance().getNextId(), template, "", new PlayerAppearance((byte) 0, (byte) 0, (byte) 0, false));
@@ -11285,6 +11291,12 @@ public class Player extends Playable
 				{
 					item.getAugmentation().removeBonus(this);
 				}
+			}
+			
+			final Item weapon = _inventory.getPaperdollItem(Inventory.PAPERDOLL_RHAND);
+			if (weapon != null)
+			{
+				weapon.removeRunes();
 			}
 			
 			// abort any kind of cast.

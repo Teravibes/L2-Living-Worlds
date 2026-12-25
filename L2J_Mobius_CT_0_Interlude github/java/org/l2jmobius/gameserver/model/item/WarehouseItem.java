@@ -20,6 +20,8 @@
  */
 package org.l2jmobius.gameserver.model.item;
 
+import java.util.List;
+
 import org.l2jmobius.gameserver.model.item.enums.BodyPart;
 import org.l2jmobius.gameserver.model.item.instance.Item;
 import org.l2jmobius.gameserver.model.item.type.CrystalType;
@@ -46,6 +48,8 @@ public class WarehouseItem
 	private final CrystalType _grade;
 	private boolean _isAugmented;
 	private int _augmentationId;
+	private final List<Integer> _runes;
+	private final List<Integer> _specialRunes;
 	private final int _customType1;
 	private final int _customType2;
 	private final int _mana;
@@ -72,8 +76,16 @@ public class WarehouseItem
 			_isAugmented = false;
 		}
 		
+		_runes = item.getRunes(false);
+		_specialRunes = item.getRunes(true);
 		_mana = item.getMana();
 		_time = item.isTimeLimitedItem() ? (int) (item.getRemainingTime() / 1000) : -1;
+	}
+	
+	/** @return the rune abilities in the normal or special slots */
+	public List<Integer> getRunes(boolean special)
+	{
+		return special ? _specialRunes : _runes;
 	}
 	
 	/**

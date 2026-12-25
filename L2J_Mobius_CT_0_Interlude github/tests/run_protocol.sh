@@ -17,7 +17,8 @@ javac -proc:none -nowarn --release 25 -encoding UTF-8 -cp "$CP" -d "$OUT/bin" @"
   echo "$PWD/dist/game/data/scripts/handlers/items/EnchantScrolls.java"
   echo "$PWD/dist/game/data/scripts/handlers/skill/effects/TalismanSlot.java"
   echo "$PWD/dist/game/data/scripts/handlers/skill/effects/JewelSlot.java"
-  echo "$PWD/dist/game/data/scripts/handlers/skill/effects/AbsorbDamage.java"; } | sed 's/.*/"&"/' > "$OUT/tests.txt"
+  echo "$PWD/dist/game/data/scripts/handlers/skill/effects/AbsorbDamage.java"
+  echo "$PWD/dist/game/data/scripts/handlers/skill/effects/Heal.java"; } | sed 's/.*/"&"/' > "$OUT/tests.txt"
 javac -proc:none -nowarn -encoding UTF-8 -cp "$OUT/bin:$CP" -d "$OUT/test" @"$OUT/tests.txt"
 if [ $# -gt 0 ]; then tests=("$@"); else
   mapfile -t tests < <(grep -oE "'((org\.[a-z0-9.]+\.)?(P110|Login)[A-Za-z0-9]+Test)'" tests/run_protocol.ps1 | tr -d "'")

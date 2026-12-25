@@ -68,7 +68,6 @@ import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
 import org.l2jmobius.gameserver.model.itemcontainer.ItemContainer;
 import org.l2jmobius.gameserver.model.sevensigns.SevenSigns;
 import org.l2jmobius.gameserver.model.siege.Castle;
-import org.l2jmobius.gameserver.network.GameClient;
 import org.l2jmobius.gameserver.network.SystemMessageId;
 import org.l2jmobius.gameserver.network.enums.ChatType;
 import org.l2jmobius.gameserver.network.serverpackets.CreatureSay;
@@ -83,7 +82,6 @@ import org.l2jmobius.gameserver.network.serverpackets.PledgeShowMemberListAll;
 import org.l2jmobius.gameserver.network.serverpackets.PledgeShowMemberListDelete;
 import org.l2jmobius.gameserver.network.serverpackets.ServerPacket;
 import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
-import org.l2jmobius.gameserver.network.protocol.ProtocolProfile;
 import org.l2jmobius.gameserver.modules.ModuleClans;
 
 /**
@@ -690,9 +688,10 @@ public final class LivingClans
 	 * Clan window hook (PlayerStat level up, Player class change and deleteMe; rosterLevels here): sends a living bot's new clan window
 	 * line to the online members. The Interlude clan window (ClanWnd HandleMemberInfoUpdate) switches its list to the member's unit on
 	 * every PledgeShowMemberListUpdate, so a bot levelling in the academy pulled a player's open main clan list over to the academy
-	 * without the unit name above it changing (FPC-867). An Interlude client gets the line as a delete and an add instead, which redraw
-	 * only the list on show. The add carries no sponsor flag, so an academy member with a sponsor keeps the stock update, as does a
-	 * Classic client (its window was not checked) and every real player.
+	 * without the unit name above it changing (FPC-867). The line goes as a delete and an add instead, which redraw only the list on
+	 * show (the bot moves to the end of its list). Classic clients get the same pair: their window script was not read, and the pair is
+	 * what they already get when a member joins or leaves (P110ClanPackets passes both through unchanged, as Mobius Classic 2.5 writes
+	 * them). The add carries no sponsor flag, so an academy member with a sponsor keeps the stock update, as does every real player.
 	 * @param clan the bot's clan
 	 * @param member the bot's roster entry, or null when player is given
 	 * @param player the bot's live character, or null when member is given
@@ -706,26 +705,15 @@ public final class LivingClans
 		{
 			return false;
 		}
-		final String name = (player != null) ? player.getName() : member.getName();
-		final ServerPacket update = (player != null) ? new PledgeShowMemberListUpdate(player) : new PledgeShowMemberListUpdate(member);
-		final ServerPacket delete = new PledgeShowMemberListDelete(name);
+		final ServerPacket delete = new PledgeShowMemberListDelete((player != null) ? player.getName() : member.getName());
 		final ServerPacket add = (player != null) ? new PledgeShowMemberListAdd(player) : new PledgeShowMemberListAdd(member);
 		for (ClanMember other : clan.getMembers())
 		{
-			final Player viewer = (other != null) && other.isOnline() ? other.getPlayer() : null;
-			if ((viewer == null) || (viewer.getObjectId() == objectId))
-			{
-				continue;
-			}
-			final GameClient client = viewer.getClient();
-			if ((client != null) && (client.getProtocolProfile() == ProtocolProfile.INTERLUDE_746))
+			final Player viewer = ((other != null) && other.isOnline()) ? other.getPlayer() : null;
+			if ((viewer != null) && (viewer.getObjectId() != objectId))
 			{
 				viewer.sendPacket(delete);
 				viewer.sendPacket(add);
-			}
-			else
-			{
-				viewer.sendPacket(update);
 			}
 		}
 		return true;

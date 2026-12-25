@@ -209,7 +209,7 @@ public final class BotPartyRooms
 		{
 			for (Player member : party.getMembers())
 			{
-				if ((member != null) && phantoms.isPhantom(member) && !room.getPartyMembers().contains(member) && !member.isInPartyMatchRoom()) // bots only: a player who pressed Exit stays out (FPC-871)
+				if ((member != null) && phantoms.isPhantom(member) && !room.getPartyMembers().contains(member) && !member.isInPartyMatchRoom()) // bots only: a player who pressed Exit stays out (FPC-874)
 				{
 					member.setPartyRoom(room.getId());
 					room.addMember(member);

@@ -75,7 +75,7 @@ public final class P110ClanPackets
   result.add(rosterPacket(clan,null));return List.copyOf(result);
  }
  /**
-  * FE:13D ExPledgeCount, the clan online number on Classic's bottom bar (FPC-872). Native CT0 has no such packet. Counted when written,
+  * FE:13D ExPledgeCount, the clan online number on Classic's bottom bar (FPC-875). Native CT0 has no such packet. Counted when written,
   * with living clan bots that the clan window shows online.
   */
  public static P110ServerPacket onlineCount(Clan clan) {

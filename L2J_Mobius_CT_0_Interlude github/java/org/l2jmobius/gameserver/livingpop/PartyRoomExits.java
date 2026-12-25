@@ -28,7 +28,7 @@ import org.l2jmobius.gameserver.network.SystemMessageId;
 import org.l2jmobius.gameserver.network.serverpackets.ExClosePartyRoom;
 
 /**
- * Exit and Disband in the party room window (FPC-871). The stock handlers trusted the room number the client sent, let
+ * Exit and Disband in the party room window (FPC-874). The stock handlers trusted the room number the client sent, let
  * anyone disband any room, and ignored Exit while the player was in a party with the room leader, so the window closed
  * on the client but the room stayed on the server. Here the player's real room is used, Exit always leaves, and a leader
  * who leaves a room that holds no other real player closes it (bots seated from the party must not inherit it).

@@ -464,7 +464,7 @@ public final class LivingClans
 	private List<String> _crestSets;
 	private List<String> _allyCrestSets;
 	private final Map<String, Integer> _allyCrestIds = new HashMap<>(); // ally crest set -> its registered crest id
-	private final Map<Integer, Integer> _barCounts = new HashMap<>(); // clan -> online number last sent to Classic bottom bars (FPC-872)
+	private final Map<Integer, Integer> _barCounts = new HashMap<>(); // clan -> online number last sent to Classic bottom bars (FPC-875)
 	final ClanRules.Pending _pending = new ClanRules.Pending(); // the tithe not yet in a warehouse
 	private final ClanWars _wars; // wars, peaces, skirmishes and alliances (Phase 6)
 	final Map<Long, Flight> _inFlight = new ConcurrentHashMap<>(); // hot bots whose founding or join waits on the game thread
@@ -1103,7 +1103,7 @@ public final class LivingClans
 
 	/**
 	 * Classic shows the clan's online number on its bottom bar (FE:13D); a living bot going on or off a break changes what the clan
-	 * window shows without any member packet, so a changed number is sent to the clan's Classic players (FPC-872). Interlude has no bar.
+	 * window shows without any member packet, so a changed number is sent to the clan's Classic players (FPC-875). Interlude has no bar.
 	 */
 	private void barCounts()
 	{

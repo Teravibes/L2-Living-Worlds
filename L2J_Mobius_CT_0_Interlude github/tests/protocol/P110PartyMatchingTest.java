@@ -185,7 +185,7 @@ public final class P110PartyMatchingTest
 			PartyMatchRoomList.getInstance().getRooms().remove(room);
 			PartyMatchWaitingList.getInstance().getPlayers().remove(joiner);
 		}
-		// FPC-871: Classic Disband sends the room id and one unused DWORD (or only the id); Exit and Disband use the player's real room.
+		// FPC-874: Classic Disband sends the room id and one unused DWORD (or only the id); Exit and Disband use the player's real room.
 		var leader = joiner; // the fuller fixture (one per JVM): stock room code broadcasts user info to the leader
 		var guest = player(12012, "Guest");
 		var exitRoom = new PartyMatchRoom(27011, "Exit", 0, 1, 80, 9, leader);

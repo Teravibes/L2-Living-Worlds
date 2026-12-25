@@ -500,6 +500,7 @@ public class PhantomPartyManager
 	final Map<Integer, PhantomPartyCommandRules.MusicSet> _musicSets = new ConcurrentHashMap<>();
 	/** ownerIds whose leader switched the singers' fight songs off ("no songs"); a "sing" order still sings once (FPC-615). */
 	final Set<Integer> _songsOff = ConcurrentHashMap.newKeySet();
+	final Set<Integer> _sleepOff = ConcurrentHashMap.newKeySet(); // owners whose party casters must not sleep or root on their own ("no sleep", FPC-872)
 	/** ownerIds whose leader switched the dancers' fight dances off ("no dances"); a "dance" order still dances once (FPC-615). */
 	final Set<Integer> _dancesOff = ConcurrentHashMap.newKeySet();
 	// TANK panic button: Ultimate Defense, hand-cast at low HP while still being hit - instead of the AutoUse
@@ -3233,9 +3234,9 @@ public class PhantomPartyManager
 				state.cc = npc.getKnownSkill(DRYAD_ROOT_ID);
 			}
 		}
-		if ((state.cc == null) || !castable(npc, state.cc))
+		if ((state.cc == null) || sleepOff(state) || !castable(npc, state.cc))
 		{
-			return false;
+			return false; // no sleep or root known, or the leader said "no sleep" (FPC-872)
 		}
 		for (Monster add : World.getInstance().getVisibleObjectsInRange(npc, Monster.class, CC_SCAN_RANGE))
 		{
@@ -3395,6 +3396,36 @@ public class PhantomPartyManager
 		return best;
 	}
 
+	/** {@code true} for the sleep and root skills the "no sleep" switch turns off (FPC-872). Archer stuns and slows are not among them. */
+	static boolean isSleepOrRoot(Skill skill)
+	{
+		if (skill == null)
+		{
+			return false;
+		}
+		final int id = skill.getId();
+		for (int control : SUPPORT_CONTROL_PRIORITY)
+		{
+			if (control == id)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** {@code true} when the member's leader said "no sleep" (FPC-872): it must not sleep or root mobs on its own. */
+	boolean sleepOff(Member state)
+	{
+		return (state.owner != null) && _sleepOff.contains(state.owner.getObjectId());
+	}
+
+	/** The control skill a member may use right now: {@code control}, or null when it is a sleep or root the leader switched off (FPC-872). */
+	Skill allowedControl(Member state, Skill control)
+	{
+		return (isSleepOrRoot(control) && sleepOff(state)) ? null : control;
+	}
+
 	/** The best control skill this member can peel with, resolved once (archers stun/slow, casters sleep/root). */
 	Skill peelControl(Member state)
 	{
@@ -3462,7 +3493,7 @@ public class PhantomPartyManager
 	{
 		final Player npc = state.npc;
 		final long now = System.currentTimeMillis();
-		final Skill control = peelControl(state);
+		final Skill control = allowedControl(state, peelControl(state));
 		if ((control != null) && ((now - state.lastPeelControlAt) >= PEEL_CONTROL_COOLDOWN_MS) && castable(npc, control) //
 			&& !attacker.isSleeping() && !attacker.isRooted() && (npc.calculateDistance2D(attacker) <= control.getCastRange()))
 		{

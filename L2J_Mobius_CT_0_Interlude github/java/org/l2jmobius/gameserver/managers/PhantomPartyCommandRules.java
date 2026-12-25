@@ -146,6 +146,30 @@ public final class PhantomPartyCommandRules
 		return new MusicSwitch(on, both || kind.startsWith("s"), both || kind.startsWith("d"));
 	}
 
+	private static final String CONTROL_KIND = "(sleeps?|sleeping|roots?|rooting|cc|crowd\\s+control)";
+	private static final Pattern CONTROL_OFF = Pattern.compile("\\b(?:no|stop|stop\\s+the|without|don't|dont|do\\s+not)\\s+" + CONTROL_KIND + "\\b|\\b" + CONTROL_KIND + "\\s+off\\b");
+	private static final Pattern CONTROL_ON = Pattern.compile("\\b" + CONTROL_KIND + "\\s+(?:back\\s+)?on\\b|\\b(?:resume|start)\\s+" + CONTROL_KIND + "\\b");
+
+	/**
+	 * The sleep and root switch (FPC-872): "no sleep", "stop rooting", "cc off" stop the party's casters from sleeping or
+	 * rooting mobs on their own; "sleep on", "roots back on", "resume cc" let them again.
+	 * @param message a party chat line or whisper
+	 * @return {@code TRUE} to allow sleep and root again, {@code FALSE} to stop them, or null when the line asks for neither
+	 */
+	public static Boolean sleepSwitch(String message)
+	{
+		final String text = message.toLowerCase(Locale.ROOT).replace('\u2019', '\'');
+		if (CONTROL_OFF.matcher(text).find())
+		{
+			return Boolean.FALSE;
+		}
+		if (CONTROL_ON.matcher(text).find())
+		{
+			return Boolean.TRUE;
+		}
+		return null;
+	}
+
 	/** A negative combat instruction wins even when the line also requests follow, assist or another mode. */
 	public static Order classify(String message)
 	{
@@ -153,6 +177,10 @@ public final class PhantomPartyCommandRules
 		if (musicSwitch(text) != null)
 		{
 			return Order.NONE; // "stop singing" / "no dances" switch the music off, they do not stop the fight (FPC-615)
+		}
+		if (sleepSwitch(text) != null)
+		{
+			return Order.NONE; // "stop sleeping mobs" / "no roots" switch crowd control off, they do not stop the fight (FPC-872)
 		}
 		if (DISENGAGE.matcher(text).find() || NEGATED_ATTACK.matcher(text).find())
 		{

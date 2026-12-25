@@ -8,6 +8,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 import org.l2jmobius.commons.network.WritableBuffer;
 import org.l2jmobius.gameserver.config.PlayerConfig;
@@ -169,6 +170,7 @@ final class P110WorldPackets
 	private static void skillList(SkillList packet, GameClient client, WritableBuffer buffer) throws Exception
 	{
 		final ByteBuffer data = nativeData(packet, client);
+		final Set<Integer> enchantable = P110SkillEnchantPackets.enchantableSkills(client.getPlayer());
 		buffer.writeByte(0x5F);
 		final int count = data.getInt();
 		buffer.writeInt(count);
@@ -182,7 +184,7 @@ final class P110WorldPackets
 			buffer.writeInt(id);
 			buffer.writeInt(-1); // Classic sentinel for independent native skill reuse.
 			buffer.writeByte(data.get());
-			buffer.writeByte(false); // Enchanting through the P110 client requires its own handler.
+			buffer.writeByte(enchantable.contains(id)); // CanEnchant: the Classic skill window shows its enchant button only for these.
 		}
 		buffer.writeInt(0); // Native SkillList does not carry last learned ID.
 	}

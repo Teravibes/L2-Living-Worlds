@@ -191,6 +191,11 @@ public class Folk extends Npc
 			
 			player.sendPacket(AcquireSkillDone.STATIC_PACKET);
 		}
+		else if (player.hasClassicClient())
+		{
+			// Classic P110 client: enchanting opens from its skill window, it cannot show this list.
+			org.l2jmobius.gameserver.network.protocol.classic110.P110SkillEnchantPackets.showTrainerHint(this, player);
+		}
 		else
 		{
 			player.sendPacket(esl);

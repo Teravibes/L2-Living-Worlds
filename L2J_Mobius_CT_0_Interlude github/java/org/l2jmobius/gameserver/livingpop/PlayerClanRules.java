@@ -47,7 +47,7 @@ public final class PlayerClanRules
 		/** Into the clan warehouse; the leader hands them out on the Warehouse page. */
 		WAREHOUSE("Clan warehouse", "Drops go straight to the clan warehouse. You hand them out."),
 		/** Into the clan warehouse, and a bot member that gains from a piece takes it and wears it. */
-		SHARED("Warehouse, bots take upgrades", "Drops go to the clan warehouse; a bot that gains from a piece takes it.");
+		SHARED("Bots take upgrades", "Drops go to the clan warehouse; a bot that gains from a piece takes it.");
 
 		private final String _label;
 		private final String _hint;

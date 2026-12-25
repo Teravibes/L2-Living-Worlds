@@ -70,6 +70,15 @@ public final class BoardKit
 	private static final Pattern PICKED = Pattern.compile(" height=\\d+ back=\"(?:" + Pattern.quote(TAB_ON) + "|" + Pattern.quote(SUB_ON) + ")\" fore=\"[^\"]*\"");
 	private static final Pattern NEWTEX = Pattern.compile(" height=\\d+ back=\"L2UI_NewTex\\.[^\"]*\" fore=\"L2UI_NewTex\\.[^\"]*\"");
 	private static final Pattern WIDTH_ATTR = Pattern.compile("width=(\\d+)");
+	/** An Interlude board button, after {@link #forClient} gave it the sek.cbui art. */
+	private static final Pattern SEK_BUTTON = Pattern.compile("<button value=\"([^\"]*)\" action=\"bypass ([^\"]*)\" width=(\\d+) height=21 (back=\"sek\\.cbui9[24]\" fore=\"sek\\.cbui9[24]\")>");
+	/**
+	 * The widest sek.cbui button the Interlude client draws whole (FPC-868). The art does not stretch: a wider button repeats it, so
+	 * it shows as a button with a second empty one beside it. The stock pages keep these buttons at 110 or less.
+	 */
+	public static final int INTERLUDE_BUTTON_MAX = 100;
+	/** The longest label that fits on that button (the Interlude board font is about 5 px a letter). */
+	public static final int INTERLUDE_LABEL_MAX = 18;
 	/** Marks a page built with this kit, so {@link #forPlayer} touches no other page. */
 	private static final String MARK = "<!--kit-->";
 
@@ -328,7 +337,39 @@ public final class BoardKit
 		String page = html.replace("<img src=\"" + UNDERLINE + "\" width=360 height=2>", "<img src=\"" + SQUARE + "\" width=360 height=1>").replace(MARK, "");
 		page = scaleWidths(page, INTERLUDE_WIDTH);
 		page = PICKED.matcher(page).replaceAll(" height=21 back=\"sek.cbui92\" fore=\"sek.cbui94\"");
-		return NEWTEX.matcher(page).replaceAll(" height=21 back=\"sek.cbui94\" fore=\"sek.cbui92\"");
+		return interludeButtons(NEWTEX.matcher(page).replaceAll(" height=21 back=\"sek.cbui94\" fore=\"sek.cbui92\""));
+	}
+
+	/**
+	 * Keeps every sek.cbui button of an Interlude page within {@link #INTERLUDE_BUTTON_MAX}: a wider one is drawn that wide when its
+	 * label fits, and a label too long for it becomes a link (FPC-868).
+	 * @param page an Interlude page
+	 * @return the page with no button wider than the client draws
+	 */
+	public static String interludeButtons(String page)
+	{
+		final Matcher m = SEK_BUTTON.matcher(page);
+		final StringBuffer out = new StringBuffer(page.length());
+		while (m.find())
+		{
+			final String label = m.group(1);
+			final int width = Integer.parseInt(m.group(3));
+			final String button;
+			if (width <= INTERLUDE_BUTTON_MAX)
+			{
+				button = m.group();
+			}
+			else if (label.length() <= INTERLUDE_LABEL_MAX)
+			{
+				button = "<button value=\"" + label + "\" action=\"bypass " + m.group(2) + "\" width=" + INTERLUDE_BUTTON_MAX + " height=21 " + m.group(4) + ">";
+			}
+			else
+			{
+				button = "<a action=\"bypass " + m.group(2) + "\">" + label + "</a>";
+			}
+			m.appendReplacement(out, Matcher.quoteReplacement(button));
+		}
+		return m.appendTail(out).toString();
 	}
 
 	/** Every width=N but a 32 px icon's, scaled from the Classic page width to {@code width}. */

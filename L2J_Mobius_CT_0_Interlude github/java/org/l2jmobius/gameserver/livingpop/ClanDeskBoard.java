@@ -22,6 +22,7 @@ import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.l2jmobius.gameserver.communitybbs.BoardKit;
 import org.l2jmobius.gameserver.data.xml.ItemData;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
 
@@ -666,7 +667,7 @@ final class ClanDeskBoard
 		for (PlayerClanRules.LootMode mode : PlayerClanRules.LootMode.values())
 		{
 			final boolean picked = mode == settings.loot();
-			html.append("<tr><td width=240 height=").append(ROW_H).append('>').append(info.leader() ? pick(mode.label(), COMMAND + " act loot " + mode.name(), 220, picked) : ("<font color=\"" + (picked ? GOLD : DIM) + "\">" + mode.label() + "</font>")).append("</td><td width=510><font color=\"").append(picked ? GOLD : DIM).append("\">").append(mode.hint()).append("</font></td></tr>");
+			html.append("<tr><td width=240 height=").append(ROW_H).append('>').append(info.leader() ? pick(mode.label(), COMMAND + " act loot " + mode.name(), 160, picked) : ("<font color=\"" + (picked ? GOLD : DIM) + "\">" + mode.label() + "</font>")).append("</td><td width=510><font color=\"").append(picked ? GOLD : DIM).append("\">").append(mode.hint()).append("</font></td></tr>");
 		}
 		html.append("</table>");
 		hint(html, (info.leader() ? "" : "Your clan leader picks this. ") + "The rule applies when the raid's leader is in your clan and most of the raiders in range (your party and its command channel) are your clan's members, players and bots. Adena is not routed: it drops as usual. When the warehouse is full, drops fall as usual.");
@@ -860,7 +861,7 @@ final class ClanDeskBoard
 		String page = scaleWidths(html, INTERLUDE_WIDTH);
 		page = PICKED.matcher(page).replaceAll(" height=21 back=\"sek.cbui92\" fore=\"sek.cbui94\"");
 		page = NEWTEX.matcher(page).replaceAll(" height=21 back=\"sek.cbui94\" fore=\"sek.cbui92\"");
-		return page.replace("<img src=\"" + UNDERLINE + "\"", "<img src=\"" + SQUARE + "\"").replace(" height=2>", " height=1>");
+		return BoardKit.interludeButtons(page.replace("<img src=\"" + UNDERLINE + "\"", "<img src=\"" + SQUARE + "\"").replace(" height=2>", " height=1>"));
 	}
 
 	/** Every width=N but a 32 px icon's, scaled from the Classic page width to {@code width}. */

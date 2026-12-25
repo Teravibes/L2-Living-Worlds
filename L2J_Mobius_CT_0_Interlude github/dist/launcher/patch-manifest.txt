@@ -651,3 +651,5 @@ game/data/scripts/ai/others/CastleDefendTeleporter/third_group_4.html
 game/data/scripts/ai/others/CastleDefendTeleporter/third_group_5.html
 game/data/scripts/ai/others/CastleDefendTeleporter/third_group_no.html
 # Combat recorder 0.1.7 (FPC-863): no more "Seal of Ruler cannot be used" on every hit. module.json and CombatRecorderModule.java are already listed above.
+# FPC-868/869 Interlude board buttons and My Clan tab hidden with PlayerClanDesk off: libs/GameServer.jar. LivingPopulationModule.java
+# (needs this jar) and clans.ini (comment only) are already listed above.

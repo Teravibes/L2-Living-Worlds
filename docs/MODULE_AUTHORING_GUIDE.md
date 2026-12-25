@@ -176,7 +176,7 @@ Match your need to an extension point. Reach for the first row that fits.
 | Add a voiced command (a dot command in chat) | `context.handlers()` with an `IVoicedCommandHandler` | No |
 | Add an admin command | `context.handlers()` with an `IAdminCommandHandler` | No |
 | Add a custom skill effect or target type | `context.handlers()` with an effect or target handler | No |
-| Add a Community Board page and its navigation button | `context.handlers().registerBoard(handler)` and `registerBoardTab(label, bypass)` | No |
+| Add a Community Board page and its navigation button | `context.handlers().registerBoard(handler)` and `registerBoardTab(label, bypass)`, or `registerBoardTab(label, bypass, shown)` to hide the button while `shown` returns false | No |
 | Replace a stock board page (Buffer, Gatekeeper, Merchant, Delevel, Premium) | `context.handlers().replaceStockBoard(StockBoard.X)` | No |
 | Make your page the board home | `context.handlers().setBoardHome(command)` | No |
 | Add an NPC, quest, or spawn behavior | A normal script in your `scripts/` directory | No |

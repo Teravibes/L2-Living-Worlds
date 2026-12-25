@@ -145,7 +145,8 @@ it must be created.
 - Community Board pages and tabs (available). `context.handlers().registerBoard(handler)` registers an
   `IParseBoardHandler` (commands are matched by prefix, so a command that starts with, or is the start of, one
   already registered is refused, and the module with it), and
-  `registerBoardTab(label, bypass)` adds a button for it to the board's navigation column. The column is
+  `registerBoardTab(label, bypass)` adds a button for it to the board's navigation column (`registerBoardTab(label, bypass, shown)`
+  hides the button while `shown` returns false, asked each time the column is drawn). The column is
   `navigation.html`; its `%moduleTabs%` marker is filled in when a board page is sent and renders as nothing
   when no module adds a tab, so a server without such modules is unchanged. The column only shows with
   `CustomCommunityBoard = True` (`config/Custom/CommunityBoard.ini`), which this pack ships on. A page built by a module should

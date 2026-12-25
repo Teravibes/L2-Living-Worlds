@@ -74,7 +74,7 @@ public final class BoardKit
 	private static final Pattern SEK_BUTTON = Pattern.compile("<button value=\"([^\"]*)\" action=\"bypass ([^\"]*)\" width=(\\d+) height=\\d+ back=\"sek\\.cbui9[24]\" fore=\"(sek\\.cbui9[24])\">");
 	/**
 	 * The Interlude client's own board buttons (L2UI_CH3, the look of the stock Gatekeeper, Buffer and Merchant pages), widest first:
-	 * width, height, normal texture, pressed texture (FPC-870). Each is a 128 or 256 px texture with the art in its top left corner, and
+	 * width, height, normal texture, pressed texture (FPC-873). Each is a 128 or 256 px texture with the art in its top left corner, and
 	 * the client does not stretch a button's art: it repeats the whole texture when the button is wider, and crops the art when it is
 	 * narrower. So a button is drawn only at its art's size, the sizes the stock pages use. Read from the Interlude client's
 	 * systextures/L2UI_CH3.utx (2026-12-25).
@@ -354,7 +354,7 @@ public final class BoardKit
 	}
 
 	/**
-	 * Gives every sek.cbui button of an Interlude page the client's own L2UI_CH3 button (FPC-870): the widest one that fits the space
+	 * Gives every sek.cbui button of an Interlude page the client's own L2UI_CH3 button (FPC-873): the widest one that fits the space
 	 * the Classic layout gave it, one size up when its label needs it, and a link when even the widest is too narrow for the label. The
 	 * picked tab or choice is drawn pressed.
 	 * @param page an Interlude page

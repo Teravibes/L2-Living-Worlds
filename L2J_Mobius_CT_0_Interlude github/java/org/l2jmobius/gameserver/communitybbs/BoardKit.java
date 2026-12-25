@@ -435,7 +435,18 @@ public final class BoardKit
 		return interludeButtons(NEWTEX.matcher(page).replaceAll(" height=21 back=\"sek.cbui94\" fore=\"sek.cbui92\""));
 	}
 
-	/**
+		/**
+	 * Whether a label fits on an Interlude L2UI_CH3 button of a width, by the same letter estimate the buttons are picked with (FPC-873).
+	 * @param label the label
+	 * @param width the button width
+	 * @return true when it fits
+	 */
+	public static boolean labelFits(String label, int width)
+	{
+		return labelPx(label) <= width;
+	}
+	
+/**
 	 * Gives every sek.cbui button of an Interlude page the client's own L2UI_CH3 button (FPC-873): the widest one that fits the space
 	 * the Classic layout gave it, one size up when its label needs it, and the widest with the middle of the label cut when even that one is too narrow. The
 	 * picked tab or choice is drawn pressed.

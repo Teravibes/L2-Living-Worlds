@@ -96,6 +96,19 @@ public class PhantomPartyCommandRulesTest
 		{
 			check(PhantomPartyCommandRules.musicSwitch(message) == null, "not a music switch: " + message);
 		}
+		for (String message : List.of("no sleep", "stop sleeping", "don't sleep the adds", "dont root", "cc off", "sleep off", "no crowd control"))
+		{
+			check(PhantomPartyCommandRules.sleepSwitch(message) == Boolean.FALSE, "sleep off: " + message);
+			check(PhantomPartyCommandRules.classify(message) == Order.NONE, "switching sleep off does not stop the fight: " + message);
+		}
+		for (String message : List.of("sleep on", "roots back on", "resume cc", "start sleeping"))
+		{
+			check(PhantomPartyCommandRules.sleepSwitch(message) == Boolean.TRUE, "sleep back on: " + message);
+		}
+		for (String message : List.of("stop", "hold fire", "sit", "rest up", "attack", "no songs"))
+		{
+			check(PhantomPartyCommandRules.sleepSwitch(message) == null, "not a sleep switch: " + message);
+		}
 		check(PhantomPartyCommandRules.classify("stop") == Order.STOP, "a bare stop still stops the fight");
 		check(PhantomPartyCommandRules.autoSingerSet(2, 0) == PhantomPartyCommandRules.MusicSet.MAGE, "all caster party gets mage songs");
 		check(PhantomPartyCommandRules.autoSingerSet(0, 3) == PhantomPartyCommandRules.MusicSet.FIGHTER, "all fighter party gets fighter songs");

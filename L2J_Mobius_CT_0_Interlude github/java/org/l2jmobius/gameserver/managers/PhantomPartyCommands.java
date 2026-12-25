@@ -403,6 +403,27 @@ final class PhantomPartyCommands
 			return true;
 		}
 
+		// "no sleep" / "stop rooting" / "cc off" and "sleep on" / "resume cc" (FPC-872): the party's casters stop or go back to
+		// sleeping and rooting mobs on their own. Archer stuns and slows are not affected.
+		final Boolean sleepSwitch = PhantomPartyCommandRules.sleepSwitch(text);
+		if (sleepSwitch != null)
+		{
+			final int ownerId = owner.getObjectId();
+			if (sleepSwitch.booleanValue())
+			{
+				_mgr._sleepOff.remove(ownerId);
+			}
+			else
+			{
+				_mgr._sleepOff.add(ownerId);
+			}
+			if (knowsSleepOrRoot(state.npc))
+			{
+				deliver(state, sleepSwitch.booleanValue() ? "k, I'll sleep and root adds again" : "k, no sleep or root, I'll just fight");
+			}
+			return true;
+		}
+
 		// "move" / "make way" / "let me pass": a member standing in the leader's way steps off the leader's walking line
 		// so the leader can get past, then follows from that side. Members far away (travelling, pulling) stay put.
 		if (PhantomMoveAside.isRequest(text))
@@ -2019,6 +2040,19 @@ final class PhantomPartyCommands
 		for (String needle : needles)
 		{
 			if (text.contains(needle))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** {@code true} if this member knows a sleep or root skill the "no sleep" switch covers (FPC-872), so only those answer it. */
+	private static boolean knowsSleepOrRoot(Player npc)
+	{
+		for (int id : PhantomPartyManager.SUPPORT_CONTROL_PRIORITY)
+		{
+			if (npc.getKnownSkill(id) != null)
 			{
 				return true;
 			}

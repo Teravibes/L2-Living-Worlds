@@ -25,6 +25,7 @@ import org.l2jmobius.gameserver.config.RatesConfig;
 import org.l2jmobius.gameserver.data.holders.PetLevelData;
 import org.l2jmobius.gameserver.data.xml.ExperienceData;
 import org.l2jmobius.gameserver.data.xml.PetDataTable;
+import org.l2jmobius.gameserver.livingpop.LivingClans;
 import org.l2jmobius.gameserver.model.actor.Creature;
 import org.l2jmobius.gameserver.model.actor.Player;
 import org.l2jmobius.gameserver.model.actor.holders.player.SubClassHolder;
@@ -269,7 +270,10 @@ public class PlayerStat extends PlayableStat
 		if (clan != null)
 		{
 			clan.updateClanMember(player);
-			clan.broadcastToOnlineMembers(new PledgeShowMemberListUpdate(player));
+			if (!LivingClans.sendBotLine(clan, null, player)) // Living Population hook: a bot's line does not switch the Interlude clan window's list (FPC-867)
+			{
+				clan.broadcastToOnlineMembers(new PledgeShowMemberListUpdate(player));
+			}
 		}
 		
 		if (player.isInParty())

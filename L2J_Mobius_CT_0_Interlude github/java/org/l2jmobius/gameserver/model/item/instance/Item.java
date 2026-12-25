@@ -173,7 +173,7 @@ public class Item extends WorldObject
 	
 	/** Rune ability ids of normal slot 1, normal slot 2 and the special slot, 0 for empty; {@code null} for a stored item until read. */
 	private volatile int[] _runes = NO_RUNES;
-	private final List<Options> _wornRunes = new ArrayList<>();
+	private List<Options> _wornRunes; // made only while worn runes give abilities: most items never have any
 	private Player _runeWearer;
 	
 	private static final String RUNES_VARIABLE = "runes";
@@ -1096,7 +1096,7 @@ public class Item extends WorldObject
 	public void applyRunes(Player player)
 	{
 		// A bot is turned away before anything is read: cold bodies and phantoms have no client and are not real characters.
-		if (!_wornRunes.isEmpty() || (EnsoulData.getInstance().getSlots(_itemId) == null) || ((player.getClient() == null) && player.isBot()))
+		if ((_wornRunes != null) || (EnsoulData.getInstance().getSlots(_itemId) == null) || ((player.getClient() == null) && player.isBot()))
 		{
 			return;
 		}
@@ -1108,23 +1108,32 @@ public class Item extends WorldObject
 			return;
 		}
 		
-		_runeWearer = player;
+		final List<Options> worn = new ArrayList<>(ids.size());
 		for (int id : ids)
 		{
 			final Options options = EnsoulData.getInstance().getAbility(id).options();
 			options.apply(player);
-			_wornRunes.add(options);
+			worn.add(options);
 		}
+		
+		_runeWearer = player;
+		_wornRunes = worn;
 	}
 	
 	/** Takes back what {@link #applyRunes} gave. */
 	public void removeRunes()
 	{
-		for (Options options : _wornRunes)
+		final List<Options> worn = _wornRunes;
+		if (worn == null)
+		{
+			return;
+		}
+		
+		for (Options options : worn)
 		{
 			options.remove(_runeWearer);
 		}
-		_wornRunes.clear();
+		_wornRunes = null;
 		_runeWearer = null;
 	}
 	

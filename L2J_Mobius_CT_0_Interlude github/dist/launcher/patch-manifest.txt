@@ -703,3 +703,5 @@ game/data/scripts/handlers/skill/effects/ChangeFace.java
 game/data/scripts/handlers/skill/effects/ChangeHairColor.java
 game/data/scripts/handlers/skill/effects/ChangeHairStyle.java
 game/data/xsd/enchantItemData.xsd
+# Classic runes (public PR 304): rune window bypass for NPC links.
+game/data/scripts/handlers/bypass/npc/EnsoulWindow.java

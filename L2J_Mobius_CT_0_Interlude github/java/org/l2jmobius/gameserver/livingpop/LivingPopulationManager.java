@@ -8773,6 +8773,12 @@ public class LivingPopulationManager
 		}
 	}
 
+	/** @return whether the clan desk runs (living clans and PlayerClanDesk on): the My Clan tab shows only then (FPC-869) */
+	public boolean clanDeskOn()
+	{
+		return _desk != null;
+	}
+
 	/**
 	 * The Community Board "My Clan" page (FPC-753).
 	 * @param player the player looking

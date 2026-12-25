@@ -705,3 +705,5 @@ game/data/scripts/handlers/skill/effects/ChangeHairStyle.java
 game/data/xsd/enchantItemData.xsd
 # Classic runes (public PR 304): rune window bypass for NPC links.
 game/data/scripts/handlers/bypass/npc/EnsoulWindow.java
+# FPC-868/869 Interlude board buttons and My Clan tab hidden with PlayerClanDesk off: libs/GameServer.jar. LivingPopulationModule.java
+# (needs this jar) and clans.ini (comment only) are already listed above.

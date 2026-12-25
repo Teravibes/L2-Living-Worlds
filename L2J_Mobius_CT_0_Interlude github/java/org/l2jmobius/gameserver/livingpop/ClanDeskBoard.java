@@ -22,6 +22,7 @@ import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import org.l2jmobius.gameserver.communitybbs.BoardKit;
 import org.l2jmobius.gameserver.data.xml.ItemData;
 import org.l2jmobius.gameserver.model.item.ItemTemplate;
 
@@ -34,7 +35,7 @@ import org.l2jmobius.gameserver.model.item.ItemTemplate;
  * <p>Drawn in the look of the Living Services pages (the Item Codex and the rest): a gold title with a status line and an underline,
  * flat brown page tabs, sub-tab buttons for a choice (role, level, adena share, raid loot), coloured buttons for an action (green to
  * add, red to remove, blue to look), list columns with gold names, and dim help lines at the foot. The page is built for the Classic
- * client, 750 wide; {@link #forClient} turns it into the Interlude form (sek.cbui buttons, 610 wide). One text line per cell (the client
+ * client, 750 wide; {@link #forClient} turns it into the Interlude form (the client's L2UI_CH3 buttons, 610 wide). One text line per cell (the client
  * does not wrap a cell for us), and every page stays under the board's three packets (12,270 characters): eight rows a page.
  * Pure: the population answers through {@link Host}.
  */
@@ -666,7 +667,7 @@ final class ClanDeskBoard
 		for (PlayerClanRules.LootMode mode : PlayerClanRules.LootMode.values())
 		{
 			final boolean picked = mode == settings.loot();
-			html.append("<tr><td width=240 height=").append(ROW_H).append('>').append(info.leader() ? pick(mode.label(), COMMAND + " act loot " + mode.name(), 220, picked) : ("<font color=\"" + (picked ? GOLD : DIM) + "\">" + mode.label() + "</font>")).append("</td><td width=510><font color=\"").append(picked ? GOLD : DIM).append("\">").append(mode.hint()).append("</font></td></tr>");
+			html.append("<tr><td width=240 height=").append(ROW_H).append('>').append(info.leader() ? pick(mode.label(), COMMAND + " act loot " + mode.name(), 160, picked) : ("<font color=\"" + (picked ? GOLD : DIM) + "\">" + mode.label() + "</font>")).append("</td><td width=510><font color=\"").append(picked ? GOLD : DIM).append("\">").append(mode.hint()).append("</font></td></tr>");
 		}
 		html.append("</table>");
 		hint(html, (info.leader() ? "" : "Your clan leader picks this. ") + "The rule applies when the raid's leader is in your clan and most of the raiders in range (your party and its command channel) are your clan's members, players and bots. Adena is not routed: it drops as usual. When the warehouse is full, drops fall as usual.");
@@ -846,7 +847,7 @@ final class ClanDeskBoard
 	/**
 	 * The page for the player's client. The page is drawn for the Classic client (its L2UI_NewTex buttons, tabs and underline, as the
 	 * Living Services pages draw them, 750 wide). The Interlude client has none of that art, so there every button becomes the board's
-	 * sek.cbui one (21 high; the picked tab or choice drawn pressed), the underline a grey line, and the widths shrink to its 610.
+	 * sek.cbui one and then the client's own L2UI_CH3 button ({@link BoardKit#interludeButtons}; the picked tab or choice drawn pressed), the underline a grey line, and the widths shrink to its 610.
 	 * @param html a page of {@link #page}
 	 * @param classic whether the player plays the Classic client
 	 * @return the page to send
@@ -860,7 +861,7 @@ final class ClanDeskBoard
 		String page = scaleWidths(html, INTERLUDE_WIDTH);
 		page = PICKED.matcher(page).replaceAll(" height=21 back=\"sek.cbui92\" fore=\"sek.cbui94\"");
 		page = NEWTEX.matcher(page).replaceAll(" height=21 back=\"sek.cbui94\" fore=\"sek.cbui92\"");
-		return page.replace("<img src=\"" + UNDERLINE + "\"", "<img src=\"" + SQUARE + "\"").replace(" height=2>", " height=1>");
+		return BoardKit.interludeButtons(page.replace("<img src=\"" + UNDERLINE + "\"", "<img src=\"" + SQUARE + "\"").replace(" height=2>", " height=1>"));
 	}
 
 	/** Every width=N but a 32 px icon's, scaled from the Classic page width to {@code width}. */

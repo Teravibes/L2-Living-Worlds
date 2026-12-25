@@ -2036,8 +2036,10 @@ public class PhantomPartyManager
 			return;
 		}
 
-		// Out of the fight a stance that drains MP (Vicious Stance) goes off; the next fight turns it back on.
-		if (!npc.isInCombat())
+		// Out of the fight a stance that drains MP (Vicious Stance) goes off; the next fight turns it back on. Not while a fight is about to start
+		// (a live monster on this member's or the leader's target, or the leader fighting): a member that has not swung yet is not "in combat",
+		// so its new stance went off every tick and was cast again on the next, and it never attacked (FPC-870, Orc Mystic Soul Cry).
+		if (!npc.isInCombat() && !owner.isInCombat() && !((npc.getTarget() instanceof Monster ownFocus) && !ownFocus.isDead()) && !((owner.getTarget() instanceof Monster leaderFocus) && !leaderFocus.isDead()))
 		{
 			PhantomPlaystyleEngine.dropStances(npc, state.play);
 		}
@@ -3527,6 +3529,11 @@ public class PhantomPartyManager
 			{
 				dbg("COMBAT '" + npc.getName() + "' " + state.play.combat.summary() + ((selected == null) ? "" : (" skill=" + selected.skill.getId() + " " + selected.skill.getName())));
 			}
+			if ((outcome == PhantomCombatController.Outcome.STARTED) && (selected != null) && selected.skill.isToggle() && !npc.isCastingNow() && !npc.isCastingSimultaneouslyNow())
+			{
+				npc.setTarget(focus); // the self toggle left the target on the member
+				return false; // FPC-870: switching a stance on is instant and takes no swing, so the caller still attacks this tick
+			}
 			return (outcome == PhantomCombatController.Outcome.STARTED) || (outcome == PhantomCombatController.Outcome.BUSY) || (outcome == PhantomCombatController.Outcome.APPROACHING);
 		}
 		// A sitting member is resting on purpose - never stand it up just to skill (the engage paths already
@@ -3562,6 +3569,11 @@ public class PhantomPartyManager
 		if (npc.isCastingNow() || npc.isCastingSimultaneouslyNow() || npc.isSkillDisabled(action.skill) || (action.skill.isToggle() && npc.isAffectedBySkill(action.skill.getId())))
 		{
 			PhantomPlaystyleEngine.confirmCast(state.play, action);
+			if (action.skill.isToggle() && !npc.isCastingNow() && !npc.isCastingSimultaneouslyNow())
+			{
+				npc.setTarget(focus); // a self toggle left the target on the member
+				return false; // FPC-870: a stance switched on takes no swing, so the caller still attacks this tick
+			}
 			return true;
 		}
 		// Refused: rest the skill briefly instead of retrying every tick, put the target back on the mob (a refused

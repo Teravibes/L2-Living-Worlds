@@ -2527,7 +2527,7 @@ public class Player extends Playable
 				_party.broadcastPacket(new PartySmallWindowUpdate(this));
 			}
 			
-			if (_clan != null)
+			if ((_clan != null) && !org.l2jmobius.gameserver.livingpop.LivingClans.sendBotLine(_clan, null, this)) // Living Population hook: a bot's line does not switch the Interlude clan window's list (FPC-867)
 			{
 				_clan.broadcastToOnlineMembers(new PledgeShowMemberListUpdate(this));
 			}
@@ -12303,7 +12303,10 @@ public class Player extends Playable
 		
 		if (_clanId > 0)
 		{
-			_clan.broadcastToOtherOnlineMembers(new PledgeShowMemberListUpdate(this), this);
+			if (!org.l2jmobius.gameserver.livingpop.LivingClans.sendBotLine(_clan, null, this)) // Living Population hook: a bot's line does not switch the Interlude clan window's list (FPC-867)
+			{
+				_clan.broadcastToOtherOnlineMembers(new PledgeShowMemberListUpdate(this), this);
+			}
 			// ClanTable.getInstance().getClan(getClanId()).broadcastToOnlineMembers(new PledgeShowMemberListAdd(this));
 		}
 		

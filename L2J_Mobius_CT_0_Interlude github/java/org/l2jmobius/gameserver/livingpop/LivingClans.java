@@ -68,6 +68,7 @@ import org.l2jmobius.gameserver.model.itemcontainer.Inventory;
 import org.l2jmobius.gameserver.model.itemcontainer.ItemContainer;
 import org.l2jmobius.gameserver.model.sevensigns.SevenSigns;
 import org.l2jmobius.gameserver.model.siege.Castle;
+import org.l2jmobius.gameserver.network.GameClient;
 import org.l2jmobius.gameserver.network.SystemMessageId;
 import org.l2jmobius.gameserver.network.enums.ChatType;
 import org.l2jmobius.gameserver.network.serverpackets.CreatureSay;
@@ -80,7 +81,9 @@ import org.l2jmobius.gameserver.network.serverpackets.PledgeShowMemberListAdd;
 import org.l2jmobius.gameserver.network.serverpackets.PledgeShowMemberListUpdate;
 import org.l2jmobius.gameserver.network.serverpackets.PledgeShowMemberListAll;
 import org.l2jmobius.gameserver.network.serverpackets.PledgeShowMemberListDelete;
+import org.l2jmobius.gameserver.network.serverpackets.ServerPacket;
 import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
+import org.l2jmobius.gameserver.network.protocol.ProtocolProfile;
 import org.l2jmobius.gameserver.modules.ModuleClans;
 
 /**
@@ -684,6 +687,51 @@ public final class LivingClans
 	}
 
 	/**
+	 * Clan window hook (PlayerStat level up, Player class change and deleteMe; rosterLevels here): sends a living bot's new clan window
+	 * line to the online members. The Interlude clan window (ClanWnd HandleMemberInfoUpdate) switches its list to the member's unit on
+	 * every PledgeShowMemberListUpdate, so a bot levelling in the academy pulled a player's open main clan list over to the academy
+	 * without the unit name above it changing (FPC-867). An Interlude client gets the line as a delete and an add instead, which redraw
+	 * only the list on show. The add carries no sponsor flag, so an academy member with a sponsor keeps the stock update, as does a
+	 * Classic client (its window was not checked) and every real player.
+	 * @param clan the bot's clan
+	 * @param member the bot's roster entry, or null when player is given
+	 * @param player the bot's live character, or null when member is given
+	 * @return true when the line was sent here, false when the caller sends the stock update
+	 */
+	public static boolean sendBotLine(Clan clan, ClanMember member, Player player)
+	{
+		final int objectId = (player != null) ? player.getObjectId() : member.getObjectId();
+		final int sponsor = (player != null) ? player.getSponsor() : member.getSponsor();
+		if (!BOT_CHARS.contains(objectId) || (sponsor != 0))
+		{
+			return false;
+		}
+		final String name = (player != null) ? player.getName() : member.getName();
+		final ServerPacket update = (player != null) ? new PledgeShowMemberListUpdate(player) : new PledgeShowMemberListUpdate(member);
+		final ServerPacket delete = new PledgeShowMemberListDelete(name);
+		final ServerPacket add = (player != null) ? new PledgeShowMemberListAdd(player) : new PledgeShowMemberListAdd(member);
+		for (ClanMember other : clan.getMembers())
+		{
+			final Player viewer = (other != null) && other.isOnline() ? other.getPlayer() : null;
+			if ((viewer == null) || (viewer.getObjectId() == objectId))
+			{
+				continue;
+			}
+			final GameClient client = viewer.getClient();
+			if ((client != null) && (client.getProtocolProfile() == ProtocolProfile.INTERLUDE_746))
+			{
+				viewer.sendPacket(delete);
+				viewer.sendPacket(add);
+			}
+			else
+			{
+				viewer.sendPacket(update);
+			}
+		}
+		return true;
+	}
+
+	/**
 	 * Clan warehouse hook (handlers/bypass/npc/ClanWarehouse.java): every member of a living clan may look into its warehouse; taking
 	 * items still needs the warehouse right, which the leader gives its officers.
 	 * @param player the member
@@ -1116,7 +1164,7 @@ public final class LivingClans
 				if ((bot != null) && !member.isOnline() && ((member.getLevel() != bot.getLevel()) || (member.getClassId() != bot.getClassId())))
 				{
 					member.setOfflineLevelAndClass(bot.getLevel(), bot.getClassId());
-					if (clan.getOnlineMembersCount() > 0)
+					if ((clan.getOnlineMembersCount() > 0) && !sendBotLine(clan, member, null))
 					{
 						clan.broadcastToOnlineMembers(new PledgeShowMemberListUpdate(member));
 					}

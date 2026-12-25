@@ -74,6 +74,17 @@ public final class P110ClanPackets
   for(var sub:List.copyOf(clan.getAllSubPledges()))result.add(rosterPacket(clan,sub));
   result.add(rosterPacket(clan,null));return List.copyOf(result);
  }
+ /**
+  * FE:13D ExPledgeCount, the clan online number on Classic's bottom bar (FPC-875). Native CT0 has no such packet. Counted when written,
+  * with living clan bots that the clan window shows online.
+  */
+ public static P110ServerPacket onlineCount(Clan clan) {
+  return new P110ServerPacket(){@Override public void writeImpl(GameClient client,WritableBuffer b){b.writeByte(0xfe);b.writeShort(0x13d);b.writeInt(shownOnline(clan));}};
+ }
+ /** @return members the clan window shows online: real players online, plus living bots in play */
+ public static int shownOnline(Clan clan) {
+  int count=0;for(ClanMember m:List.copyOf(clan.getMembers()))if(m!=null && LivingClans.shownOnline(m.getObjectId(),m.isOnline()))count++;return count;
+ }
  private static P110ServerPacket rosterPacket(Clan c,Clan.SubPledge sub){return new P110ServerPacket(){@Override public void writeImpl(GameClient client,WritableBuffer b){roster(c,sub,b);}};}
  private static void roster(Clan c,Clan.SubPledge sub,WritableBuffer b) {
   int type=sub==null?0:sub.getId();var members=List.copyOf(c.getMembers()).stream().filter(m->m.getPledgeType()==type).toList();

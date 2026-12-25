@@ -201,7 +201,7 @@ public final class BotPartyRooms
 		return room;
 	}
 	
-	/** Keeps the room's bot members equal to the owner's party: a bot that joined is added, one that left is taken out. */
+	/** Keeps the room's bot members equal to the owner's party: a bot that joined is added, one that left is taken out. Real players join the room themselves. */
 	private static void seatPartyMembers(PartyMatchRoom room, Party party)
 	{
 		final PhantomManager phantoms = PhantomManager.getInstance();
@@ -209,7 +209,7 @@ public final class BotPartyRooms
 		{
 			for (Player member : party.getMembers())
 			{
-				if ((member != null) && !room.getPartyMembers().contains(member) && !member.isInPartyMatchRoom())
+				if ((member != null) && phantoms.isPhantom(member) && !room.getPartyMembers().contains(member) && !member.isInPartyMatchRoom()) // bots only: a player who pressed Exit stays out (FPC-874)
 				{
 					member.setPartyRoom(room.getId());
 					room.addMember(member);

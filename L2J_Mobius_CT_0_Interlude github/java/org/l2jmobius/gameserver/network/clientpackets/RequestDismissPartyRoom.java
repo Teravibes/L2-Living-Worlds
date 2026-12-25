@@ -16,9 +16,8 @@
  */
 package org.l2jmobius.gameserver.network.clientpackets;
 
+import org.l2jmobius.gameserver.livingpop.PartyRoomExits;
 import org.l2jmobius.gameserver.model.actor.Player;
-import org.l2jmobius.gameserver.model.groups.matching.PartyMatchRoom;
-import org.l2jmobius.gameserver.model.groups.matching.PartyMatchRoomList;
 
 /**
  * @author Gnacik
@@ -45,12 +44,6 @@ public class RequestDismissPartyRoom extends ClientPacket
 			return;
 		}
 		
-		final PartyMatchRoom room = PartyMatchRoomList.getInstance().getRoom(_roomid);
-		if (room == null)
-		{
-			return;
-		}
-		
-		PartyMatchRoomList.getInstance().deleteRoom(_roomid);
+		PartyRoomExits.disband(player, _roomid);
 	}
 }

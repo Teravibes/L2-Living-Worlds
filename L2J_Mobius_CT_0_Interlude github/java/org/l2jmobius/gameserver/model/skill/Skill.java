@@ -1723,12 +1723,22 @@ public class Skill
 	/** @return the NPC id of the agathion this skill summons, 0 if none */
 	public int getAgathionNpcId()
 	{
+		// A skill made without its constructor (test stubs) has no effect map.
+		if (_effectLists == null)
+		{
+			return 0;
+		}
 		return _effectLists.values().stream().flatMap(List::stream).filter(effect -> effect != null).mapToInt(AbstractEffect::getAgathionNpcId).filter(id -> id > 0).findFirst().orElse(0);
 	}
 	
 	/** @return the transformation id of the ride mount this skill gives, 0 if none */
 	public int getRideTransformationId()
 	{
+		// A skill made without its constructor (test stubs) has no effect map.
+		if (_effectLists == null)
+		{
+			return 0;
+		}
 		return _effectLists.values().stream().flatMap(List::stream).filter(effect -> effect != null).mapToInt(AbstractEffect::getRideTransformationId).filter(id -> id > 0).findFirst().orElse(0);
 	}
 	

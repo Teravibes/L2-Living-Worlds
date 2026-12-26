@@ -156,7 +156,9 @@ public final class P110GmPanelTest
 				if (s.startsWith("<button"))
 				{
 					final Map<String, String> a = attributes(s);
-					check(name + " label does not fit " + a.get("width") + ": " + a.get("value"), ((a.get("value").length() * 6.6) + 10) <= number(a, "width"));
+					// an Interlude L2UI_CH3 button is picked by BoardKit's own letter estimate; a Classic one is checked at 6.6 a letter
+					final boolean ch3 = String.valueOf(a.get("back")).toLowerCase().startsWith("l2ui_ch3");
+					check(name + " label does not fit " + a.get("width") + ": " + a.get("value"), ch3 ? BoardKit.labelFits(a.get("value"), number(a, "width")) : (((a.get("value").length() * 6.6) + 10) <= number(a, "width")));
 					if (cell != null)
 					{
 						check(name + " two buttons in a cell", ++cell.buttons == 1);

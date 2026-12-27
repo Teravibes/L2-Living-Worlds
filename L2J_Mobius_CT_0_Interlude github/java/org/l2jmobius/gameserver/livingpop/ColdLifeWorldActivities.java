@@ -660,7 +660,11 @@ final class ColdLifeWorldActivities
 		_sepulcherLongestHunt = 0.0;
 	}
 
-	/** @return whether a raid party may still take a bot of this level to the boss: the director fights it and the bot has not outgrown its level window */
+	/**
+	 * @return whether a raid party may still take a bot of this level to the boss: the director fights it and the bot has not outgrown its level window. A
+	 *         world raid boss a quest needs (RaidBosses.rideAlong, the director's QUEST bosses) has no top level: a quest holder too far above it goes along without fighting
+	 *         (FPC-877, RaidDirector riders), as players did for Fate's Whisper's Cabrio
+	 */
 	static boolean raidReachable(int boss, int level)
 	{
 		if (STRIKE_ONLY.contains(boss))
@@ -669,7 +673,7 @@ final class ColdLifeWorldActivities
 		}
 		final RaidBosses raids = _raidBosses;
 		final Integer bossLevel = raids.levels().get(boss);
-		return raids.on() && (bossLevel != null) && (level <= (bossLevel + raids.above()));
+		return raids.on() && (bossLevel != null) && ((level <= (bossLevel + raids.above())) || raids.rideAlong().contains(boss));
 	}
 
 	/**

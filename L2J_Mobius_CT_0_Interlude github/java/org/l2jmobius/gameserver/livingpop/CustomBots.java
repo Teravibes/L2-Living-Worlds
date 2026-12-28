@@ -319,7 +319,7 @@ public final class CustomBots
 		{
 			return "The name " + name + " is already taken.";
 		}
-		if (!ColdSeedPlan.RACES.contains(design.race()))
+		if ((design.race() == null) || !ColdSeedPlan.RACES.contains(design.race()))
 		{
 			return "Unknown race " + design.race() + ". Use Human, Elf, DarkElf, Orc or Dwarf.";
 		}

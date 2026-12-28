@@ -314,7 +314,6 @@ public abstract class Creature extends WorldObject
 	/** A list containing the dropped items of this fake player. */
 	private final List<Item> _fakePlayerDrops = new CopyOnWriteArrayList<>();
 	
-	private OnCreatureSkillUse _onCreatureSkillUse = null;
 	
 	/**
 	 * Creates a creature.
@@ -1821,17 +1820,15 @@ public abstract class Creature extends WorldObject
 		
 		if (EventDispatcher.getInstance().hasListener(EventType.ON_CREATURE_SKILL_USE, this))
 		{
-			if (_onCreatureSkillUse == null)
-			{
-				_onCreatureSkillUse = new OnCreatureSkillUse();
-			}
-			
-			_onCreatureSkillUse.setCaster(this);
-			_onCreatureSkillUse.setSkill(skill);
-			_onCreatureSkillUse.setSimultaneously(simultaneously);
-			_onCreatureSkillUse.setTarget(target);
-			_onCreatureSkillUse.setTargets(targets);
-			final TerminateReturn term = EventDispatcher.getInstance().notifyEvent(_onCreatureSkillUse, this, TerminateReturn.class);
+			// One event per cast (FPC-878): a shared one let a simultaneous cast (potion) overwrite skill and targets while
+			// listeners of the other cast still read or edited them.
+			final OnCreatureSkillUse onCreatureSkillUse = new OnCreatureSkillUse();
+			onCreatureSkillUse.setCaster(this);
+			onCreatureSkillUse.setSkill(skill);
+			onCreatureSkillUse.setSimultaneously(simultaneously);
+			onCreatureSkillUse.setTarget(target);
+			onCreatureSkillUse.setTargets(targets);
+			final TerminateReturn term = EventDispatcher.getInstance().notifyEvent(onCreatureSkillUse, this, TerminateReturn.class);
 			if ((term != null) && term.terminate())
 			{
 				if (simultaneously)
@@ -2711,8 +2708,6 @@ public abstract class Creature extends WorldObject
 		
 		// Enable AI.
 		_disabledAI = false;
-		
-		_onCreatureSkillUse = null;
 		
 		return super.decayMe();
 	}

@@ -678,7 +678,7 @@ public class LivingPopulationModule implements GameModule
 		{
 			// One race's classes at a time (at most 11): the full list of 31 ran off the bottom of the Classic client's window.
 			// An edit keeps the design's race, which cannot change after birth.
-			final String race = (d != null) ? d.race() : ColdSeedPlan.RACES.contains(pickedRace) ? pickedRace : ColdSeedPlan.RACES.get(0);
+			final String race = (d != null) ? d.race() : ((pickedRace != null) && ColdSeedPlan.RACES.contains(pickedRace)) ? pickedRace : ColdSeedPlan.RACES.get(0);
 			final List<String> classes = new ArrayList<>();
 			for (int id = 0; id <= 118; id++)
 			{

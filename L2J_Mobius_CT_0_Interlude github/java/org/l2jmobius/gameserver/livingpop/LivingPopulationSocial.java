@@ -31,6 +31,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.l2jmobius.commons.threads.ThreadPool;
+import org.l2jmobius.commons.util.Rnd;
 import org.l2jmobius.gameserver.data.sql.ClanTable;
 import org.l2jmobius.gameserver.data.xml.NpcData;
 import org.l2jmobius.gameserver.model.events.EventType;
@@ -399,10 +400,18 @@ final class LivingPopulationSocial
 
 	void resurrectionOffered(Player character, Player reviver)
 	{
+		// Answered a moment later, like a player clicking the box (FPC-879): a Salvation offer comes from inside Playable.doDie,
+		// and taking it at once revived the bot before Player.doDie had taken the death exp and cleared the old restore value,
+		// so the bot lost levels instead of getting its exp back.
+		ThreadPool.schedule(() -> answerResurrection(character, reviver), 1000L + Rnd.get(1500));
+	}
+
+	private void answerResurrection(Player character, Player reviver)
+	{
 		try
 		{
 			final long botId = PhantomManager.getInstance().livingBotIdOf(character);
-			if ((botId <= 0) || !character.isReviveRequested() || character.isRevivingPet())
+			if ((botId <= 0) || !character.isSpawned() || !character.isDead() || !character.isReviveRequested() || character.isRevivingPet())
 			{
 				return;
 			}

@@ -710,4 +710,5 @@ game/data/scripts/handlers/bypass/npc/EnsoulWindow.java
 # FPC-878 to 880 and P110-INT-060 (Salvation exp, skill use event, Classic empty warehouse list): libs/GameServer.jar.
 # Custom bots tab fix: LivingPopulationModule.java is already listed above.
 # FPC-883 to 889 bots at players' stores: pace, haggle room, all towns, shots/arrows, warehouse loot, Market tab store rows:
-# libs/GameServer.jar. module.ini (new Store* keys), MODULE.md and LivingPopulationModule.java are already listed above.
+# libs/GameServer.jar. module.ini (new Store* keys), MODULE.md, LivingPopulationModule.java and tools/l2admin/index.html (Store*
+# defaults) are already listed above.

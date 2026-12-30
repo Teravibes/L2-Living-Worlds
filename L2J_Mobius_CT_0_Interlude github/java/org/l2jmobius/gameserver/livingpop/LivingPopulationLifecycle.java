@@ -582,6 +582,17 @@ final class LivingPopulationLifecycle
 			}
 			try
 			{
+				// FPC-882: the side quests (SideQuestChance) and the noblesse path (Fate's Whisper, Mimir's Elixir, Q373's reagents, the Possessor quests)
+				// live in side_quests.tsv. It was never read, so no bot ever took a side quest or a subclass.
+				ColdQuest.loadPlans(_host.quests(), Path.of(_host.QUEST_DIR()).resolve("side_quests.tsv"), id -> NpcData.getInstance().getTemplate(id) != null);
+				LOGGER.info("LivingPopulation: " + _host.quests().sides().size() + " side quests (the noblesse path among them) are walked step by step.");
+			}
+			catch (IOException | RuntimeException e)
+			{
+				LOGGER.warning("LivingPopulation: the side quest steps could not be read, bots take no side quests and no subclass: " + e.getMessage());
+			}
+			try
+			{
 				ColdLifeQuests.setScriptSpawns(QuestScriptSpawns.load(Path.of(_host.QUEST_DIR()).resolve("quest_script_spawns.tsv"))); // what the quest scripts spawn, which a live bot's hunt spawns too
 			}
 			catch (IOException | RuntimeException e)
@@ -595,7 +606,7 @@ final class LivingPopulationLifecycle
 			{
 				LOGGER.info("LivingPopulation: quests set False in " + _host.QUESTS_INI() + " are not run by bots: " + new java.util.TreeSet<>(off));
 			}
-			LOGGER.info("LivingPopulation: " + classQuests + " generated class quest plans and " + (_host.quests().planned().size() - classQuests) + " written ones (pet quests, hand-folded class quests and the Sagas) are walked step by step; the other class quests run on the flat quest timer.");
+			LOGGER.info("LivingPopulation: " + classQuests + " generated class quest plans and " + (_host.quests().planned().size() - classQuests) + " written ones (pet quests, hand-folded class quests, the Sagas and the side quests) are walked step by step; the other class quests run on the flat quest timer.");
 			ColdLife.setFishing((level, group) ->
 			{
 				final List<ColdFishing.Fish> fish = new ArrayList<>();

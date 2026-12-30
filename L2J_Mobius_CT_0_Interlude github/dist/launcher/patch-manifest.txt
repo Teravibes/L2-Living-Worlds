@@ -707,3 +707,5 @@ game/data/xsd/enchantItemData.xsd
 game/data/scripts/handlers/bypass/npc/EnsoulWindow.java
 # FPC-868/869 Interlude board buttons and My Clan tab hidden with PlayerClanDesk off: libs/GameServer.jar. LivingPopulationModule.java
 # (needs this jar) and clans.ini (comment only) are already listed above.
+# FPC-883 to 889 bots at players' stores: pace, haggle room, all towns, shots/arrows, warehouse loot, Market tab store rows:
+# libs/GameServer.jar. module.ini (new Store* keys), MODULE.md and LivingPopulationModule.java are already listed above.

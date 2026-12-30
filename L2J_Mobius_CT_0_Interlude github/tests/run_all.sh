@@ -261,6 +261,7 @@ PROD_SOURCES=(
 	"java/org/l2jmobius/gameserver/livingpop/ZoneCombat.java"
 	"java/org/l2jmobius/gameserver/livingpop/LivingChat.java"
 	"java/org/l2jmobius/gameserver/livingpop/PartySeekRules.java"
+	"java/org/l2jmobius/gameserver/livingpop/StorePacing.java"
 )
 JAVA_MAIN_CLASSES=(
 	"ConfigUpdatesTest"
@@ -318,6 +319,7 @@ JAVA_MAIN_CLASSES=(
 	"BotAuditRulesTest"
 	"EconomyLedgerTest"
 	"MarketPricesTest"
+	"StorePacingTest"
 	"BotStallsTest"
 	"LivingClockTest"
 	"LivingArrivalsTest"

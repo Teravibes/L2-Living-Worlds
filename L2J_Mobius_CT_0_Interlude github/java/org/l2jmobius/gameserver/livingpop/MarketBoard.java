@@ -514,7 +514,15 @@ final class MarketBoard
 		}
 		final String progress = ((info.traded() > 0L) ? ("bots took " + String.format(Locale.ROOT, "%,d", info.traded()) + " so far, ") : "") + ((info.etaMs() > 0L) ? ("about " + StoreVisits.hours(info.etaMs()) + " to go at these prices") : "no bot wants anything here right now");
 		BoardKit.section(html, info.botBuys() ? "Your store: bots buying" : "Your store: bots selling", progress);
-		BoardKit.head(html, new int[] { 40, 220, 100, 260, 90 }, "", "Item", ">Your price", info.botBuys() ? "Bots want / pay up to" : "Bots have / take from", "");
+		// Each figure in its own shaded box, so the price, the count and the bots' price never run together (owner 2026-12-30).
+		html.append("<table border=0 cellpadding=2 cellspacing=3 width=").append(BoardKit.WIDTH).append("><tr>");
+		storeHead(html, 40, "");
+		storeHead(html, 200, "Item");
+		storeHead(html, 110, "Your price");
+		storeHead(html, 120, info.botBuys() ? "Bots want" : "Bots have");
+		storeHead(html, 120, info.botBuys() ? "They pay up to" : "They take from");
+		storeHead(html, 120, "Bots trade?");
+		html.append("</tr>");
 		int shown = 0;
 		for (StoreVisits.LineInfo line : info.lines())
 		{
@@ -523,25 +531,47 @@ final class MarketBoard
 				break;
 			}
 			final ItemTemplate item = ItemData.getInstance().getTemplate(line.itemId());
-			final String bots;
+			final String units;
+			final String best;
 			if (line.enchant() > 0)
 			{
-				bots = BoardKit.dim("bots trade plain copies only");
+				units = BoardKit.dim("plain only");
+				best = BoardKit.dim("-");
 			}
 			else if ((line.units() <= 0L) || (line.best() <= 0L))
 			{
-				bots = BoardKit.dim(line.botBuys() ? "no bot needs it now" : "no bot has it now");
+				units = BoardKit.dim("none now");
+				best = BoardKit.dim("-");
 			}
 			else
 			{
-				bots = String.format(Locale.ROOT, "%,d", line.units()) + (line.botBuys() ? ", up to " : ", from ") + BoardKit.font(BoardKit.GOLD, String.format(Locale.ROOT, "%,d", line.best()));
+				units = String.format(Locale.ROOT, "%,d", line.units());
+				best = BoardKit.font(BoardKit.GOLD, String.format(Locale.ROOT, "%,d", line.best()));
 			}
-			final String verdict = (line.enchant() > 0) || (line.units() <= 0L) ? "" : (line.ok() ? BoardKit.font(BoardKit.GOLD, "Works") : BoardKit.dim(line.botBuys() ? "Too dear" : "Too low"));
-			html.append("<tr><td height=").append(BoardKit.ICON_ROW_H).append('>').append(icon(item)).append("</td><td>").append(name(item, line.enchant())).append("</td><td align=right>").append(String.format(Locale.ROOT, "%,d", line.price())).append("</td><td>").append(bots).append("</td><td>").append(verdict).append("</td></tr>");
+			final String verdict = (line.enchant() > 0) || (line.units() <= 0L) ? BoardKit.dim("-") : (line.ok() ? BoardKit.font(BoardKit.GOLD, line.botBuys() ? "Yes, bots buy" : "Yes, bots sell") : BoardKit.dim(line.botBuys() ? "No, too high" : "No, too low"));
+			html.append("<tr><td height=").append(BoardKit.ICON_ROW_H).append('>').append(icon(item)).append("</td><td>").append(name(item, line.enchant())).append("</td>");
+			storeBox(html, String.format(Locale.ROOT, "%,d", line.price()));
+			storeBox(html, units);
+			storeBox(html, best);
+			storeBox(html, verdict);
+			html.append("</tr>");
 		}
 		BoardKit.tableEnd(html);
 		BoardKit.text(html, "left", BoardKit.DIM, ((info.lines().size() > STORE_ROWS) ? ("First " + STORE_ROWS + " of " + info.lines().size() + " items. ") : "") + (info.botBuys() ? "Bots buy what they need, a little over their own price when they waited long. A lower price brings them sooner." : "Bots sell loot they have, a little under the trader's price when it waited long. A higher price brings them sooner."));
 		BoardKit.gap(html, BoardKit.GAP_M);
+	}
+
+	private static final String STORE_BOX = "2B2721";
+
+	private static void storeHead(StringBuilder html, int width, String name)
+	{
+		html.append("<td width=").append(width).append(" align=center height=18><font color=\"").append(BoardKit.HEAD).append("\">").append(name.isEmpty() ? "&nbsp;" : name).append("</font></td>");
+	}
+
+	/** One figure of a store row, centred in a shaded box. */
+	private static void storeBox(StringBuilder html, String text)
+	{
+		html.append("<td align=center bgcolor=").append(STORE_BOX).append('>').append(text).append("</td>");
 	}
 
 	/** The player's craft job, at the top of My orders: what, with whom, where, how far along and what it costs. */

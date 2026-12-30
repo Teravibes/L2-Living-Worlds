@@ -471,6 +471,35 @@ public final class BotItems
 	 * @param count how many
 	 * @return whether it had that many (nothing is taken otherwise)
 	 */
+	/** @return how many of an item its warehouse keeps (not its bag) */
+	public synchronized long warehouseCount(int itemId)
+	{
+		return _warehouse.getOrDefault(itemId, 0L);
+	}
+
+	/**
+	 * Takes items out of its warehouse only (FPC-886: spare loot it sells at a player's store), never out of its bag.
+	 * @return how many it took (0 when the warehouse holds fewer)
+	 */
+	public synchronized long takeFromWarehouse(int itemId, long count)
+	{
+		if ((count <= 0) || (_warehouse.getOrDefault(itemId, 0L) < count))
+		{
+			return 0L;
+		}
+		takeOut(_warehouse, itemId, count);
+		return count;
+	}
+
+	/** Puts items back into its warehouse (what did not sell at a player's store, FPC-886). */
+	public synchronized void putInWarehouse(int itemId, long count)
+	{
+		if ((itemId > 0) && (count > 0))
+		{
+			_warehouse.merge(itemId, count, Long::sum);
+		}
+	}
+
 	public synchronized boolean remove(int itemId, long count)
 	{
 		if ((count <= 0) || (held(itemId) < count))

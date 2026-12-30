@@ -290,9 +290,24 @@ With `BotItems` and `TownStockShops` on, each town has a trader that buys the hu
   at 1x speed, with room under `HandoffMaxHotBots`). It walks up to the store, waits a moment and trades through the
   stock private store trade. A purchase is paid from the order's held adena and the goods are held for the bot in the
   order's town like any order fill; whatever the order held above the store price stays with the bot. A sale takes the
-  items from its listing and puts back what the store did not take. At most 3 bot visits per store an hour, one visit
-  per bot and store an hour, 5 at once; a visit ends after 3 minutes, when the store closes or the bot leaves town. The
-  bot's decision log shows each visit (`StoreVisits`).
+  items from its listing and puts back what the store did not take. A visit ends after 3 minutes, when the store closes
+  or the bot leaves town. The bot's decision log shows each visit (`StoreVisits`).
+- **Store pacing** (FPC-883 to FPC-889, needs `BotsAtPlayerStores`). Each player store gets a pace: the visits are spread
+  so what bots want from it clears in about `StoreTargetHours` (4), big stacks in many smaller lots (`StorePacing`).
+  Bots never buy what they have no use for: a store nobody wants anything from waits. The better the price for the bots,
+  the sooner the next one comes (the wait shrinks to 65% at the best price). Haggle room: a bot buys up to
+  `StoreHaggleMinPercent` (5) over its order's price on a fresh order, rising to `StoreHaggleMaxPercent` (15) after a
+  day, paying the extra from its own purse (a quarter of it at most); it sells down to `StoreSellDiscountPercent` (10)
+  under the trader's price as its loot ages over `HunterListingHours`, never at the vendor price or less.
+  `StoreVisitsAllTowns`: a cold bot in another town that wants the item (or has it listed anywhere) pays the gatekeeper
+  over when the deal still pays after the fee, nearest first; it is sent to the store once it stands in that town (20
+  minutes to get there). `StoreSupplyBuyers`: bots buy the shots and arrows they fire when the store is no dearer than
+  their usual shop. `StoreWarehouseSellers`: bots sell spare warehouse loot (not what `ColdLife.keep` holds back). A
+  visit browses 5 to 12 seconds facing the store and stays 3 to 7 seconds after the trade. At most 12 visits a store an
+  hour, `StoreVisitsAtOnce` (8) at once, one bot back at the same store after 15 minutes. Each store's pace and the bots
+  on their way are saved in `LivingPopulation-storevisits.txt`; a store its online owner closed starts over. The owner
+  gets one message when the store opens, and the Market tab, My orders, shows the first 5 lines with what bots want or
+  have and pay or ask, whether the price works, and about how long the rest takes.
 - **Gear from bots first** (`GearFromBotsFirst`, on by default; needs the gear rules for the town stock part and
   `BuyOrders` for the orders). On, a bot shopping for gear buys what other bots sell in that town (hunters' listings,
   the trader's stock) before anything "from another player": a piece the town's stock holds is not offered from nowhere

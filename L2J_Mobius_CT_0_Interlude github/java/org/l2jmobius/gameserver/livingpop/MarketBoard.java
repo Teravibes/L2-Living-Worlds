@@ -67,6 +67,12 @@ final class MarketBoard
 
 		/** @return the player's craft job with a crafter, or null when it has none */
 		CraftJob craftJob(long playerId);
+
+		/** @return what bots make of the player's own store (FPC-885), or null when it keeps none they trade at */
+		default StoreVisits.StoreInfo storeInfo(long playerId)
+		{
+			return null;
+		}
 	}
 
 	/**
@@ -441,6 +447,7 @@ final class MarketBoard
 	/** The player's own buy orders (FPC-598): a form to post one, the open ones with Cancel, and what waits to be collected. */
 	private static void ordersPage(StringBuilder html, Host host, long playerId)
 	{
+		storeRows(html, host.storeInfo(playerId));
 		craftJobRows(html, host.craftJob(playerId));
 		if (!host.playerOrdersOn())
 		{
@@ -490,6 +497,51 @@ final class MarketBoard
 			}
 		}
 		BoardKit.tableEnd(html);
+	}
+
+	/** Rows of the player's store shown at most (FPC-885): the page stays under the board's size limit. */
+	private static final int STORE_ROWS = 5;
+
+	/**
+	 * FPC-885: the player's own store as the bots see it, at the top of My orders: for each item what bots want (or have) and
+	 * pay (or ask), whether the player's price works for them, and about how long the rest may take.
+	 */
+	static void storeRows(StringBuilder html, StoreVisits.StoreInfo info)
+	{
+		if ((info == null) || info.lines().isEmpty())
+		{
+			return;
+		}
+		final String progress = ((info.traded() > 0L) ? ("bots took " + String.format(Locale.ROOT, "%,d", info.traded()) + " so far, ") : "") + ((info.etaMs() > 0L) ? ("about " + StoreVisits.hours(info.etaMs()) + " to go at these prices") : "no bot wants anything here right now");
+		BoardKit.section(html, info.botBuys() ? "Your store: bots buying" : "Your store: bots selling", progress);
+		BoardKit.head(html, new int[] { 40, 220, 100, 260, 90 }, "", "Item", ">Your price", info.botBuys() ? "Bots want / pay up to" : "Bots have / take from", "");
+		int shown = 0;
+		for (StoreVisits.LineInfo line : info.lines())
+		{
+			if (shown++ >= STORE_ROWS)
+			{
+				break;
+			}
+			final ItemTemplate item = ItemData.getInstance().getTemplate(line.itemId());
+			final String bots;
+			if (line.enchant() > 0)
+			{
+				bots = BoardKit.dim("bots trade plain copies only");
+			}
+			else if ((line.units() <= 0L) || (line.best() <= 0L))
+			{
+				bots = BoardKit.dim(line.botBuys() ? "no bot needs it now" : "no bot has it now");
+			}
+			else
+			{
+				bots = String.format(Locale.ROOT, "%,d", line.units()) + (line.botBuys() ? ", up to " : ", from ") + BoardKit.font(BoardKit.GOLD, String.format(Locale.ROOT, "%,d", line.best()));
+			}
+			final String verdict = (line.enchant() > 0) || (line.units() <= 0L) ? "" : (line.ok() ? BoardKit.font(BoardKit.GOLD, "Works") : BoardKit.dim(line.botBuys() ? "Too dear" : "Too low"));
+			html.append("<tr><td height=").append(BoardKit.ICON_ROW_H).append('>').append(icon(item)).append("</td><td>").append(name(item, line.enchant())).append("</td><td align=right>").append(String.format(Locale.ROOT, "%,d", line.price())).append("</td><td>").append(bots).append("</td><td>").append(verdict).append("</td></tr>");
+		}
+		BoardKit.tableEnd(html);
+		BoardKit.text(html, "left", BoardKit.DIM, ((info.lines().size() > STORE_ROWS) ? ("First " + STORE_ROWS + " of " + info.lines().size() + " items. ") : "") + (info.botBuys() ? "Bots buy what they need, a little over their own price when they waited long. A lower price brings them sooner." : "Bots sell loot they have, a little under the trader's price when it waited long. A higher price brings them sooner."));
+		BoardKit.gap(html, BoardKit.GAP_M);
 	}
 
 	/** The player's craft job, at the top of My orders: what, with whom, where, how far along and what it costs. */

@@ -587,6 +587,7 @@ public class ClanHallAuction
 		
 		if (ClanHallTable.getInstance().loaded())
 		{
+			dropGoneBidders();
 			if ((_highestBidderId == 0) && (_sellerId == 0))
 			{
 				startEndTask();
@@ -624,6 +625,53 @@ public class ClanHallAuction
 		{
 			/** Task waiting ClanHallManager is loaded every 3s */
 			_endTask = ThreadPool.schedule(new AutoEndTask(), 3000);
+		}
+	}
+	
+	/**
+	 * A bid of a clan that no longer exists (disbanded, or a living clan removed with the population) is dropped before the auction ends,
+	 * and the highest bid is taken again from the bids left. Without this the end of the auction stopped on the missing clan.
+	 */
+	private void dropGoneBidders()
+	{
+		boolean dropped = false;
+		for (Map.Entry<Integer, Bidder> e : _bidders.entrySet())
+		{
+			if (ClanTable.getInstance().getClanByName(e.getValue().getClanName()) != null)
+			{
+				continue;
+			}
+			LOGGER.warning("Auction " + _id + " (" + _itemName + "): bid of clan " + e.getValue().getClanName() + " dropped, the clan no longer exists.");
+			try (Connection con = DatabaseFactory.getConnection();
+				PreparedStatement ps = con.prepareStatement("DELETE FROM auction_bid WHERE auctionId=? AND bidderId=?"))
+			{
+				ps.setInt(1, _id);
+				ps.setInt(2, e.getKey());
+				ps.execute();
+			}
+			catch (Exception ex)
+			{
+				LOGGER.log(Level.WARNING, "Exception: Auction.dropGoneBidders(): " + ex.getMessage(), ex);
+			}
+			_bidders.remove(e.getKey());
+			dropped = true;
+		}
+		if (!dropped)
+		{
+			return;
+		}
+		_highestBidderId = 0;
+		_highestBidderName = "";
+		_highestBidderMaxBid = 0;
+		for (Map.Entry<Integer, Bidder> e : _bidders.entrySet())
+		{
+			final Bidder b = e.getValue();
+			if ((_highestBidderId == 0) || (b.getBid() > _highestBidderMaxBid) || ((b.getBid() == _highestBidderMaxBid) && b.getTimeBid().before(_bidders.get(_highestBidderId).getTimeBid())))
+			{
+				_highestBidderId = e.getKey();
+				_highestBidderName = b.getName();
+				_highestBidderMaxBid = b.getBid();
+			}
 		}
 	}
 	

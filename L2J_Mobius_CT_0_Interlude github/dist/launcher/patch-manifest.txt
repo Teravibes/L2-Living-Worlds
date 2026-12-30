@@ -707,3 +707,5 @@ game/data/xsd/enchantItemData.xsd
 game/data/scripts/handlers/bypass/npc/EnsoulWindow.java
 # FPC-868/869 Interlude board buttons and My Clan tab hidden with PlayerClanDesk off: libs/GameServer.jar. LivingPopulationModule.java
 # (needs this jar) and clans.ini (comment only) are already listed above.
+# FPC-878 to 880 and P110-INT-060 (Salvation exp, skill use event, Classic empty warehouse list): libs/GameServer.jar.
+# Custom bots tab fix: LivingPopulationModule.java is already listed above.

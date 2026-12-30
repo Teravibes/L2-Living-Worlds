@@ -1451,6 +1451,9 @@ public final class WarBattles
 				removeMember(b, m, tail + "fled");
 			}
 		}
+		// The fighters just released are out of b.members: the lists below must not hold them.
+		standing.removeIf(f -> !b.members.containsKey(f.id()));
+		byId.keySet().removeIf(id -> !b.members.containsKey(id));
 
 		// Peels: a melee fighter takes an enemy that is on our back band.
 		final List<WarBattleRules.Fighter> back = new ArrayList<>();

@@ -712,3 +712,4 @@ game/data/scripts/handlers/bypass/npc/EnsoulWindow.java
 # FPC-883 to 889 bots at players' stores: pace, haggle room, all towns, shots/arrows, warehouse loot, Market tab store rows:
 # libs/GameServer.jar. module.ini (new Store* keys), MODULE.md, LivingPopulationModule.java and tools/l2admin/index.html (Store*
 # defaults) are already listed above.
+# FPC-892/893 clan war rout error and clan hall auction end with a bid of a missing clan: libs/GameServer.jar.

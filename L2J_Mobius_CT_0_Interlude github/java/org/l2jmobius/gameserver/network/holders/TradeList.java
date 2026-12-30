@@ -41,6 +41,7 @@ import org.l2jmobius.gameserver.model.item.instance.Item;
 import org.l2jmobius.gameserver.model.itemcontainer.ItemContainer;
 import org.l2jmobius.gameserver.model.itemcontainer.PlayerInventory;
 import org.l2jmobius.gameserver.network.SystemMessageId;
+import org.l2jmobius.gameserver.network.protocol.classic110.P110StoreResult;
 import org.l2jmobius.gameserver.network.serverpackets.InventoryUpdate;
 import org.l2jmobius.gameserver.network.serverpackets.StatusUpdate;
 import org.l2jmobius.gameserver.network.serverpackets.SystemMessage;
@@ -854,6 +855,7 @@ public class TradeList
 			}
 			
 			player.sendPacket(msg);
+			P110StoreResult.sold(_owner, item.getObjectId(), item.getCount(), player.getName());
 		}
 		
 		// Send inventory update packet
@@ -936,6 +938,7 @@ public class TradeList
 		}
 		_owner.sendPacket(msg);
 		_owner.sendInventoryUpdate(ownerIU);
+		P110StoreResult.sold(_owner, objectId, count, buyerName);
 		return newItem;
 	}
 	
@@ -1102,6 +1105,7 @@ public class TradeList
 			}
 			
 			player.sendPacket(msg);
+			P110StoreResult.bought(_owner, objectId, item.getCount(), player.getName());
 		}
 		
 		if (totalPrice > 0)

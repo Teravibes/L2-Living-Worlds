@@ -221,9 +221,14 @@ final class StoreVisits implements HotColdHandoff.StoreVisitor
 	 * @param trip it comes over from another town (FPC-887)
 	 * @param penalty where the price sits for it ({@link StorePacing#penalty})
 	 * @param from the town of the listing a sale comes from, or null
+	 * @param cheaper a bot in town buys its shots or arrows here for less than it pays elsewhere: it comes now, whatever the pace
 	 */
-	private record Deal(ColdBot bot, int kind, boolean botBuys, long orderId, int itemId, long count, long price, long fee, boolean trip, double penalty, String from)
+	private record Deal(ColdBot bot, int kind, boolean botBuys, long orderId, int itemId, long count, long price, long fee, boolean trip, double penalty, String from, boolean cheaper)
 	{
+		Deal(ColdBot bot, int kind, boolean botBuys, long orderId, int itemId, long count, long price, long fee, boolean trip, double penalty, String from)
+		{
+			this(bot, kind, botBuys, orderId, itemId, count, price, fee, trip, penalty, from, false);
+		}
 	}
 
 	/**
@@ -445,7 +450,19 @@ final class StoreVisits implements HotColdHandoff.StoreVisitor
 			final boolean botBuys = type == PrivateStoreType.SELL;
 			open.add(store.getObjectId());
 			final StorePacing.Schedule schedule = schedule(store, botBuys, now, wall);
-			if ((_visits.size() >= _maxVisits) || !roomAt(store.getObjectId(), now))
+			if (_visits.size() >= _maxVisits)
+			{
+				continue;
+			}
+			final List<ColdBot> here = inTown.getOrDefault(town, new ArrayList<>());
+			// A bot in town about to buy its shots or arrows comes here first when this store is cheaper than the shops and stalls, as a
+			// player would: no pace and no hourly cap for it (owner 2026-12-30, "it doesn't make sense to go elsewhere if I am cheaper").
+			final Deal cheaper = botBuys ? cheaperDeal(store, town, here, now) : null;
+			if ((cheaper != null) && send(cheaper, store, town, schedule, here, now, handoff))
+			{
+				continue;
+			}
+			if (!roomAt(store.getObjectId(), now))
 			{
 				continue;
 			}
@@ -453,7 +470,6 @@ final class StoreVisits implements HotColdHandoff.StoreVisitor
 			{
 				listings = saleSources();
 			}
-			final List<ColdBot> here = inTown.getOrDefault(town, new ArrayList<>());
 			// A bot that came over from another town for this store (FPC-887) goes first, whatever the pace says: it paid the fee.
 			final Deal arrived = arrivedDeal(store, town, botBuys, here, listings, now);
 			if (arrived != null)
@@ -849,6 +865,46 @@ final class StoreVisits implements HotColdHandoff.StoreVisitor
 		return lots;
 	}
 
+	/** @return the best shot or arrow deal of a bot in the store's town that pays less here than elsewhere, or null */
+	private Deal cheaperDeal(Player store, String town, List<ColdBot> here, long now)
+	{
+		final TradeList list = store.getSellList();
+		if ((list == null) || here.isEmpty())
+		{
+			return null;
+		}
+		final List<ColdBot> local = new ArrayList<>();
+		for (ColdBot bot : here)
+		{
+			if (!_pairs.containsKey(bot.getId() + ":" + store.getObjectId()))
+			{
+				local.add(bot);
+			}
+		}
+		if (local.isEmpty())
+		{
+			return null;
+		}
+		Deal pick = null;
+		for (TradeItem item : new ArrayList<>(list.getItems()))
+		{
+			if ((item.getItem() == null) || (item.getEnchant() > 0) || (item.getCount() < 1) || (item.getPrice() < 1))
+			{
+				continue;
+			}
+			final List<Deal> found = new ArrayList<>();
+			supplyDeals(found, item, town, local, false, now);
+			for (Deal deal : found)
+			{
+				if (deal.cheaper() && ((pick == null) || (deal.penalty() < pick.penalty())))
+				{
+					pick = deal;
+				}
+			}
+		}
+		return pick;
+	}
+
 	/** @return whether a deal beats another: a bot in town before one that travels, then the cheaper trip, then the better price for it */
 	private static boolean better(Deal deal, Deal other)
 	{
@@ -994,7 +1050,7 @@ final class StoreVisits implements HotColdHandoff.StoreVisitor
 			{
 				continue;
 			}
-			found.add(new Deal(bot, SUPPLY, true, 0L, itemId, count, price, fee, trip, StorePacing.penalty(price, planned, planned, true), null));
+			found.add(new Deal(bot, SUPPLY, true, 0L, itemId, count, price, fee, trip, StorePacing.penalty(price, planned, planned, true), null, !trip && (price < planned)));
 		}
 	}
 

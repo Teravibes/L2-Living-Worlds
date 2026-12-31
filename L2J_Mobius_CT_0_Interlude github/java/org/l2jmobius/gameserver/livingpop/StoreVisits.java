@@ -1486,7 +1486,8 @@ final class StoreVisits implements HotColdHandoff.StoreVisitor
 			}
 			listedAt = taken.get(0).listedAt();
 		}
-		// Into the live bag for the trade.
+		// Into the live bag for the trade. A stackable item joins any copies the character already carries, so the count is taken first.
+		final long carriedBefore = template.isStackable() ? player.getInventory().getInventoryItemCount(visit.itemId(), -1) : 0L;
 		final List<Item> given = new ArrayList<>();
 		if (template.isStackable())
 		{
@@ -1520,18 +1521,30 @@ final class StoreVisits implements HotColdHandoff.StoreVisitor
 				trades.add(new RequestTrade(item.getObjectId(), visit.itemId(), 1, (int) visit.price()));
 			}
 		}
-		final long givenCount = countOf(given);
+		final long givenCount = template.isStackable() ? Math.min(count, Math.max(0L, player.getInventory().getInventoryItemCount(visit.itemId(), -1) - carriedBefore)) : countOf(given); // a stack also holds the copies carried before
 		final boolean sold = !trades.isEmpty() && list.privateStoreSell(player, trades.toArray(new RequestTrade[0]));
 		PrivateStoreMarket.touch(store);
-		// Whatever did not sell goes back out of the bag to where it came from.
+		// Whatever did not sell goes back out of the bag to where it came from; copies the character carried before stay in its bag.
 		long unsold = 0L;
-		for (Item item : given)
+		if (template.isStackable())
 		{
-			final Item still = player.getInventory().getItemByObjectId(item.getObjectId());
-			if (still != null)
+			final long left = Math.min(givenCount, Math.max(0L, player.getInventory().getInventoryItemCount(visit.itemId(), -1) - carriedBefore));
+			final Item stack = given.isEmpty() ? null : player.getInventory().getItemByObjectId(given.get(0).getObjectId());
+			if ((left > 0L) && (stack != null) && player.destroyItem(ItemProcessType.TRANSFER, stack.getObjectId(), (int) left, null, false))
 			{
-				unsold += still.getCount();
-				player.destroyItem(ItemProcessType.TRANSFER, still, null, false);
+				unsold += left;
+			}
+		}
+		else
+		{
+			for (Item item : given)
+			{
+				final Item still = player.getInventory().getItemByObjectId(item.getObjectId());
+				if (still != null)
+				{
+					unsold += still.getCount();
+					player.destroyItem(ItemProcessType.TRANSFER, still, null, false);
+				}
 			}
 		}
 		unsold += Math.max(0L, count - givenCount); // what never reached the bag

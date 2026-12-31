@@ -2338,7 +2338,10 @@ public final class RaidDirector
 			final double raidGap = RaidLoot.levelGapChance(boss.level(), top, org.l2jmobius.gameserver.config.RatesConfig.DROP_RAID_MIN_LEVEL_DIFFERENCE, org.l2jmobius.gameserver.config.RatesConfig.DROP_RAID_MAX_LEVEL_DIFFERENCE, org.l2jmobius.gameserver.config.RatesConfig.DROP_RAID_MIN_LEVEL_GAP_CHANCE);
 			final double itemGap = !monster ? raidGap : RaidLoot.levelGapChance(boss.level(), top, org.l2jmobius.gameserver.config.RatesConfig.DROP_ITEM_MIN_LEVEL_DIFFERENCE, org.l2jmobius.gameserver.config.RatesConfig.DROP_ITEM_MAX_LEVEL_DIFFERENCE, org.l2jmobius.gameserver.config.RatesConfig.DROP_ITEM_MIN_LEVEL_GAP_CHANCE);
 			final double adenaGap = !monster ? raidGap : RaidLoot.levelGapChance(boss.level(), top, org.l2jmobius.gameserver.config.RatesConfig.DROP_ADENA_MIN_LEVEL_DIFFERENCE, org.l2jmobius.gameserver.config.RatesConfig.DROP_ADENA_MAX_LEVEL_DIFFERENCE, org.l2jmobius.gameserver.config.RatesConfig.DROP_ADENA_MIN_LEVEL_GAP_CHANCE);
-			final List<RaidLoot.Drop> drops = org.l2jmobius.gameserver.config.RatesConfig.DROP_GROUP_INDEPENDENT_ROLLS ? RaidLoot.rollIndependent(boss.loot(), monster ? org.l2jmobius.gameserver.config.RatesConfig.RATE_DEATH_DROP_CHANCE_MULTIPLIER : org.l2jmobius.gameserver.config.RatesConfig.RATE_RAID_DROP_CHANCE_MULTIPLIER, monster ? org.l2jmobius.gameserver.config.RatesConfig.RATE_DEATH_DROP_AMOUNT_MULTIPLIER : org.l2jmobius.gameserver.config.RatesConfig.RATE_RAID_DROP_AMOUNT_MULTIPLIER, monster ? org.l2jmobius.gameserver.config.RatesConfig.DROP_MAX_OCCURRENCES_NORMAL : org.l2jmobius.gameserver.config.RatesConfig.DROP_MAX_OCCURRENCES_RAIDBOSS, itemGap, adenaGap, org.l2jmobius.gameserver.model.drops.DropRules::excluded, org.l2jmobius.gameserver.model.drops.DropRules::single, _random) : monster ? RaidLoot.roll(boss.loot(), org.l2jmobius.gameserver.config.RatesConfig.RATE_DEATH_DROP_CHANCE_MULTIPLIER, org.l2jmobius.gameserver.config.RatesConfig.RATE_DEATH_DROP_AMOUNT_MULTIPLIER, org.l2jmobius.gameserver.config.RatesConfig.DROP_MAX_OCCURRENCES_NORMAL, itemGap, adenaGap, org.l2jmobius.gameserver.model.drops.DropRules::excluded, org.l2jmobius.gameserver.model.drops.DropRules::single, _random) : RaidLoot.roll(boss.loot(), org.l2jmobius.gameserver.config.RatesConfig.RATE_RAID_DROP_CHANCE_MULTIPLIER, org.l2jmobius.gameserver.config.RatesConfig.RATE_RAID_DROP_AMOUNT_MULTIPLIER, org.l2jmobius.gameserver.config.RatesConfig.DROP_MAX_OCCURRENCES_RAIDBOSS, itemGap, adenaGap, org.l2jmobius.gameserver.model.drops.DropRules::excluded, org.l2jmobius.gameserver.model.drops.DropRules::single, _random);
+			// Each item takes the rate the server gives it: Rates.ini DropChanceMultiplierByItemId / DropAmountMultiplierByItemId first (adena chance at most 100), then the herb rates, then the raid (or normal) rates.
+			final java.util.function.IntToDoubleFunction chanceRate = id -> lootChanceRate(id, monster);
+			final java.util.function.IntToDoubleFunction amountRate = id -> lootAmountRate(id, monster);
+			final List<RaidLoot.Drop> drops = org.l2jmobius.gameserver.config.RatesConfig.DROP_GROUP_INDEPENDENT_ROLLS ? RaidLoot.rollIndependent(boss.loot(), chanceRate, amountRate, monster ? org.l2jmobius.gameserver.config.RatesConfig.DROP_MAX_OCCURRENCES_NORMAL : org.l2jmobius.gameserver.config.RatesConfig.DROP_MAX_OCCURRENCES_RAIDBOSS, itemGap, adenaGap, org.l2jmobius.gameserver.model.drops.DropRules::excluded, org.l2jmobius.gameserver.model.drops.DropRules::single, _random) : RaidLoot.roll(boss.loot(), chanceRate, amountRate, monster ? org.l2jmobius.gameserver.config.RatesConfig.DROP_MAX_OCCURRENCES_NORMAL : org.l2jmobius.gameserver.config.RatesConfig.DROP_MAX_OCCURRENCES_RAIDBOSS, itemGap, adenaGap, org.l2jmobius.gameserver.model.drops.DropRules::excluded, org.l2jmobius.gameserver.model.drops.DropRules::single, _random);
 			loot = RaidLoot.share(drops, size, DropYield.ADENA, drop -> host.value(drop.itemId()) * drop.count(), _random.nextInt(Math.max(1, size)));
 			ColdLife.fitRaidGear(loot, raid.members(), life);
 			gotWanted = giveWanted(raid, loot);
@@ -2678,5 +2681,49 @@ public final class RaidDirector
 	public boolean dirty()
 	{
 		return _dirty;
+	}
+
+	/**
+	 * The drop chance rate the server gives an item of a raid kill (NpcTemplate.calculateDrops): its Rates.ini DropChanceMultiplierByItemId
+	 * entry (adena at most 100), else the herb rate for a herb, else the raid rate (the normal rate for a Monster boss).
+	 * @param itemId the item
+	 * @param monster whether the boss is a Monster npc (normal rates)
+	 * @return the rate
+	 */
+	static double lootChanceRate(int itemId, boolean monster)
+	{
+		final Float byId = org.l2jmobius.gameserver.config.RatesConfig.RATE_DROP_CHANCE_BY_ID.get(itemId);
+		if (byId != null)
+		{
+			return (itemId == DropYield.ADENA) ? Math.min(100.0, byId) : byId;
+		}
+		final org.l2jmobius.gameserver.model.item.ItemTemplate item = org.l2jmobius.gameserver.data.xml.ItemData.getInstance().getTemplate(itemId);
+		if ((item != null) && item.hasExImmediateEffect())
+		{
+			return org.l2jmobius.gameserver.config.RatesConfig.RATE_HERB_DROP_CHANCE_MULTIPLIER;
+		}
+		return monster ? org.l2jmobius.gameserver.config.RatesConfig.RATE_DEATH_DROP_CHANCE_MULTIPLIER : org.l2jmobius.gameserver.config.RatesConfig.RATE_RAID_DROP_CHANCE_MULTIPLIER;
+	}
+
+	/**
+	 * The drop amount rate the server gives an item of a raid kill (NpcTemplate.calculateGroupDrop): its DropAmountMultiplierByItemId entry,
+	 * else the herb rate for a herb, else the raid rate (the normal rate for a Monster boss).
+	 * @param itemId the item
+	 * @param monster whether the boss is a Monster npc (normal rates)
+	 * @return the rate
+	 */
+	static double lootAmountRate(int itemId, boolean monster)
+	{
+		final Float byId = org.l2jmobius.gameserver.config.RatesConfig.RATE_DROP_AMOUNT_BY_ID.get(itemId);
+		if (byId != null)
+		{
+			return byId;
+		}
+		final org.l2jmobius.gameserver.model.item.ItemTemplate item = org.l2jmobius.gameserver.data.xml.ItemData.getInstance().getTemplate(itemId);
+		if ((item != null) && item.hasExImmediateEffect())
+		{
+			return org.l2jmobius.gameserver.config.RatesConfig.RATE_HERB_DROP_AMOUNT_MULTIPLIER;
+		}
+		return monster ? org.l2jmobius.gameserver.config.RatesConfig.RATE_DEATH_DROP_AMOUNT_MULTIPLIER : org.l2jmobius.gameserver.config.RatesConfig.RATE_RAID_DROP_AMOUNT_MULTIPLIER;
 	}
 }

@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import java.util.function.IntPredicate;
+import java.util.function.IntToDoubleFunction;
 import java.util.function.ToLongFunction;
 
 /**
@@ -132,6 +133,27 @@ public final class RaidLoot
 	 */
 	public static List<Drop> roll(List<Group> groups, double chanceMultiplier, double amountMultiplier, int maxChanceDrops, double itemGapChance, double adenaGapChance, IntPredicate neverDrops, IntPredicate single, Random random)
 	{
+		return roll(groups, id -> chanceMultiplier, id -> amountMultiplier, maxChanceDrops, itemGapChance, adenaGapChance, neverDrops, single, random);
+	}
+
+	/**
+	 * As {@link #roll(List, double, double, int, double, double, IntPredicate, IntPredicate, Random)}, with a chance and an amount rate per
+	 * item, as the server takes them: Rates.ini DropChanceMultiplierByItemId / DropAmountMultiplierByItemId replace the raid rates for the
+	 * items they list, and herbs take the herb rates. A group is let through at its chance times the highest rate among its items, and a
+	 * picked item with a lower rate then drops at its own rate's share of that, so each item drops about as often as the server drops it.
+	 * @param groups the groups
+	 * @param chanceRate the chance rate of an item
+	 * @param amountRate the amount rate of an item
+	 * @param maxChanceDrops the server's cap on chance-based drops per raid kill
+	 * @param itemGapChance the level gap chance for items, in percent
+	 * @param adenaGapChance the level gap chance for adena, in percent
+	 * @param neverDrops items that never drop, or null for none
+	 * @param single items that drop one copy whatever the amount rate, or null for none
+	 * @param random the dice
+	 * @return the items dropped, adena included
+	 */
+	public static List<Drop> roll(List<Group> groups, IntToDoubleFunction chanceRate, IntToDoubleFunction amountRate, int maxChanceDrops, double itemGapChance, double adenaGapChance, IntPredicate neverDrops, IntPredicate single, Random random)
+	{
 		final List<Drop> drops = new ArrayList<>();
 		if (maxChanceDrops <= 0)
 		{
@@ -141,7 +163,12 @@ public final class RaidLoot
 		int chanceDrops = 0;
 		for (Group group : groups)
 		{
-			final double groupChance = Math.min(100.0, group.chance() * chanceMultiplier);
+			double topRate = 0.0;
+			for (Entry entry : group.entries())
+			{
+				topRate = Math.max(topRate, chanceRate.applyAsDouble(entry.itemId()));
+			}
+			final double groupChance = Math.min(100.0, group.chance() * topRate);
 			if (random.nextDouble() * 100.0 >= groupChance)
 			{
 				continue;
@@ -161,8 +188,13 @@ public final class RaidLoot
 					{
 						break; // the server never drops it: its share of the group drops nothing
 					}
+					final double rate = chanceRate.applyAsDouble(entry.itemId());
+					if ((rate < topRate) && ((random.nextDouble() * topRate) >= rate))
+					{
+						break; // an item with a lower rate of its own than the group's highest: it drops at its own rate
+					}
 					// The cap is checked per item, as the server does: a sure group can still hold an item that only drops by chance.
-					final boolean chance = (groupChance * entry.chance() / 100.0) < 100.0;
+					final boolean chance = (Math.min(100.0, group.chance() * rate) * entry.chance() / 100.0) < 100.0;
 					if (chance && (chanceDrops >= maxChanceDrops))
 					{
 						break; // the cap is reached: only the sure drops still come
@@ -173,7 +205,7 @@ public final class RaidLoot
 						break; // too far above the boss: the server's level gap check takes this drop
 					}
 					final long span = Math.max(0L, entry.max() - entry.min());
-					final long count = Math.round((entry.min() + (long) (random.nextDouble() * (span + 1))) * (((single != null) && single.test(entry.itemId())) ? 1.0 : amountMultiplier));
+					final long count = Math.round((entry.min() + (long) (random.nextDouble() * (span + 1))) * (((single != null) && single.test(entry.itemId())) ? 1.0 : amountRate.applyAsDouble(entry.itemId())));
 					if (count > 0L)
 					{
 						drops.add(new Drop(entry.itemId(), count));
@@ -206,12 +238,30 @@ public final class RaidLoot
 	 */
 	public static List<Drop> rollIndependent(List<Group> groups, double chanceMultiplier, double amountMultiplier, int maxChanceDrops, double itemGapChance, double adenaGapChance, IntPredicate neverDrops, IntPredicate single, Random random)
 	{
+		return rollIndependent(groups, id -> chanceMultiplier, id -> amountMultiplier, maxChanceDrops, itemGapChance, adenaGapChance, neverDrops, single, random);
+	}
+
+	/**
+	 * As {@link #rollIndependent(List, double, double, int, double, double, IntPredicate, IntPredicate, Random)}, with a chance and an amount
+	 * rate per item, as the server takes them (the per-item lists of Rates.ini and the herb rates replace the raid rates).
+	 * @param groups the groups
+	 * @param chanceRate the chance rate of an item
+	 * @param amountRate the amount rate of an item
+	 * @param maxChanceDrops the server's cap per kill: no effect on these rolls, but 0 or less means no drops
+	 * @param itemGapChance the level gap chance for items, in percent
+	 * @param adenaGapChance the level gap chance for adena, in percent
+	 * @param neverDrops items that never drop, or null for none
+	 * @param single items that drop one copy whatever the amount rate, or null for none
+	 * @param random the dice
+	 * @return the items dropped, adena included
+	 */
+	public static List<Drop> rollIndependent(List<Group> groups, IntToDoubleFunction chanceRate, IntToDoubleFunction amountRate, int maxChanceDrops, double itemGapChance, double adenaGapChance, IntPredicate neverDrops, IntPredicate single, Random random)
+	{
 		final List<Drop> drops = new ArrayList<>();
 		if (maxChanceDrops <= 0)
 		{
 			return drops;
 		}
-		// shortcut: one chance and amount rate for every item (the server lets DropChanceMultiplierByItemId / DropAmountMultiplierByItemId and the herb rates replace it, and clamps adena at 100%), as roll() does; differs only when those rates are not 1.
 		for (Group group : groups)
 		{
 			for (Entry entry : group.entries())
@@ -225,12 +275,12 @@ public final class RaidLoot
 				{
 					continue; // the server's level gap check comes before the chance roll
 				}
-				if ((random.nextDouble() * 100.0) >= ((group.chance() * entry.chance() / 100.0) * chanceMultiplier))
+				if ((random.nextDouble() * 100.0) >= ((group.chance() * entry.chance() / 100.0) * chanceRate.applyAsDouble(entry.itemId())))
 				{
 					continue;
 				}
 				final long span = Math.max(0L, entry.max() - entry.min());
-				final long count = (long) ((entry.min() + (long) (random.nextDouble() * (span + 1))) * (((single != null) && single.test(entry.itemId())) ? 1.0 : amountMultiplier)); // truncated like DropRules.amount
+				final long count = (long) ((entry.min() + (long) (random.nextDouble() * (span + 1))) * (((single != null) && single.test(entry.itemId())) ? 1.0 : amountRate.applyAsDouble(entry.itemId()))); // truncated like DropRules.amount
 				if (count > 0L)
 				{
 					drops.add(new Drop(entry.itemId(), count));

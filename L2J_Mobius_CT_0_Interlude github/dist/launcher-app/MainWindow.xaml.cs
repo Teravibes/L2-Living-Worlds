@@ -455,9 +455,10 @@ public partial class MainWindow : Window
 
     // ---- backup / restore -------------------------------------------------
 
-    // Writes a single portable .zip holding a full database dump plus the brain
-    // memory. Best done with the server stopped for a clean snapshot, so it warns
-    // (does not block) if the server is up. The dialog defaults to Documents so
+    // Writes a single portable .zip holding a full database dump, the brain memory,
+    // the Living Population world state files, the settings and the added modules
+    // (Core/Backup.cs), so it restores on a fresh install. Best done with the server
+    // stopped for a clean snapshot, so it warns (does not block) if the server is up. The dialog defaults to Documents so
     // the file lives outside the pack folder and survives a reinstall.
     private async void Backup_Click(object sender, RoutedEventArgs e)
     {
@@ -519,7 +520,9 @@ public partial class MainWindow : Window
 
         var confirm = MessageBox.Show(
             "Restoring REPLACES all current progress on this server with the backup:\n\n" + source +
-            "\n\nThe server will be stopped first. This cannot be undone. Continue?",
+            "\n\nThat is the database, the Living Population world (clock, clans, market, orders, raids), the brain memory, " +
+            "your settings and your added modules. The settings files it replaces are saved in the config-backup folder first.\n\n" +
+            "The server will be stopped first. This cannot be undone. Continue?",
             "Living World Launcher", MessageBoxButton.YesNo, MessageBoxImage.Warning);
         if (confirm != MessageBoxResult.Yes) return;
 

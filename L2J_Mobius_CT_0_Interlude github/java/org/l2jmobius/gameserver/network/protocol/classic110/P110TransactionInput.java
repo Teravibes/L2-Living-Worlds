@@ -22,6 +22,8 @@ public final class P110TransactionInput {
   if(opcode==0x3B || opcode==0x3C){
    if(body.length<4)throw new IllegalArgumentException("Invalid warehouse request");
    ByteBuffer in=ByteBuffer.wrap(body).order(ByteOrder.LITTLE_ENDIAN);int size=in.getInt();
+   // An empty list (OK with nothing picked, e.g. after a search that hides every item) does nothing natively; it must not kick the player.
+   if(size==0 && body.length==4)return body;
    if(size<1 || size>org.l2jmobius.gameserver.config.PlayerConfig.MAX_ITEM_IN_PACKET || (long)size*12!=in.remaining())throw new IllegalArgumentException("Invalid warehouse rows");
    ByteBuffer out=ByteBuffer.allocate(4+size*8).order(ByteOrder.LITTLE_ENDIAN).putInt(size);
    java.util.Set<Integer> objects=new java.util.HashSet<>();

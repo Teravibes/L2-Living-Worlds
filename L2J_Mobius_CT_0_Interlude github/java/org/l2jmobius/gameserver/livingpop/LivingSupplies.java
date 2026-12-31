@@ -398,6 +398,25 @@ public final class LivingSupplies
 		return (itemId == SOULSHOT_BY_GRADE[0]) || (itemId == SPIRITSHOT_BY_GRADE[0]) || (itemId == BLESSED_SPIRITSHOT_BY_GRADE[0]);
 	}
 
+	/**
+	 * @param itemId an item
+	 * @return whether it is a soulshot, spiritshot or blessed spiritshot of any grade (FPC-886: bots buy them at players' stores)
+	 */
+	public static boolean isShot(int itemId)
+	{
+		for (int[] kind : new int[][] { SOULSHOT_BY_GRADE, SPIRITSHOT_BY_GRADE, BLESSED_SPIRITSHOT_BY_GRADE })
+		{
+			for (int id : kind)
+			{
+				if (id == itemId)
+				{
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
 	/** Arrows by bow grade (no grade, D, C, B, A, S): Wooden, Bone, Fine Steel, Silver, Mithril and Shining Arrow. */
 	private static final int[] ARROW_BY_GRADE =
 	{

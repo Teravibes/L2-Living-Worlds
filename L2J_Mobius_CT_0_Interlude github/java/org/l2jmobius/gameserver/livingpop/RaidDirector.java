@@ -358,9 +358,29 @@ public final class RaidDirector
 
 	private static final double[] PARTY_EXP = { 1.0, 1.30, 1.39, 1.50, 1.54, 1.58, 1.63, 1.67, 1.72 };
 
-	/** @param fightAt when the party is at the boss: an ALTAR or SEPULCHER boss is summoned then (a SEPULCHER run enters then) */
-	private record Raid(BossInfo boss, List<ColdBot> members, RaidPlanner.Team team, long endAt, String town, int attempt, long fightAt, ClanRaid clan)
+	/**
+	 * @param fightAt when the party is at the boss: an ALTAR or SEPULCHER boss is summoned then (a SEPULCHER run enters then)
+	 * @param riders bots whose quest waits on the boss but stand too far above it to fight (the raid curse): they go with the party, do not fight, and take
+	 *            only the quest's item from the kill (FPC-877); not in the team, so the fight, the loot, the experience and the deaths are the members' alone
+	 */
+	private record Raid(BossInfo boss, List<ColdBot> members, RaidPlanner.Team team, long endAt, String town, int attempt, long fightAt, ClanRaid clan, List<ColdBot> riders)
 	{
+		Raid(BossInfo boss, List<ColdBot> members, RaidPlanner.Team team, long endAt, String town, int attempt, long fightAt, ClanRaid clan)
+		{
+			this(boss, members, team, endAt, town, attempt, fightAt, clan, List.of());
+		}
+
+		/** @return the members and the riders: every bot the raid holds */
+		List<ColdBot> held()
+		{
+			if (riders.isEmpty())
+			{
+				return members;
+			}
+			final List<ColdBot> all = new ArrayList<>(members);
+			all.addAll(riders);
+			return all;
+		}
 	}
 
 	/**
@@ -445,12 +465,17 @@ public final class RaidDirector
 		_bosses = List.copyOf(bosses);
 		final Map<Integer, Integer> levels = new HashMap<>();
 		final Map<Integer, Long> giveUp = new HashMap<>();
+		final Set<Integer> rideAlong = new HashSet<>();
 		for (BossInfo boss : bosses)
 		{
 			levels.put(boss.id(), boss.level());
 			giveUp.put(boss.id(), giveUpMs(boss));
+			if (boss.kind() == Kind.QUEST)
+			{
+				rideAlong.add(boss.id()); // FPC-877: a quest holder above the curse goes along without fighting (riders)
+			}
 		}
-		ColdLife.setRaidBosses(levels, giveUp, levelsAbove()); // a side quest's raid stop is only taken for a boss parties go to
+		ColdLife.setRaidBosses(levels, giveUp, levelsAbove(), rideAlong); // a side quest's raid stop is only taken for a boss parties go to
 	}
 
 	/**
@@ -479,7 +504,7 @@ public final class RaidDirector
 	{
 		for (Raid raid : _raids)
 		{
-			for (ColdBot member : raid.members())
+			for (ColdBot member : raid.held())
 			{
 				if (member.getId() == botId)
 				{
@@ -623,7 +648,7 @@ public final class RaidDirector
 		final Set<Long> taken = new HashSet<>();
 		for (Raid raid : _raids)
 		{
-			for (ColdBot member : raid.members())
+			for (ColdBot member : raid.held())
 			{
 				taken.add(member.getId());
 			}
@@ -689,7 +714,7 @@ public final class RaidDirector
 				clanBossesChanged();
 				_clanWhy.remove(clan.clanId());
 				final long arrive = now + _config.gatherMs() + travelMs(at, town);
-				final boolean started = start(boss, team, byId, at, now, arrive, arrive, arrive, town, life, taken, host, clan);
+				final boolean started = start(boss, team, byId, at, now, arrive, arrive, arrive, town, life, taken, host, clan, List.of());
 				settle(switched, started ? team : null, now, life); // after the start: if it threw, the finally puts them back; a raid that did not start books no switch
 			}
 			finally
@@ -742,7 +767,8 @@ public final class RaidDirector
 						questers.add(member.id());
 					}
 				}
-				if ((boss.kind() != Kind.WORLD) && questers.isEmpty())
+				final List<ColdBot> riders = riders(boss, bots, life, taken, now); // FPC-877: quest holders above the curse go along without fighting
+				if ((boss.kind() != Kind.WORLD) && questers.isEmpty() && riders.isEmpty())
 				{
 					continue; // a quest's boss is fought only for a bot whose quest waits on it
 				}
@@ -763,7 +789,7 @@ public final class RaidDirector
 				final java.util.function.LongUnaryOperator clanOf = id -> byId.containsKey(id) ? byId.get(id).getClanId() : 0L;
 				// shortcut: a sepulcher run is fought with the buffers' Member.buff on the whole team (RaidPlanner.fightWaves takes no host buff measure), so it waits on no measuring; upgrade with a fightWaves that takes Buffs.
 				final RaidPlanner.Buffs buffs = (candidates.isEmpty() || (boss.kind() == Kind.SEPULCHER)) ? null : host.buffs(boss, byId);
-				RaidPlanner.Team team = (boss.kind() == Kind.SEPULCHER) ? sepulcherTeam(boss, candidates, questers, byId, params) : (boss.kind() == Kind.WORLD) ? RaidPlanner.assemble(boss.planned(), candidates, params, clanOf, buffs) : questTeam(boss, candidates, questers, params, clanOf, buffs);
+				RaidPlanner.Team team = (boss.kind() == Kind.SEPULCHER) ? sepulcherTeam(boss, candidates, questers, byId, params) : (boss.kind() == Kind.WORLD) ? RaidPlanner.assemble(boss.planned(), candidates, params, clanOf, buffs) : questTeam(boss, candidates, questers, params, clanOf, buffs, !riders.isEmpty());
 				// The seat that pays for a leader-only item is the elected tank: one who cannot pay is passed over and the team is made again.
 				while ((team != null) && (entry != null) && entry.leaderOnly())
 				{
@@ -809,7 +835,12 @@ public final class RaidDirector
 				{
 					continue; // the boss waits (or its team's buffs are still being measured)
 				}
-				final boolean started = start(boss, team, byId, at, now, arrive, entryAt, (window != null) ? window.roomsAt() : arrive, town, life, taken, host, null);
+				final List<ColdBot> riding = ridersFor(team, riders);
+				if ((boss.kind() == Kind.QUEST) && riding.isEmpty() && team.members().stream().noneMatch(member -> questers.contains(member.id())))
+				{
+					continue; // no quest holder fights in it and none has room to ride along: nobody's quest gains from the kill
+				}
+				final boolean started = start(boss, team, byId, at, now, arrive, entryAt, (window != null) ? window.roomsAt() : arrive, town, life, taken, host, null, riding);
 				settle(switched, started ? team : null, now, life); // after the start: if it threw, the finally puts them back; a raid that did not start (an entry item unpaid) books no switch
 			}
 			finally
@@ -1095,7 +1126,7 @@ public final class RaidDirector
 			final Set<Long> taken = new HashSet<>();
 			for (Raid other : _raids)
 			{
-				other.members().forEach(m -> taken.add(m.getId()));
+				other.held().forEach(m -> taken.add(m.getId()));
 			}
 			final Map<Long, ColdBot> byId = new HashMap<>();
 			final List<ColdBot> switched = new ArrayList<>();
@@ -1164,7 +1195,7 @@ public final class RaidDirector
 				seats.removeIf(m -> m.id() == oldId);
 				seats.add(chosenSeat);
 				final RaidPlanner.Team team = current.team();
-				final Raid next = new Raid(boss, members, new RaidPlanner.Team(seats, team.killSeconds(), team.ratio(), team.winChance(), team.tankSpent(), team.othersSpent(), team.damageGains(), (team.tankId() == oldId) ? chosen.getId() : team.tankId(), team.checks()), current.endAt(), current.town(), current.attempt(), current.fightAt(), current.clan());
+				final Raid next = new Raid(boss, members, new RaidPlanner.Team(seats, team.killSeconds(), team.ratio(), team.winChance(), team.tankSpent(), team.othersSpent(), team.damageGains(), (team.tankId() == oldId) ? chosen.getId() : team.tankId(), team.checks()), current.endAt(), current.town(), current.attempt(), current.fightAt(), current.clan(), current.riders());
 				swapRaid(current, next);
 				current = next;
 				synchronized (chosen)
@@ -1185,7 +1216,7 @@ public final class RaidDirector
 				final List<RaidPlanner.Member> seats = new ArrayList<>(current.team().members());
 				seats.removeIf(m -> m.id() == oldId);
 				final RaidPlanner.Team team = current.team();
-				final Raid next = new Raid(boss, members, new RaidPlanner.Team(seats, team.killSeconds(), team.ratio(), team.winChance(), team.tankSpent(), team.othersSpent(), team.damageGains(), team.tankId(), team.checks()), current.endAt(), current.town(), current.attempt(), current.fightAt(), current.clan());
+				final Raid next = new Raid(boss, members, new RaidPlanner.Team(seats, team.killSeconds(), team.ratio(), team.winChance(), team.tankSpent(), team.othersSpent(), team.damageGains(), team.tankId(), team.checks()), current.endAt(), current.town(), current.attempt(), current.fightAt(), current.clan(), current.riders());
 				swapRaid(current, next);
 				current = next;
 				leaveLive(oldBot, boss, why + "; no bot could take its place, the party goes on without it", now, life, host);
@@ -1523,7 +1554,7 @@ public final class RaidDirector
 		int called = 0;
 		for (Raid raid : new ArrayList<>(_raids))
 		{
-			if (raid.members().stream().noneMatch(member -> leaving.test(member.getId())))
+			if (raid.held().stream().noneMatch(member -> leaving.test(member.getId())))
 			{
 				continue;
 			}
@@ -1661,14 +1692,51 @@ public final class RaidDirector
 	}
 
 	/**
+	 * FPC-877: the bots whose quest waits on this QUEST boss (a world raid boss a quest needs, such as Fate's Whisper's Cabrio) but who stand above the
+	 * highest level a member may have against it (RaidLevelsAbove, the raid curse). As players did, such a quest holder goes with a party that can fight
+	 * the boss, does not fight (no curse), and opens the chest or takes the item the kill leaves for its quest. It must be hunting, free, cold, and
+	 * have a Scroll of Escape to come home with, as a member must.
+	 */
+	private List<ColdBot> riders(BossInfo boss, List<ColdBot> bots, ColdLife.Context life, Set<Long> taken, long now)
+	{
+		if (boss.kind() != Kind.QUEST)
+		{
+			return List.of();
+		}
+		final int top = topLevel(boss);
+		final List<ColdBot> riders = new ArrayList<>();
+		for (ColdBot bot : bots)
+		{
+			if ((bot.getLevel() > top) && !bot.isHotLock() && !taken.contains(bot.getId()) && (_cooldownUntil.getOrDefault(bot.getId(), 0L) <= now) && ColdLife.isHunting(bot.getActivity()) && (bot.getEscapes() >= 1L) && !ColdLife.classChangePending(bot, life) && ColdLife.waitsOnRaid(bot, boss.id(), life))
+			{
+				riders.add(bot);
+			}
+		}
+		return riders;
+	}
+
+	/** @return the riders that fit in the team's last party (a party holds RaidPlanner.PARTY_SIZE: a rider is a party member, it just does not fight) */
+	static List<ColdBot> ridersFor(RaidPlanner.Team team, List<ColdBot> riders)
+	{
+		if ((team == null) || riders.isEmpty())
+		{
+			return List.of();
+		}
+		final int size = team.members().size();
+		final int room = (RaidPlanner.PARTY_SIZE - (size % RaidPlanner.PARTY_SIZE)) % RaidPlanner.PARTY_SIZE;
+		return List.copyOf(riders.subList(0, Math.min(room, riders.size())));
+	}
+
+	/**
 	 * The team for a QUEST or ALTAR boss: the planner's smallest team, which must hold a bot whose quest waits on the boss; when it holds none, the team is
 	 * built again for each such bot with the other bots of its seat left out, so the planner seats it.
 	 * shortcut: leaving out the quester's seat-mates may miss a team that has the quester in a lesser seat; upgrade by a planner that takes a must-have member.
+	 * @param riders whether quest holders too high to fight wait on the boss (FPC-877): then the smallest winning team serves, with or without a quester
 	 */
-	private static RaidPlanner.Team questTeam(BossInfo boss, List<RaidPlanner.Member> candidates, Set<Long> questers, RaidPlanner.Params params, java.util.function.LongUnaryOperator clanOf, RaidPlanner.Buffs buffs)
+	private static RaidPlanner.Team questTeam(BossInfo boss, List<RaidPlanner.Member> candidates, Set<Long> questers, RaidPlanner.Params params, java.util.function.LongUnaryOperator clanOf, RaidPlanner.Buffs buffs, boolean riders)
 	{
 		final RaidPlanner.Team team = RaidPlanner.assemble(boss.planned(), candidates, params, clanOf, buffs);
-		if ((team != null) && team.members().stream().anyMatch(m -> questers.contains(m.id())))
+		if ((team != null) && (riders || team.members().stream().anyMatch(m -> questers.contains(m.id())))) // with riders waiting (FPC-877) any winning team serves
 		{
 			return team;
 		}
@@ -1779,7 +1847,7 @@ public final class RaidDirector
 		LOGGER.info("LivingPopulation: " + party.size() + " bots set off for the Dimensional Rift (" + DimensionalRifts.NAMES.get(type - 1) + "), rooms " + rooms + ", win chance " + Math.round(team.winChance() * 100.0) + "%, " + DimensionalRifts.cost(rules, type) + " fragments each.");
 		// shortcut: the walk or scroll to the rift's Ziggurat is not modeled: the party gathers in the town nearest its first member and goes in from there.
 		final long arrive = now + _config.gatherMs();
-		start(run, team, byId, town.arrival(), now, arrive, arrive, arrive, town, life, taken, host, null);
+		start(run, team, byId, town.arrival(), now, arrive, arrive, arrive, town, life, taken, host, null, List.of());
 	}
 
 	/** @return one party's seats from the candidates, in the planner's order: the sturdiest tank, the best healer, the best buffer, then the strongest dealers */
@@ -1850,7 +1918,7 @@ public final class RaidDirector
 	 * @param arrive when the party is at the boss
 	 * @param entry SEPULCHER: the entry minute it waits for (else the arrival)
 	 */
-	private boolean start(BossInfo boss, RaidPlanner.Team team, Map<Long, ColdBot> byId, Point at, long now, long arrive, long entry, long rooms, Town town, ColdLife.Context life, Set<Long> taken, Host host, ClanRaid clan)
+	private boolean start(BossInfo boss, RaidPlanner.Team team, Map<Long, ColdBot> byId, Point at, long now, long arrive, long entry, long rooms, Town town, ColdLife.Context life, Set<Long> taken, Host host, ClanRaid clan, List<ColdBot> riders)
 	{
 		if (!canEnter(boss, team, team.members().stream().map(member -> byId.get(member.id())).filter(java.util.Objects::nonNull).toList(), 0))
 		{
@@ -1905,9 +1973,27 @@ public final class RaidDirector
 			members.add(bot);
 			taken.add(bot.getId());
 		}
-		final Raid raid = new Raid(boss, members, team, endAt, town.name(), 1, fightAt, clan);
+		final List<ColdBot> riding = new ArrayList<>();
+		for (ColdBot bot : riders)
+		{
+			synchronized (bot)
+			{
+				// FPC-877: too far above the boss to fight it (the raid curse), it goes with the party for its quest and stays back during the fight.
+				final List<DecisionLog.Event> joined = new ArrayList<>();
+				ColdLife.moveTo(bot, at);
+				bot.setZone(null);
+				bot.setTown(null);
+				bot.setActivity(ColdLife.RAIDING);
+				bot.setLeg(TravelLeg.stay(at, now, Math.max(1L, endAt - now)));
+				joined.add(new DecisionLog.Event(null, "Goes with a raid party of " + team.members().size() + " to " + boss.name() + " (level " + boss.level() + ") for its quest. It is too far above the boss to fight it, so it stays back and only takes what its quest needs from the kill"));
+				bot.getDecisions().addTick(now, joined);
+			}
+			riding.add(bot);
+			taken.add(bot.getId());
+		}
+		final Raid raid = new Raid(boss, members, team, endAt, town.name(), 1, fightAt, clan, List.copyOf(riding));
 		_raids.add(raid);
-		for (ColdBot bot : members)
+		for (ColdBot bot : raid.held())
 		{
 			bot.setUpdatedAt(now);
 			host.save(bot); // saved as raiding: after a restart the bot is put back to hunting
@@ -2044,7 +2130,7 @@ public final class RaidDirector
 				bot.setLeg(TravelLeg.stay(raid.boss().at(), now, Math.max(1L, endAt - now)));
 			}
 		}
-		return new Raid(raid.boss(), raid.members(), raid.team(), endAt, raid.town(), raid.attempt(), window.entryAt(), raid.clan());
+		return new Raid(raid.boss(), raid.members(), raid.team(), endAt, raid.town(), raid.attempt(), window.entryAt(), raid.clan(), raid.riders());
 	}
 
 	/**
@@ -2187,7 +2273,18 @@ public final class RaidDirector
 				host.save(bot);
 			}
 		}
-		_raids.add(new Raid(boss, raid.members(), raid.team(), now + backMs, raid.town(), raid.attempt() + 1, now + backMs, raid.clan()));
+		for (ColdBot bot : raid.riders())
+		{
+			synchronized (bot)
+			{
+				ColdLife.moveTo(bot, at);
+				bot.setLeg(TravelLeg.stay(at, now, backMs));
+				bot.getDecisions().addTick(now, List.of(new DecisionLog.Event(null, "The party it went with wiped on " + boss.name() + " and goes again. It waits with them")));
+				bot.setUpdatedAt(now);
+				host.save(bot);
+			}
+		}
+		_raids.add(new Raid(boss, raid.members(), raid.team(), now + backMs, raid.town(), raid.attempt() + 1, now + backMs, raid.clan(), raid.riders()));
 	}
 
 	private void finish(Raid raid, long now, ColdLife.Context life, Host host)
@@ -2241,7 +2338,10 @@ public final class RaidDirector
 			final double raidGap = RaidLoot.levelGapChance(boss.level(), top, org.l2jmobius.gameserver.config.RatesConfig.DROP_RAID_MIN_LEVEL_DIFFERENCE, org.l2jmobius.gameserver.config.RatesConfig.DROP_RAID_MAX_LEVEL_DIFFERENCE, org.l2jmobius.gameserver.config.RatesConfig.DROP_RAID_MIN_LEVEL_GAP_CHANCE);
 			final double itemGap = !monster ? raidGap : RaidLoot.levelGapChance(boss.level(), top, org.l2jmobius.gameserver.config.RatesConfig.DROP_ITEM_MIN_LEVEL_DIFFERENCE, org.l2jmobius.gameserver.config.RatesConfig.DROP_ITEM_MAX_LEVEL_DIFFERENCE, org.l2jmobius.gameserver.config.RatesConfig.DROP_ITEM_MIN_LEVEL_GAP_CHANCE);
 			final double adenaGap = !monster ? raidGap : RaidLoot.levelGapChance(boss.level(), top, org.l2jmobius.gameserver.config.RatesConfig.DROP_ADENA_MIN_LEVEL_DIFFERENCE, org.l2jmobius.gameserver.config.RatesConfig.DROP_ADENA_MAX_LEVEL_DIFFERENCE, org.l2jmobius.gameserver.config.RatesConfig.DROP_ADENA_MIN_LEVEL_GAP_CHANCE);
-			final List<RaidLoot.Drop> drops = org.l2jmobius.gameserver.config.RatesConfig.DROP_GROUP_INDEPENDENT_ROLLS ? RaidLoot.rollIndependent(boss.loot(), monster ? org.l2jmobius.gameserver.config.RatesConfig.RATE_DEATH_DROP_CHANCE_MULTIPLIER : org.l2jmobius.gameserver.config.RatesConfig.RATE_RAID_DROP_CHANCE_MULTIPLIER, monster ? org.l2jmobius.gameserver.config.RatesConfig.RATE_DEATH_DROP_AMOUNT_MULTIPLIER : org.l2jmobius.gameserver.config.RatesConfig.RATE_RAID_DROP_AMOUNT_MULTIPLIER, monster ? org.l2jmobius.gameserver.config.RatesConfig.DROP_MAX_OCCURRENCES_NORMAL : org.l2jmobius.gameserver.config.RatesConfig.DROP_MAX_OCCURRENCES_RAIDBOSS, itemGap, adenaGap, org.l2jmobius.gameserver.model.drops.DropRules::excluded, org.l2jmobius.gameserver.model.drops.DropRules::single, _random) : monster ? RaidLoot.roll(boss.loot(), org.l2jmobius.gameserver.config.RatesConfig.RATE_DEATH_DROP_CHANCE_MULTIPLIER, org.l2jmobius.gameserver.config.RatesConfig.RATE_DEATH_DROP_AMOUNT_MULTIPLIER, org.l2jmobius.gameserver.config.RatesConfig.DROP_MAX_OCCURRENCES_NORMAL, itemGap, adenaGap, org.l2jmobius.gameserver.model.drops.DropRules::excluded, org.l2jmobius.gameserver.model.drops.DropRules::single, _random) : RaidLoot.roll(boss.loot(), org.l2jmobius.gameserver.config.RatesConfig.RATE_RAID_DROP_CHANCE_MULTIPLIER, org.l2jmobius.gameserver.config.RatesConfig.RATE_RAID_DROP_AMOUNT_MULTIPLIER, org.l2jmobius.gameserver.config.RatesConfig.DROP_MAX_OCCURRENCES_RAIDBOSS, itemGap, adenaGap, org.l2jmobius.gameserver.model.drops.DropRules::excluded, org.l2jmobius.gameserver.model.drops.DropRules::single, _random);
+			// Each item takes the rate the server gives it: Rates.ini DropChanceMultiplierByItemId / DropAmountMultiplierByItemId first (adena chance at most 100), then the herb rates, then the raid (or normal) rates.
+			final java.util.function.IntToDoubleFunction chanceRate = id -> lootChanceRate(id, monster);
+			final java.util.function.IntToDoubleFunction amountRate = id -> lootAmountRate(id, monster);
+			final List<RaidLoot.Drop> drops = org.l2jmobius.gameserver.config.RatesConfig.DROP_GROUP_INDEPENDENT_ROLLS ? RaidLoot.rollIndependent(boss.loot(), chanceRate, amountRate, monster ? org.l2jmobius.gameserver.config.RatesConfig.DROP_MAX_OCCURRENCES_NORMAL : org.l2jmobius.gameserver.config.RatesConfig.DROP_MAX_OCCURRENCES_RAIDBOSS, itemGap, adenaGap, org.l2jmobius.gameserver.model.drops.DropRules::excluded, org.l2jmobius.gameserver.model.drops.DropRules::single, _random) : RaidLoot.roll(boss.loot(), chanceRate, amountRate, monster ? org.l2jmobius.gameserver.config.RatesConfig.DROP_MAX_OCCURRENCES_NORMAL : org.l2jmobius.gameserver.config.RatesConfig.DROP_MAX_OCCURRENCES_RAIDBOSS, itemGap, adenaGap, org.l2jmobius.gameserver.model.drops.DropRules::excluded, org.l2jmobius.gameserver.model.drops.DropRules::single, _random);
 			loot = RaidLoot.share(drops, size, DropYield.ADENA, drop -> host.value(drop.itemId()) * drop.count(), _random.nextInt(Math.max(1, size)));
 			ColdLife.fitRaidGear(loot, raid.members(), life);
 			gotWanted = giveWanted(raid, loot);
@@ -2374,6 +2474,35 @@ public final class RaidDirector
 				bot.getDecisions().addTick(now, events);
 				bot.setUpdatedAt(now);
 				host.save(bot); // the result is on disk now, not at the bot's next resolve
+			}
+		}
+		for (ColdBot bot : raid.riders())
+		{
+			// FPC-877: a rider stayed back from the fight: no loot share, no experience, no death; a win gives its quest what the kill leaves for it.
+			synchronized (bot)
+			{
+				final List<DecisionLog.Event> events = new ArrayList<>();
+				final Point back = (town == null) ? ColdLife.point(bot) : town.arrival();
+				bot.setEscapes(Math.max(0L, bot.getEscapes() - 1L));
+				if (town != null)
+				{
+					ColdLife.moveTo(bot, back);
+					bot.setTown(town.name());
+				}
+				if (won)
+				{
+					events.add(new DecisionLog.Event(null, "The party it went with killed " + boss.name() + ". It did not fight, and takes only what its quest needs"));
+					ColdLife.raidKilled(bot, boss.id(), life, events); // its side quest goes on
+				}
+				else
+				{
+					events.add(new DecisionLog.Event(null, gone ? ("Found " + boss.name() + " already gone or busy with the party it went with. It turns back") : ("The party it went with wiped on " + boss.name() + ". It stayed back and comes home")));
+				}
+				bot.setActivity(ColdLife.TO_TOWN);
+				bot.setLeg(TravelLeg.stay(back, now, life.travel().escapeCastMs()));
+				bot.getDecisions().addTick(now, events);
+				bot.setUpdatedAt(now);
+				host.save(bot);
 			}
 		}
 	}
@@ -2552,5 +2681,49 @@ public final class RaidDirector
 	public boolean dirty()
 	{
 		return _dirty;
+	}
+
+	/**
+	 * The drop chance rate the server gives an item of a raid kill (NpcTemplate.calculateDrops): its Rates.ini DropChanceMultiplierByItemId
+	 * entry (adena at most 100), else the herb rate for a herb, else the raid rate (the normal rate for a Monster boss).
+	 * @param itemId the item
+	 * @param monster whether the boss is a Monster npc (normal rates)
+	 * @return the rate
+	 */
+	static double lootChanceRate(int itemId, boolean monster)
+	{
+		final Float byId = org.l2jmobius.gameserver.config.RatesConfig.RATE_DROP_CHANCE_BY_ID.get(itemId);
+		if (byId != null)
+		{
+			return (itemId == DropYield.ADENA) ? Math.min(100.0, byId) : byId;
+		}
+		final org.l2jmobius.gameserver.model.item.ItemTemplate item = org.l2jmobius.gameserver.data.xml.ItemData.getInstance().getTemplate(itemId);
+		if ((item != null) && item.hasExImmediateEffect())
+		{
+			return org.l2jmobius.gameserver.config.RatesConfig.RATE_HERB_DROP_CHANCE_MULTIPLIER;
+		}
+		return monster ? org.l2jmobius.gameserver.config.RatesConfig.RATE_DEATH_DROP_CHANCE_MULTIPLIER : org.l2jmobius.gameserver.config.RatesConfig.RATE_RAID_DROP_CHANCE_MULTIPLIER;
+	}
+
+	/**
+	 * The drop amount rate the server gives an item of a raid kill (NpcTemplate.calculateGroupDrop): its DropAmountMultiplierByItemId entry,
+	 * else the herb rate for a herb, else the raid rate (the normal rate for a Monster boss).
+	 * @param itemId the item
+	 * @param monster whether the boss is a Monster npc (normal rates)
+	 * @return the rate
+	 */
+	static double lootAmountRate(int itemId, boolean monster)
+	{
+		final Float byId = org.l2jmobius.gameserver.config.RatesConfig.RATE_DROP_AMOUNT_BY_ID.get(itemId);
+		if (byId != null)
+		{
+			return byId;
+		}
+		final org.l2jmobius.gameserver.model.item.ItemTemplate item = org.l2jmobius.gameserver.data.xml.ItemData.getInstance().getTemplate(itemId);
+		if ((item != null) && item.hasExImmediateEffect())
+		{
+			return org.l2jmobius.gameserver.config.RatesConfig.RATE_HERB_DROP_AMOUNT_MULTIPLIER;
+		}
+		return monster ? org.l2jmobius.gameserver.config.RatesConfig.RATE_DEATH_DROP_AMOUNT_MULTIPLIER : org.l2jmobius.gameserver.config.RatesConfig.RATE_RAID_DROP_AMOUNT_MULTIPLIER;
 	}
 }

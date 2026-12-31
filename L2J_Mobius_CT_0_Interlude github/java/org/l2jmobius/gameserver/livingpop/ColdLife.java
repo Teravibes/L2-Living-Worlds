@@ -3177,8 +3177,15 @@ public final class ColdLife
 	 * @param above how many levels over a boss a bot may still join its party (RaidLevelsAbove)
 	 * @param on false while raids are off (RaidParties False, or no zone model): a raid stop is dropped
 	 */
-	public record RaidBosses(Map<Integer, Integer> levels, Map<Integer, Long> giveUpMs, int above, boolean on)
+	/**
+	 * @param rideAlong the quest bosses (RaidDirector Kind.QUEST) a quest holder too far above to fight still goes to with a party, without fighting (FPC-877)
+	 */
+	public record RaidBosses(Map<Integer, Integer> levels, Map<Integer, Long> giveUpMs, int above, boolean on, Set<Integer> rideAlong)
 	{
+		public RaidBosses(Map<Integer, Integer> levels, Map<Integer, Long> giveUpMs, int above, boolean on)
+		{
+			this(levels, giveUpMs, above, on, Set.of());
+		}
 	}
 
 	static volatile RaidBosses _raidBosses = new RaidBosses(Map.of(), Map.of(), 0, true);
@@ -3190,7 +3197,13 @@ public final class ColdLife
 	 */
 	public static void setRaidBosses(Map<Integer, Integer> levels, Map<Integer, Long> giveUpMs, int above)
 	{
-		_raidBosses = new RaidBosses(Map.copyOf(levels), Map.copyOf(giveUpMs), above, true);
+		setRaidBosses(levels, giveUpMs, above, Set.of());
+	}
+
+	/** @param rideAlong the quest bosses a quest holder of any level above them goes to without fighting (FPC-877) */
+	public static void setRaidBosses(Map<Integer, Integer> levels, Map<Integer, Long> giveUpMs, int above, Set<Integer> rideAlong)
+	{
+		_raidBosses = new RaidBosses(Map.copyOf(levels), Map.copyOf(giveUpMs), above, true, Set.copyOf(rideAlong));
 	}
 
 	/** See {@link ColdLifeWorldActivities#raidBossesLoading}. */

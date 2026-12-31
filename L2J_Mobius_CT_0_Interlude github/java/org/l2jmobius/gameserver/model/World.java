@@ -459,7 +459,9 @@ public class World
 				if (object.isCreature())
 				{
 					final Creature objectCreature = object.asCreature();
-					final CreatureAI ai = objectCreature.getAI();
+					// Project hook (FPC-890): no AI means nothing to forget. getAI() would build one under that creature's lock,
+					// and a master teleporting home holds its own lock while its minions move here: two such masters deadlock.
+					final CreatureAI ai = objectCreature.getAIIfPresent();
 					if (ai != null)
 					{
 						ai.notifyAction(Action.FORGET_OBJECT, wo);
@@ -479,7 +481,9 @@ public class World
 				if (wo.isCreature())
 				{
 					final Creature woCreature = wo.asCreature();
-					final CreatureAI ai = woCreature.getAI();
+					// Project hook (FPC-890): no AI means nothing to forget. getAI() would build one under that creature's lock,
+					// and a master teleporting home holds its own lock while its minions move here: two such masters deadlock.
+					final CreatureAI ai = woCreature.getAIIfPresent();
 					if (ai != null)
 					{
 						ai.notifyAction(Action.FORGET_OBJECT, object);
@@ -532,7 +536,9 @@ public class World
 				if (object.isCreature())
 				{
 					final Creature objectCreature = object.asCreature();
-					final CreatureAI ai = objectCreature.getAI();
+					// Project hook (FPC-890): no AI means nothing to forget. getAI() would build one under that creature's lock,
+					// and a master teleporting home holds its own lock while its minions move here: two such masters deadlock.
+					final CreatureAI ai = objectCreature.getAIIfPresent();
 					if (ai != null)
 					{
 						ai.notifyAction(Action.FORGET_OBJECT, wo);
@@ -552,7 +558,9 @@ public class World
 				if (wo.isCreature())
 				{
 					final Creature woCreature = wo.asCreature();
-					final CreatureAI ai = woCreature.getAI();
+					// Project hook (FPC-890): no AI means nothing to forget. getAI() would build one under that creature's lock,
+					// and a master teleporting home holds its own lock while its minions move here: two such masters deadlock.
+					final CreatureAI ai = woCreature.getAIIfPresent();
 					if (ai != null)
 					{
 						ai.notifyAction(Action.FORGET_OBJECT, object);

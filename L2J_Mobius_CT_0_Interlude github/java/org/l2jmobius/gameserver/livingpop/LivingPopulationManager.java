@@ -254,6 +254,8 @@ public class LivingPopulationManager
 		@Override public HotColdHandoff handoff() { return _handoff; }
 		@Override public List<ColdBot> bots() { return _bots; }
 		@Override public long traderPrice(int itemId) { final ColdLife.Storage storage = _storage; return (storage == null) ? 0L : storage.traderPrice(itemId); }
+		@Override public long vendorPrice(int itemId) { final ColdLife.Storage storage = _storage; return (storage == null) ? 0L : storage.vendorPrice(itemId); } // FPC-884
+		@Override public long listingMs() { return Math.round(_hunterListingHours * 3_600_000.0); } // FPC-884
 		@Override public void delivered(BuyOrders.Fill fill) { storeVisitDelivered(fill); }
 		@Override public void dealNews(long bot, String player, int itemId, StoreVisits.DealNews news) { _tradeDesk.dealNews(bot, player, itemId, news); }
 	}); // FPC-599: bots trade at players' stores
@@ -3493,6 +3495,12 @@ public class LivingPopulationManager
 		public MarketBoard.CraftJob craftJob(long playerId)
 		{
 			return _orders.craftJob(playerId);
+		}
+
+		@Override
+		public StoreVisits.StoreInfo storeInfo(long playerId)
+		{
+			return _storeVisits.info((int) playerId); // FPC-885
 		}
 
 		@Override
@@ -7729,6 +7737,72 @@ public class LivingPopulationManager
 		_handoff.setStoreVisitor(on ? _storeVisits : null);
 	}
 
+	/**
+	 * FPC-883 to FPC-887: how bots pace their visits to players' stores.
+	 * @param targetHours StoreTargetHours: about how long a store whose goods bots want takes to clear (1 to 48)
+	 * @param atOnce StoreVisitsAtOnce: the most bot visits under way at once
+	 * @param haggleMin StoreHaggleMinPercent: how far over its order's price a bot buys on a fresh order
+	 * @param haggleMax StoreHaggleMaxPercent: and on an order that waited a day
+	 * @param discountMax StoreSellDiscountPercent: how far under the trader's price a bot sells loot that waited its whole listing time
+	 * @param allTowns StoreVisitsAllTowns: bots in other towns take the gatekeeper over when the deal pays
+	 * @param supplies StoreSupplyBuyers: bots buy the shots and arrows they fire at players' stores
+	 * @param warehouse StoreWarehouseSellers: bots sell spare loot from their warehouse into players' buy stores
+	 */
+	public void setStorePacing(double targetHours, int atOnce, int haggleMin, int haggleMax, int discountMax, boolean allTowns, boolean supplies, boolean warehouse)
+	{
+		_storeVisits.configure(new StorePacing.Params(Math.round(Math.max(1.0, Math.min(48.0, targetHours)) * 3_600_000.0), haggleMin, haggleMax, discountMax), atOnce, allTowns, supplies, warehouse);
+	}
+
+	/** FPC-885: what bots make of a player's store, for the Market tab (null when it keeps none they trade at). */
+	StoreVisits.StoreInfo storeInfo(int objectId)
+	{
+		return _storeVisits.info(objectId);
+	}
+
+	/** @return the file that keeps each player store's pace and the bots on their way (FPC-889), next to the snapshot */
+	private Path storeVisitsFile()
+	{
+		return Path.of(_config.snapshotFile()).resolveSibling("LivingPopulation-storevisits.txt");
+	}
+
+	/** FPC-889: reads each player store's pace back; a missing file is no store seen yet. */
+	private void loadStoreVisits()
+	{
+		try
+		{
+			final Path file = storeVisitsFile();
+			_storeVisits.decode(Files.exists(file) ? Files.readString(file, StandardCharsets.UTF_8) : "");
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not read the store visits file: " + e.getMessage(), e);
+		}
+	}
+
+	/** FPC-889: writes each player store's pace through a temporary file, when it changed. */
+	private void saveStoreVisits()
+	{
+		if (!_storeVisits.dirty())
+		{
+			return;
+		}
+		try
+		{
+			final Path file = storeVisitsFile();
+			if (file.getParent() != null)
+			{
+				Files.createDirectories(file.getParent());
+			}
+			final Path temp = file.resolveSibling(file.getFileName() + ".tmp");
+			Files.write(temp, _storeVisits.encode().getBytes(StandardCharsets.UTF_8));
+			Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+		}
+		catch (Exception e)
+		{
+			LOGGER.log(Level.WARNING, "LivingPopulation: could not save the store visits: " + e.getMessage(), e);
+		}
+	}
+
 	/** Books goods a bot's order bought at a player's store, as an order filled from stock is booked. Resolver thread. */
 	private void storeVisitDelivered(BuyOrders.Fill fill)
 	{
@@ -8582,6 +8656,7 @@ public class LivingPopulationManager
 		_stateFiles.loadGearOrders();
 		_stateFiles.loadBuyOrders();
 		_stateFiles.loadMarketPrices();
+		loadStoreVisits(); // FPC-889
 		_townStock.setSaleListener(_market::noteSold); // sales are counted on or off, so turning the market on starts from real numbers
 	}
 
@@ -8605,6 +8680,7 @@ public class LivingPopulationManager
 		_stateFiles.saveGearOrders();
 		_stateFiles.saveBuyOrders(); // FPC-539: the buy orders and the adena they hold go with them
 		_stateFiles.saveMarketPrices(); // FPC-538
+		saveStoreVisits(); // FPC-889
 	}
 
 	private Path clansFile()
@@ -9329,6 +9405,7 @@ public class LivingPopulationManager
 		}
 		_orders.gearOrders().clear();
 		_buyOrders.clear(); // the bots' buy orders and the adena they held go with their bots
+		_storeVisits.clearTrips(); // FPC-887: the bots on their way to players' stores are gone too
 		_market.clear(); // FPC-538: a new market starts from today's prices
 		_wanted.clear(); // the crafters that posted these are gone
 		_recipeGoalsAt = Long.MIN_VALUE; // the recipe goals are posted again on the next tick

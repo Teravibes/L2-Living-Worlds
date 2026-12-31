@@ -523,6 +523,27 @@ public class LivingWorldActivityTest extends LivingTestFixtures
 		check("independent raid loot can drop two items of one group (" + both + "/20000)", Math.abs(both - 1250) < 200);
 		check("independent raid loot follows the never drop list", RaidLoot.rollIndependent(sure, 1.0, 1.0, 7, 100.0, 100.0, id -> id == 7002, null, new java.util.Random(3)).size() == 2);
 		check("independent raid loot drops nothing with a cap of 0, as the server", RaidLoot.rollIndependent(sure, 1.0, 1.0, 0, 100.0, 100.0, null, null, new java.util.Random(3)).isEmpty());
+		// Per-item rates (Rates.ini DropChanceMultiplierByItemId / DropAmountMultiplierByItemId): raid chance x3, but item 9000 listed at x1 and adena amount x8.
+		final List<RaidLoot.Group> perItem = List.of(new RaidLoot.Group(10.0, List.of(new RaidLoot.Entry(9000, 50.0, 1L, 1L), new RaidLoot.Entry(9001, 50.0, 1L, 1L))), new RaidLoot.Group(100.0, List.of(new RaidLoot.Entry(57, 100.0, 100L, 100L))));
+		final java.util.function.IntToDoubleFunction perChance = id -> (id == 9000) ? 1.0 : 3.0;
+		final java.util.function.IntToDoubleFunction perAmount = id -> (id == 57) ? 8.0 : 1.0;
+		final java.util.Random perDice = new java.util.Random(17);
+		int listed = 0;
+		int unlisted = 0;
+		int indListed = 0;
+		boolean adenaEight = true;
+		for (int i = 0; i < 40000; i++)
+		{
+			final List<RaidLoot.Drop> got = RaidLoot.roll(perItem, perChance, perAmount, 7, 100.0, 100.0, null, null, perDice);
+			listed += got.contains(new RaidLoot.Drop(9000, 1L)) ? 1 : 0;
+			unlisted += got.contains(new RaidLoot.Drop(9001, 1L)) ? 1 : 0;
+			adenaEight &= got.contains(new RaidLoot.Drop(57, 800L));
+			indListed += RaidLoot.rollIndependent(perItem, perChance, perAmount, 7, 100.0, 100.0, null, null, perDice).contains(new RaidLoot.Drop(9000, 1L)) ? 1 : 0;
+		}
+		check("raid loot gives an item listed at x1 its own rate, not the raid x3 (" + listed + "/40000, about 2000)", Math.abs(listed - 2000) < 250);
+		check("raid loot keeps the raid x3 for an item not listed (" + unlisted + "/40000, about 6000)", Math.abs(unlisted - 6000) < 400);
+		check("independent raid loot gives a listed item its own rate (" + indListed + "/40000, about 2000)", Math.abs(indListed - 2000) < 250);
+		check("raid loot takes the adena amount rate of its own line", adenaEight);
 		final DropYield.Items ruledItems = new DropYield.Items()
 		{
 			@Override

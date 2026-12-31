@@ -2424,14 +2424,12 @@ final class PhantomLivingAdapter
 			final TradeList list = phantom.getSellList();
 			list.clear();
 			list.setPackaged(false);
-			int lines = 0;
+			// FPC-876: the player's own slot limit (Player.ini sell slots plus Expand Trade), counted in slots as a player's store is:
+			// a non-stackable item takes a slot of its own, so three lines of jewels could fill ten slots when lines were counted.
+			final int slots = phantom.getPrivateSellStoreLimit();
 			for (BotStores.Line line : sell)
 			{
-				final long unlisted = (lines >= phantom.getPrivateSellStoreLimit()) ? line.count() : listLivingLine(phantom, list, line);
-				if (unlisted < line.count())
-				{
-					lines++;
-				}
+				final long unlisted = listLivingLine(phantom, list, line, slots);
 				if (unlisted > 0)
 				{
 					rejected.add(new BotStores.Line(line.itemId(), unlisted, line.price()));
@@ -2529,11 +2527,20 @@ final class PhantomLivingAdapter
 		return rejected;
 	}
 
-	/** Gives the character the goods of one line as real items and lists them; returns how many it could not list (those are taken off the character again). */
-	private long listLivingLine(Player phantom, TradeList list, BotStores.Line line)
+	/**
+	 * Gives the character the goods of one line as real items and lists them, no more than the store's free slots hold (a stack takes
+	 * one slot, each non-stackable item one of its own).
+	 * @param phantom the hot character
+	 * @param list its sell list
+	 * @param line the line
+	 * @param slots the store's slot limit
+	 * @return how many it could not list (those are taken off the character again, or were never given)
+	 */
+	private long listLivingLine(Player phantom, TradeList list, BotStores.Line line, int slots)
 	{
 		final ItemTemplate template = ItemData.getInstance().getTemplate(line.itemId());
-		if ((template == null) || !template.isTradeable() || template.isQuestItem() || (line.price() > Integer.MAX_VALUE) || (line.count() > Integer.MAX_VALUE))
+		final int room = slots - list.getItemCount();
+		if ((template == null) || !template.isTradeable() || template.isQuestItem() || (line.price() > Integer.MAX_VALUE) || (line.count() > Integer.MAX_VALUE) || (room <= 0))
 		{
 			return line.count();
 		}
@@ -2542,7 +2549,7 @@ final class PhantomLivingAdapter
 		{
 			before.add(item.getObjectId());
 		}
-		final int count = (int) line.count();
+		final int count = template.isStackable() ? (int) line.count() : (int) Math.min(line.count(), room); // what fits; the rest stays in the row's bag
 		phantom.addItem(ItemProcessType.REWARD, line.itemId(), count, null, false);
 		long listed = 0;
 		for (Item item : phantom.getInventory().getAllItemsByItemId(line.itemId(), false))
@@ -2566,7 +2573,7 @@ final class PhantomLivingAdapter
 		{
 			phantom.destroyItemByItemId(ItemProcessType.DESTROY, line.itemId(), (int) (count - listed), phantom, false); // shortcut: a stack that would not list takes its unlisted part off again by id
 		}
-		return count - listed;
+		return line.count() - listed;
 	}
 
 	/**

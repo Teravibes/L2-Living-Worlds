@@ -312,6 +312,10 @@ public class LivingPopulationModule implements GameModule
 		LivingPopulationManager.getInstance().setShotShops(context.config().getBoolean("ShotShops", true), context.config().getInt("ShotShopPricePercent", 150));
 		LivingPopulationManager.getInstance().setPlayerBuyOrders(context.config().getBoolean("PlayerBuyOrders", true), context.config().getInt("PlayerBuyOrderMax", 5), context.config().getDouble("PlayerBuyOrderHours", 48.0));
 		LivingPopulationManager.getInstance().setBotsAtPlayerStores(context.config().getBoolean("BotsAtPlayerStores", true));
+		// FPC-883 to FPC-887: how bots pace their visits to players' stores (target time, haggle room, all towns, supplies, warehouse loot).
+		LivingPopulationManager.getInstance().setStorePacing(context.config().getDouble("StoreTargetHours", 4.0), context.config().getInt("StoreVisitsAtOnce", 8), //
+			context.config().getInt("StoreHaggleMinPercent", 5), context.config().getInt("StoreHaggleMaxPercent", 15), context.config().getInt("StoreSellDiscountPercent", 10), //
+			context.config().getBoolean("StoreVisitsAllTowns", true), context.config().getBoolean("StoreSupplyBuyers", true), context.config().getBoolean("StoreWarehouseSellers", true));
 		LivingPopulationManager.getInstance().setBotStalls(context.config().getBoolean("BotStalls", true), context.config().getString("BotStallTowns", "Giran:80:40:30, Gludio:15:8:6, Dion:15:8:6, *:10:5:3"), context.config().getDouble("BotStallRotateHours", 3.0));
 		// Living bots in trade chat (FPC-634): their own WTS/WTB ads while the brain answers, and answers to players' ads.
 		LivingPopulationManager.getInstance().setLivingTrade(new org.l2jmobius.gameserver.livingpop.LivingTrade.Settings( //
@@ -678,7 +682,7 @@ public class LivingPopulationModule implements GameModule
 		{
 			// One race's classes at a time (at most 11): the full list of 31 ran off the bottom of the Classic client's window.
 			// An edit keeps the design's race, which cannot change after birth.
-			final String race = (d != null) ? d.race() : ColdSeedPlan.RACES.contains(pickedRace) ? pickedRace : ColdSeedPlan.RACES.get(0);
+			final String race = (d != null) ? d.race() : ((pickedRace != null) && ColdSeedPlan.RACES.contains(pickedRace)) ? pickedRace : ColdSeedPlan.RACES.get(0);
 			final List<String> classes = new ArrayList<>();
 			for (int id = 0; id <= 118; id++)
 			{

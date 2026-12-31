@@ -48,7 +48,8 @@ public final class P110WarehouseTest
    byte[] expected=HexFormat.of().parseHex("010000006400000003000000");
    for(int opcode:new int[]{0x3b,0x3c})if(!Arrays.equals(expected,P110TransactionInput.normalize(opcode,rows(3))))throw new AssertionError("64-bit quantity did not narrow into native row");
   });
-  check("warehouse request bounds",()->{rejected(rows(0));rejected(rows(-1));rejected(rows(2147483648L));rejected(Arrays.copyOf(rows(3),15));rejected(new byte[4]);byte[] duplicate=ByteBuffer.allocate(28).order(ByteOrder.LITTLE_ENDIAN).putInt(2).putInt(100).putLong(1).putInt(100).putLong(2).array();rejected(duplicate);});
+  check("warehouse request bounds",()->{rejected(rows(0));rejected(rows(-1));rejected(rows(2147483648L));rejected(Arrays.copyOf(rows(3),15));byte[] duplicate=ByteBuffer.allocate(28).order(ByteOrder.LITTLE_ENDIAN).putInt(2).putInt(100).putLong(1).putInt(100).putLong(2).array();rejected(duplicate);});
+  check("warehouse empty request passes through",()->{for(int opcode:new int[]{0x3b,0x3c})if(!Arrays.equals(new byte[4],P110TransactionInput.normalize(opcode,new byte[4])))throw new AssertionError("Empty warehouse list was not passed to the native packet");});
   check("warehouse real native request routing",()->{
    var client=InterludeWireFixtures.client();client.selectProtocolProfile(ProtocolProfile.CLASSIC_110);client.setConnectionState(ConnectionState.IN_GAME);client.setProtocolOk(true);InterludeWireFixtures.field(client,"_classicCryptReady",true);
    var router=new org.l2jmobius.gameserver.network.protocol.ProtocolPacketHandler();

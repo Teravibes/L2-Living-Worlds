@@ -1232,6 +1232,17 @@ public class LivingQuestProgressionTest extends LivingTestFixtures
 		check("a real player's character the autopilot drives never walks the noblesse path", !ColdLife.noblessePath(pilot, at, context, new ArrayList<>()) && (pilot.getSideRun() == null) && !pilot.isOnSub());
 		ColdLife.setClassLocked(id -> false);
 		check("below 75 the path waits", !ColdLife.noblessePath(early, at, context, log) && (early.getSideRun() == null));
+		// FPC-877: Fate's Whisper's raid stops (Cabrio 70, Kernon 75, Golkonda 79, Hallate 73) with the curse cap of 8: a bot past 78 used to never start it.
+		ColdLife.setRaidBosses(Map.of(25035, 70, 25054, 75, 25126, 79, 25220, 73, 25325, 70), Map.of(25035, 3_600_000L, 25054, 3_600_000L, 25126, 3_600_000L, 25220, 3_600_000L, 25325, 3_600_000L), 8);
+		final ColdBot high = bot(80, "Near Woods", 50_000_000L, 10L, 2L, 5000);
+		high.setClassId(88);
+		check("without ride-along quest bosses a level 80 bot cannot start Fate's Whisper (Cabrio 70 + 8)", !ColdLife.noblessePath(high, at, context, new ArrayList<>()) && (high.getSideRun() == null));
+		ColdLife.setRaidBosses(Map.of(25035, 70, 25054, 75, 25126, 79, 25220, 73, 25325, 70), Map.of(25035, 3_600_000L, 25054, 3_600_000L, 25126, 3_600_000L, 25220, 3_600_000L, 25325, 3_600_000L), 8, Set.of(25035, 25054, 25126, 25220, 25325));
+		check("with the quest bosses as ride-along a level 80 bot takes Fate's Whisper (it goes with the party without fighting)", ColdLife.noblessePath(high, at, context, new ArrayList<>()) && (high.getSideRun() != null) && high.getSideRun().startsWith(ColdLife.Q_FATE + ""));
+		final ColdBot level78 = bot(78, "Near Woods", 50_000_000L, 10L, 2L, 5000);
+		level78.setClassId(88);
+		check("a level 78 bot still takes Fate's Whisper and fights", ColdLife.noblessePath(level78, at, context, new ArrayList<>()) && level78.getSideRun().startsWith(ColdLife.Q_FATE + ""));
+		ColdLife.raidBossesLoading(); // back to the start state the rest of the test reads
 		ColdLife.setNoblessePath(true, true);
 		final ColdBot quick = bot(76, "Near Woods", 50_000_000L, 10L, 2L, 5000);
 		quick.setClassId(88);

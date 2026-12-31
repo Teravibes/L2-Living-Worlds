@@ -20,6 +20,7 @@
  */
 package org.l2jmobius.gameserver.network.serverpackets;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 
@@ -47,7 +48,8 @@ public class MagicSkillLaunched extends ServerPacket
 			return;
 		}
 		
-		_targets = targets;
+		// A copy (FPC-878): the packet is written later on a network thread, while skill listeners may still edit the cast's list.
+		_targets = new ArrayList<>(targets);
 	}
 	
 	public MagicSkillLaunched(Creature creature, int skillId, int skillLevel, WorldObject target)

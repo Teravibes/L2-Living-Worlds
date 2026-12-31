@@ -5962,13 +5962,18 @@ public class Player extends Playable
 	 */
 	public void restoreExp(double restorePercent)
 	{
-		if (_expBeforeDeath > 0)
+		// Only a real loss is restored (FPC-879): a stale value from an older death below the current exp took exp away.
+		if (_expBeforeDeath > getExp())
 		{
 			// Restore the specified % of lost experience.
 			getStat().addExp(Math.round(((_expBeforeDeath - getExp()) * restorePercent) / 100), false);
 			setExpBeforeDeath(0);
 			
 			updateUserInfo();
+		}
+		else if (_expBeforeDeath > 0)
+		{
+			setExpBeforeDeath(0);
 		}
 	}
 	

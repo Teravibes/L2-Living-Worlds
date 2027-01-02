@@ -34,6 +34,7 @@ import org.l2jmobius.gameserver.model.item.holders.ItemHolder;
 import org.l2jmobius.gameserver.model.item.instance.Item;
 import org.l2jmobius.gameserver.model.itemcontainer.ItemContainer;
 import org.l2jmobius.gameserver.model.itemcontainer.PlayerWarehouse;
+import org.l2jmobius.gameserver.modules.WarehouseDepositFeeProvider;
 import org.l2jmobius.gameserver.network.PacketLogger;
 import org.l2jmobius.gameserver.network.SystemMessageId;
 import org.l2jmobius.gameserver.network.serverpackets.EnchantResult;
@@ -130,7 +131,7 @@ public class SendWareHouseDepositList extends ClientPacket
 		}
 		
 		// Freight price from config or normal price per item slot (30).
-		final int feePerItem = 30;
+		final int feePerItem = WarehouseDepositFeeProvider.getDepositFeePerItem(player, warehouse, manager);
 		int currentAdena = player.getAdena();
 		int slots = 0;
 		int chargeable = 0;
@@ -171,9 +172,9 @@ public class SendWareHouseDepositList extends ClientPacket
 			return;
 		}
 		
-		final int fee = chargeable * feePerItem;
+		final long fee = (long) chargeable * feePerItem;
 		// Check if enough adena and charge the fee.
-		if ((currentAdena < fee) || !player.reduceAdena(ItemProcessType.FEE, fee, manager, false))
+		if ((currentAdena < fee) || ((fee > 0) && !player.reduceAdena(ItemProcessType.FEE, (int) fee, manager, false)))
 		{
 			player.sendPacket(SystemMessageId.YOU_DO_NOT_HAVE_ENOUGH_ADENA);
 			return;
